@@ -25,8 +25,8 @@ echo "→ propagando instruções para os agentes"
 
 # 4) Agendamento do pull periódico (a menos que AIS_NO_SCHEDULE=1).
 if [ "${AIS_NO_SCHEDULE:-0}" != "1" ]; then
-  echo "→ agendando pull periódico (update.sh a cada ${AIS_SCHEDULE_MIN:-30} min)"
-  "$AIS_HOME/bin/install-schedule.sh" "${AIS_SCHEDULE_MIN:-30}" || \
+  echo "→ agendando pull periódico (${AIS_SCHEDULE:-daily})"
+  "$AIS_HOME/bin/install-schedule.sh" "${AIS_SCHEDULE:-daily}" || \
     echo "  (não foi possível agendar automaticamente; agende update.sh manualmente)"
 else
   echo "→ AIS_NO_SCHEDULE=1: pulando agendamento automático"

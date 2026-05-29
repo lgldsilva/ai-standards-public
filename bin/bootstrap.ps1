@@ -26,9 +26,9 @@ Write-Host '-> propagando instrucoes para os agentes'
 
 # 4) Agendamento do pull periodico (a menos que AIS_NO_SCHEDULE=1).
 if ($env:AIS_NO_SCHEDULE -ne '1') {
-  $min = if ($env:AIS_SCHEDULE_MIN) { [int]$env:AIS_SCHEDULE_MIN } else { 30 }
-  Write-Host "-> agendando pull periodico (update.ps1 a cada $min min)"
-  try { & (Join-Path $AisHome 'bin\install-schedule.ps1') $min }
+  $when = if ($env:AIS_SCHEDULE) { $env:AIS_SCHEDULE } else { 'daily' }
+  Write-Host "-> agendando pull periodico ($when)"
+  try { & (Join-Path $AisHome 'bin\install-schedule.ps1') $when }
   catch { Write-Host "  (nao foi possivel agendar: $_)" }
 }
 

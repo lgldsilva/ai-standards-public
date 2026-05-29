@@ -65,11 +65,14 @@ ai-standards update      # = git pull + sync-agents.sh   (ou via cron)
 | `bin/sync-agents.sh --dry-run` | Mostra o que mudaria |
 | `bin/doctor.sh` | Diagnóstico: agentes apontando para a fonte? hooks ativos? |
 | `bin/update.sh` | `git pull` + `sync-agents.sh` (alvo do agendamento) |
-| `bin/install-schedule.sh <min>` | Agenda o pull periódico (cron); `off` remove. O bootstrap já chama (30 min) |
+| `bin/install-schedule.sh <quando>` | Agenda o pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. O bootstrap já chama (`daily`) |
 | `bin/new-worktree.sh <nome>` | Cria worktree **sempre a partir da `main` atualizada** |
 | `bin/bootstrap.sh` | Instalação inicial completa (inclui o agendamento) |
 
-> O `bootstrap` **agenda o pull automaticamente** em toda máquina (cron no Unix, Tarefa Agendada no Windows), a cada 30 min. Desative com `AIS_NO_SCHEDULE=1`; ajuste o intervalo com `AIS_SCHEDULE_MIN=<min>` ou `bin/install-schedule.sh <min>`.
+> O `bootstrap` **agenda o pull automaticamente** em toda máquina — **launchd** no macOS, **cron** no Linux, **Tarefa Agendada** no Windows. Default: **`daily`** (3h da manhã). Configurável:
+> - escala: `daily` · `weekly` · `hourly` · `30m` · `6h` · `off`
+> - exemplo: `bin/install-schedule.sh weekly` · ajuste a hora com `AIS_SCHEDULE_HOUR=4`
+> - no bootstrap: `AIS_SCHEDULE=weekly bin/bootstrap.sh` · desative com `AIS_NO_SCHEDULE=1`
 
 ## Agentes cobertos
 

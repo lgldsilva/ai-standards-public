@@ -21,9 +21,11 @@ git clone https://gitea.homeserver.lan/<namespace>/ai-standards ~/.config/ai-sta
 # 3. (opcional) editar hosts dos gates
 $EDITOR ~/.config/ai-standards/standards.env
 
-# O bootstrap JÁ instala um cron de pull a cada 30 min. Para ajustar/remover:
-~/.config/ai-standards/bin/install-schedule.sh 15     # a cada 15 min
-~/.config/ai-standards/bin/install-schedule.sh off    # remover
+# O bootstrap JÁ agenda o pull (default: daily, 3h). Para ajustar/remover:
+~/.config/ai-standards/bin/install-schedule.sh weekly   # semanal
+~/.config/ai-standards/bin/install-schedule.sh 6h       # a cada 6h
+~/.config/ai-standards/bin/install-schedule.sh off      # remover
+# (escalas: daily | weekly | hourly | <N>m | <N>h | off · hora via AIS_SCHEDULE_HOUR)
 ```
 
 Dependências recomendadas: `jq` (edição segura de `opencode.json`/`crush.json`).
@@ -48,10 +50,11 @@ pwsh "$env:USERPROFILE\.config\ai-standards\bin\bootstrap.ps1"
 # 3. (opcional) editar hosts dos gates
 notepad "$env:USERPROFILE\.config\ai-standards\standards.env"
 
-# O bootstrap JÁ cria a Tarefa Agendada 'ai-standards-update' (pull a cada 30 min).
-# Para ajustar o intervalo ou remover:
-pwsh "$env:USERPROFILE\.config\ai-standards\bin\install-schedule.ps1" 15      # a cada 15 min
-pwsh "$env:USERPROFILE\.config\ai-standards\bin\install-schedule.ps1" -Off    # remover
+# O bootstrap JÁ cria a Tarefa Agendada 'ai-standards-update' (default: daily, 3h).
+# Para ajustar a escala ou remover:
+pwsh "$env:USERPROFILE\.config\ai-standards\bin\install-schedule.ps1" weekly   # semanal
+pwsh "$env:USERPROFILE\.config\ai-standards\bin\install-schedule.ps1" 6h       # a cada 6h
+pwsh "$env:USERPROFILE\.config\ai-standards\bin\install-schedule.ps1" off      # remover
 ```
 
 > ⚠️ **Git Bash obrigatório no Windows** para os git hooks executarem. Vem com o Git for Windows.
