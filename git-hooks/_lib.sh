@@ -15,10 +15,13 @@ ais_error() { printf '%s[ai-standards]%s ❌ %s\n'   "$C_RED" "$C_RST" "$*" >&2;
 ais_ok()    { printf '%s[ai-standards]%s ✅ %s\n'   "$C_GRN" "$C_RST" "$*" >&2; }
 
 # Carrega standards.env, se existir (variáveis de Sonar/depcheck/cobertura).
+# IMPORTANTE: sempre retorna 0 — sob `set -e`, terminar com um teste falso ([ -f ] && ...)
+# faria a função retornar 1 e abortar o hook silenciosamente.
 ais_load_env() {
   local cfg="${AI_STANDARDS_HOME:-$HOME/.config/ai-standards}/standards.env"
   # shellcheck disable=SC1090
-  [ -f "$cfg" ] && . "$cfg"
+  if [ -f "$cfg" ]; then . "$cfg"; fi
+  return 0
 }
 
 # Raiz do repositório atual (top-level do worktree).
