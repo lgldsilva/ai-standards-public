@@ -25,6 +25,8 @@ exceção explícita registrada. Leia o núcleo sempre; consulte o apêndice da 
 | 40 | [core/40-engenharia.md](./core/40-engenharia.md) | SOLID, anti-god-class, code smells |
 | 50 | [core/50-testes.md](./core/50-testes.md) | Pirâmide de testes, mutação, PBT, ≥90% cobertura |
 | 60 | [core/60-qualidade.md](./core/60-qualidade.md) | SonarQube, OWASP dependency-check, gates |
+| 70 | [core/70-patterns.md](./core/70-patterns.md) | Padrões de design (GoF) e de nuvem (Azure WAF), 12-factor, observabilidade |
+| 80 | [core/80-ia-coding.md](./core/80-ia-coding.md) | Protocolo de codificação assistida por IA (como o agente opera) |
 
 ### Apêndices por stack (consulte o do projeto)
 | Stack | Documento |

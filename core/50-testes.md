@@ -44,4 +44,3 @@ fielmente — se algo falhou, diga, com a saída.
 ## O que testar sempre
 - Caminhos felizes **e** de erro.
 - Bordas (vazio, nulo, limites numéricos, concorrência).
-- Regressões: todo bug corrigido ganha um teste que falharia sem o fix.
