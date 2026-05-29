@@ -35,8 +35,9 @@ upsert_block() {
   new="$(printf '%s\n%s\n%s\n' "$BEGIN" "$content" "$END")"
   if [ -f "$file" ] && grep -qF "$BEGIN" "$file"; then
     # Substitui o conteúdo entre marcadores, preservando o resto.
-    tmp="$(awk -v b="$BEGIN" -v e="$END" -v repl="$new" '
-      index($0,b){print repl; skip=1; next}
+    # 'new' é multilinha → passa via ENVIRON (awk -v não aceita newlines reais).
+    tmp="$(AIS_REPL="$new" awk -v b="$BEGIN" -v e="$END" '
+      index($0,b){print ENVIRON["AIS_REPL"]; skip=1; next}
       index($0,e){skip=0; next}
       !skip{print}
     ' "$file")"
