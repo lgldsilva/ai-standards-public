@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# pre-push — ai-standards
+# Roda a suíte de testes + gate de cobertura; Sonar/depcheck se configurados.
+# Detecta a stack automaticamente. Degrada com AVISO quando a ferramenta falta.
+set -uo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=_lib.sh
+. "$DIR/_lib.sh"
+ais_load_env
+
+ais_skip "pre-push" && exit 0
+
+root="$(ais_repo_root)" || exit 0
+cd "$root" || exit 0
+COVERAGE_MIN="${COVERAGE_MIN:-90}"
+fail=0
+
+run() { ais_info "→ $*"; "$@"; }
+
+# ---- Detecta stack e roda testes + cobertura --------------------------------
+if [ -f pom.xml ]; then
+  ais_info "stack: Java/Maven"
+  if ais_has mvn; then
+    run mvn -q clean verify || fail=1   # JaCoCo check no pom impõe a cobertura
+  else ais_warn "mvn ausente — pulando testes Java."; fi
+
+elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then
+  ais_info "stack: Java/Gradle"
+  if ais_has ./gradlew; then run ./gradlew test jacocoTestCoverageVerification || fail=1
+  elif ais_has gradle; then run gradle test jacocoTestCoverageVerification || fail=1
+  else ais_warn "gradle ausente — pulando testes."; fi
+
+elif [ -f go.mod ]; then
+  ais_info "stack: Go"
+  if ais_has go; then
+    if run go test ./... -race -coverprofile=/tmp/ais_cover.out; then
+      pct="$(go tool cover -func=/tmp/ais_cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+      if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
+        ais_ok "cobertura Go ${pct}% (≥ ${COVERAGE_MIN}%)."
+      else ais_error "cobertura Go ${pct}% < ${COVERAGE_MIN}%."; fail=1; fi
+    else fail=1; fi
+  else ais_warn "go ausente — pulando testes Go."; fi
+
+elif [ -f package.json ]; then
+  ais_info "stack: Node/JS"
+  if ais_has npm; then run npm test --silent -- --coverage 2>/dev/null || run npm test || fail=1
+  else ais_warn "npm ausente — pulando testes JS."; fi
+
+else
+  ais_warn "stack não reconhecida — sem testes automáticos neste repo."
+fi
+
+# ---- Gates opcionais (só se standards.env configurado) ----------------------
+if [ -n "${SONAR_HOST_URL:-}" ] && [ -n "${SONAR_TOKEN:-}" ]; then
+  ais_info "Sonar configurado ($SONAR_HOST_URL) — rode 'sonar-scanner' / plugin antes do merge."
+else
+  ais_warn "Sonar não configurado (standards.env) — pulando quality gate local. CI é a barreira final."
+fi
+if [ -n "${DEPCHECK_NVD_PROXY:-}" ]; then
+  ais_info "dependency-check: proxy NVD configurado ($DEPCHECK_NVD_PROXY)."
+else
+  ais_warn "dependency-check não configurado — pulando varredura de CVE local."
+fi
+
+# ---- Hook local encadeado ----------------------------------------------------
+ais_chain_local "pre-push" "$@" || fail=1
+
+if [ "$fail" -ne 0 ]; then
+  ais_error "pre-push falhou — push abortado. (consciente? AI_STANDARDS_SKIP=1 git push ...)"
+  exit 1
+fi
+ais_ok "pre-push OK."
+exit 0

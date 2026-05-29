@@ -1,0 +1,4 @@
+# Segredos e estado local — nunca versionar.
+standards.env
+update.log
+*.local

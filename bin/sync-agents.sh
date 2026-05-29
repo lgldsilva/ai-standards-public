@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# sync-agents.sh — propaga a fonte única (ai-standards) para cada agente presente.
+# Idempotente. Só toca no que existe. macOS + Linux (+ Git Bash/WSL).
+#   --check     só reporta drift (exit 1 se algo desatualizado); não altera nada
+#   --dry-run   mostra o que mudaria, sem escrever
+set -uo pipefail
+
+AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+AGENTS_FILE="$AIS_HOME/AGENTS.md"
+BEGIN="<!-- BEGIN ai-standards (gerado por sync-agents.sh — NÃO EDITE; fonte: $AIS_HOME) -->"
+END="<!-- END ai-standards -->"
+IMPORT_LINE="@$AGENTS_FILE"
+
+MODE="apply"; [ "${1:-}" = "--check" ] && MODE="check"; [ "${1:-}" = "--dry-run" ] && MODE="dry"
+DRIFT=0
+
+c_g=$'\033[32m'; c_y=$'\033[33m'; c_d=$'\033[2m'; c_r=$'\033[0m'; [ -t 1 ] || { c_g=''; c_y=''; c_d=''; c_r=''; }
+ok()   { printf '  %s✓%s %s\n' "$c_g" "$c_r" "$*"; }
+skip() { printf '  %s·%s %s\n' "$c_d" "$c_r" "$*"; }
+chg()  { printf '  %s~%s %s\n' "$c_y" "$c_r" "$*"; DRIFT=1; }
+
+# Gera o "blob" de instruções (para agentes que não importam, ex.: Gemini):
+# concatena AGENTS.md + core/*.md + stacks/*.md.
+build_blob() {
+  cat "$AGENTS_FILE"
+  for f in "$AIS_HOME"/core/*.md "$AIS_HOME"/stacks/*.md; do
+    printf '\n\n---\n\n'; cat "$f"
+  done
+}
+
+# Insere/atualiza o bloco gerenciado num arquivo markdown.
+# Args: FILE  CONTENT(string)
+upsert_block() {
+  local file="$1" content="$2" tmp new
+  new="$(printf '%s\n%s\n%s\n' "$BEGIN" "$content" "$END")"
+  if [ -f "$file" ] && grep -qF "$BEGIN" "$file"; then
+    # Substitui o conteúdo entre marcadores, preservando o resto.
+    tmp="$(awk -v b="$BEGIN" -v e="$END" -v repl="$new" '
+      index($0,b){print repl; skip=1; next}
+      index($0,e){skip=0; next}
+      !skip{print}
+    ' "$file")"
+  else
+    tmp="$( [ -f "$file" ] && cat "$file"; printf '\n%s\n' "$new")"
+  fi
+  if [ -f "$file" ] && [ "$tmp" = "$(cat "$file")" ]; then
+    ok "$(basename "$(dirname "$file")")/$(basename "$file") já em dia"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$file precisa de sync"; return 0 ;;
+    dry)   chg "$file (dry-run): atualizaria bloco ai-standards"; return 0 ;;
+    apply) printf '%s\n' "$tmp" > "$file"; chg "$file atualizado"; return 0 ;;
+  esac
+}
+
+echo "ai-standards sync  [$MODE]  fonte: $AIS_HOME"
+
+# ── Claude Code ──────────────────────────────────────────────────────────────
+if [ -d "$HOME/.claude" ]; then
+  upsert_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
+else skip "Claude ausente"; fi
+
+# ── Codex ────────────────────────────────────────────────────────────────────
+if [ -d "$HOME/.codex" ]; then
+  upsert_block "$HOME/.codex/AGENTS.md" "$IMPORT_LINE"
+else skip "Codex ausente"; fi
+
+# ── Gemini CLI (não importa: embute o blob) ──────────────────────────────────
+if [ -d "$HOME/.gemini" ]; then
+  upsert_block "$HOME/.gemini/GEMINI.md" "$(build_blob)"
+else skip "Gemini ausente"; fi
+
+# ── opencode (JSON: instructions[]) ──────────────────────────────────────────
+OPENCODE_CFG=""
+for cand in "$HOME/.config/opencode/opencode.jsonc" "$HOME/.config/opencode/opencode.json"; do
+  [ -f "$cand" ] && OPENCODE_CFG="$cand" && break
+done
+if [ -n "$OPENCODE_CFG" ]; then
+  if command -v jq >/dev/null 2>&1; then
+    if jq -e . "$OPENCODE_CFG" >/dev/null 2>&1; then
+      has="$(jq --arg p "$AGENTS_FILE" 'any((.instructions // [])[]; . == $p)' "$OPENCODE_CFG" 2>/dev/null)"
+      if [ "$has" = "true" ]; then ok "opencode instructions já contém a fonte"
+      else
+        case "$MODE" in
+          check|dry) chg "opencode.json: adicionaria a fonte a instructions[]" ;;
+          apply) tmp="$(jq --arg p "$AGENTS_FILE" '.instructions = ((.instructions // []) + [$p] | unique)' "$OPENCODE_CFG")" \
+                   && printf '%s\n' "$tmp" > "$OPENCODE_CFG" && chg "opencode instructions[] atualizado" ;;
+        esac
+      fi
+    else chg "opencode: $OPENCODE_CFG tem comentários (jsonc) — adicione manualmente: \"instructions\":[\"$AGENTS_FILE\"]"; fi
+  else chg "jq ausente — não dá pra editar opencode.json com segurança"; fi
+else skip "opencode ausente"; fi
+
+# ── Crush (best-effort: context_paths) ───────────────────────────────────────
+CRUSH_CFG="$HOME/.config/crush/crush.json"
+if [ -f "$CRUSH_CFG" ] && command -v jq >/dev/null 2>&1 && jq -e . "$CRUSH_CFG" >/dev/null 2>&1; then
+  has="$(jq --arg p "$AGENTS_FILE" 'any((.options.context_paths // [])[]; . == $p)' "$CRUSH_CFG" 2>/dev/null)"
+  if [ "$has" = "true" ]; then ok "Crush context_paths já contém a fonte"
+  elif [ "$MODE" = "apply" ]; then
+    tmp="$(jq --arg p "$AGENTS_FILE" '.options.context_paths = ((.options.context_paths // []) + [$p] | unique)' "$CRUSH_CFG")" \
+      && printf '%s\n' "$tmp" > "$CRUSH_CFG" && chg "Crush context_paths atualizado"
+  else chg "Crush: adicionaria a fonte a options.context_paths"; fi
+elif [ -d "$HOME/.crush" ] || [ -d "$HOME/.config/crush" ]; then
+  skip "Crush presente mas sem crush.json editável — veja INSTALL.md (best-effort)"
+else skip "Crush ausente"; fi
+
+# ── GitHub Copilot CLI (best-effort: cópia de instruções) ────────────────────
+if [ -d "$HOME/.copilot" ]; then
+  COPILOT_FILE="$HOME/.copilot/copilot-instructions.md"
+  upsert_block "$COPILOT_FILE" "$(build_blob)"
+  skip "Copilot: arquivo gerado em ~/.copilot/copilot-instructions.md (confirme se o CLI o lê — best-effort)"
+else skip "Copilot ausente"; fi
+
+# ── Cursor / cagent: manuais (ver INSTALL.md) ────────────────────────────────
+[ -d "$HOME/.cursor" ] && skip "Cursor: User Rules é UI; por-projeto via .cursor/rules/ (manual)"
+[ -d "$HOME/.cagent" ] && skip "cagent: baseado em store (manual)"
+
+echo
+if [ "$MODE" = "check" ] && [ "$DRIFT" -ne 0 ]; then
+  echo "${c_y}drift detectado — rode 'sync-agents.sh' para aplicar.${c_r}"; exit 1
+fi
+echo "${c_g}sync concluído.${c_r}"
