@@ -68,6 +68,16 @@ ai-standards update      # = git pull + sync-agents.sh   (ou via cron)
 | `bin/install-schedule.sh <quando>` | Agenda o pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. O bootstrap já chama (`daily`) |
 | `bin/new-worktree.sh <nome>` | Cria worktree **sempre a partir da `main` atualizada** |
 | `bin/bootstrap.sh` | Instalação inicial completa (inclui o agendamento) |
+| `bin/provision-remote.sh <user@host> [escala]` | Habilita **GitOps** num ambiente remoto: token de deploy read-only + credencial + clone + bootstrap |
+
+### GitOps em vários ambientes
+Rode a partir de uma máquina que já tenha credencial do Gitea (ex.: o Mac):
+```bash
+bin/provision-remote.sh owner@203.0.113.100 daily
+```
+Cria um token **read-only** dedicado, configura o remoto para puxar do Gitea e agenda o pull.
+Pré-requisitos no remoto: repo em `~/.config/ai-standards`, resolver `gitea.homeserver.lan`
+(`/etc/hosts`) e confiar na CA do Gitea (trust store) — veja a seção do homeserver no INSTALL.
 
 > O `bootstrap` **agenda o pull automaticamente** em toda máquina — **launchd** no macOS, **cron** no Linux, **Tarefa Agendada** no Windows. Default: **`daily`** (3h da manhã). Configurável:
 > - escala: `daily` · `weekly` · `hourly` · `30m` · `6h` · `off`
