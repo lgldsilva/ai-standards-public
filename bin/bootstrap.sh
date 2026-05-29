@@ -23,7 +23,16 @@ fi
 echo "→ propagando instruções para os agentes"
 "$AIS_HOME/bin/sync-agents.sh"
 
-# 4) Diagnóstico.
+# 4) Agendamento do pull periódico (a menos que AIS_NO_SCHEDULE=1).
+if [ "${AIS_NO_SCHEDULE:-0}" != "1" ]; then
+  echo "→ agendando pull periódico (update.sh a cada ${AIS_SCHEDULE_MIN:-30} min)"
+  "$AIS_HOME/bin/install-schedule.sh" "${AIS_SCHEDULE_MIN:-30}" || \
+    echo "  (não foi possível agendar automaticamente; agende update.sh manualmente)"
+else
+  echo "→ AIS_NO_SCHEDULE=1: pulando agendamento automático"
+fi
+
+# 5) Diagnóstico.
 echo
 "$AIS_HOME/bin/doctor.sh"
 
@@ -32,7 +41,6 @@ cat <<EOF
 ✅ bootstrap concluído.
 Próximos passos opcionais:
   • Edite $AIS_HOME/standards.env com os hosts reais.
-  • Cron de atualização (exemplo):
-      (crontab -l 2>/dev/null; echo "*/30 * * * * $AIS_HOME/bin/update.sh >> \$HOME/.config/ai-standards/update.log 2>&1") | crontab -
   • Ferramentas opcionais de tokens: veja core/20-tokens.md (RTK, caveman).
+  • Reagendar/parar o pull:  bin/install-schedule.sh <min>   |   bin/install-schedule.sh off
 EOF

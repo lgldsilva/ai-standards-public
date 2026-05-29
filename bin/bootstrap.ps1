@@ -24,9 +24,17 @@ if ((-not (Test-Path $envFile)) -and (Test-Path $envExample)) {
 Write-Host '-> propagando instrucoes para os agentes'
 & (Join-Path $AisHome 'bin\sync-agents.ps1')
 
+# 4) Agendamento do pull periodico (a menos que AIS_NO_SCHEDULE=1).
+if ($env:AIS_NO_SCHEDULE -ne '1') {
+  $min = if ($env:AIS_SCHEDULE_MIN) { [int]$env:AIS_SCHEDULE_MIN } else { 30 }
+  Write-Host "-> agendando pull periodico (update.ps1 a cada $min min)"
+  try { & (Join-Path $AisHome 'bin\install-schedule.ps1') $min }
+  catch { Write-Host "  (nao foi possivel agendar: $_)" }
+}
+
 Write-Host ''
 Write-Host '[ok] bootstrap concluido.' -ForegroundColor Green
 Write-Host 'Proximos passos opcionais:'
 Write-Host "  - Edite $envFile com os hosts reais."
-Write-Host '  - Atualizacao: pwsh bin\update.ps1  (ou agende uma Tarefa do Windows)'
+Write-Host '  - Reagendar/parar: pwsh bin\install-schedule.ps1 <min>  |  -Off'
 Write-Host '  - Ferramentas de tokens (opcionais): veja core\20-tokens.md'

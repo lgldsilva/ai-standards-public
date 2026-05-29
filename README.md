@@ -64,9 +64,12 @@ ai-standards update      # = git pull + sync-agents.sh   (ou via cron)
 | `bin/sync-agents.sh --check` | Só reporta drift, não altera nada (usado pelo doctor) |
 | `bin/sync-agents.sh --dry-run` | Mostra o que mudaria |
 | `bin/doctor.sh` | Diagnóstico: agentes apontando para a fonte? hooks ativos? |
-| `bin/update.sh` | `git pull` + `sync-agents.sh` (alvo de cron) |
+| `bin/update.sh` | `git pull` + `sync-agents.sh` (alvo do agendamento) |
+| `bin/install-schedule.sh <min>` | Agenda o pull periódico (cron); `off` remove. O bootstrap já chama (30 min) |
 | `bin/new-worktree.sh <nome>` | Cria worktree **sempre a partir da `main` atualizada** |
-| `bin/bootstrap.sh` | Instalação inicial completa |
+| `bin/bootstrap.sh` | Instalação inicial completa (inclui o agendamento) |
+
+> O `bootstrap` **agenda o pull automaticamente** em toda máquina (cron no Unix, Tarefa Agendada no Windows), a cada 30 min. Desative com `AIS_NO_SCHEDULE=1`; ajuste o intervalo com `AIS_SCHEDULE_MIN=<min>` ou `bin/install-schedule.sh <min>`.
 
 ## Agentes cobertos
 
