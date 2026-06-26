@@ -54,6 +54,50 @@ upsert_block() {
   esac
 }
 
+# Copia um script gerenciado para DEST (idempotente; compara CONTEÚDO com cmp).
+# Só age se o diretório do agente existir. Backup rolante .ais-bak ao substituir.
+# Args: SRC DEST LABEL
+deploy_script() {
+  local src="$1" dest="$2" label="$3" destdir
+  destdir="$(dirname "$dest")"
+  [ -d "$destdir" ] || { skip "$label ausente"; return 0; }
+  if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
+    ok "$label já em dia"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$label desatualizada"; return 0 ;;
+    dry)   chg "$label (dry-run): copiaria statusline → $dest"; return 0 ;;
+    apply)
+      [ -f "$dest" ] && cp "$dest" "$dest.ais-bak"
+      cp "$src" "$dest" && chmod +x "$dest" && chg "$label atualizada"
+      return 0 ;;
+  esac
+}
+
+# Garante .statusLine no settings.json (schema Claude/Gemini) via jq. Não clobbera
+# um statusLine custom alheio: só (re)liga se ausente ou se já era statusline-command.sh.
+# Args: SETTINGS_JSON COMMAND LABEL
+wire_json_statusline() {
+  local file="$1" cmd="$2" label="$3" cur tmp
+  [ -f "$file" ] || return 0   # sem settings.json → nada a religar
+  if ! command -v jq >/dev/null 2>&1; then chg "$label: jq ausente — religue statusLine manual"; return 0; fi
+  if ! jq -e . "$file" >/dev/null 2>&1; then chg "$label: settings.json inválido p/ jq — religue manual"; return 0; fi
+  cur="$(jq -r '.statusLine.command // empty' "$file" 2>/dev/null)"
+  [ "$cur" = "$cmd" ] && { ok "$label: statusLine já religada"; return 0; }
+  case "$cur" in
+    ""|*statusline-command.sh*) : ;;
+    *) skip "$label: statusLine custom — não toco ($cur)"; return 0 ;;
+  esac
+  case "$MODE" in
+    check) chg "$label: religaria statusLine"; return 0 ;;
+    dry)   chg "$label (dry-run): setaria .statusLine.command"; return 0 ;;
+    apply)
+      tmp="$(jq --arg c "$cmd" '.statusLine = {type:"command", command:$c}' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: statusLine religada"
+      return 0 ;;
+  esac
+}
+
 echo "ai-standards sync  [$MODE]  fonte: $AIS_HOME"
 
 # ── Claude Code ──────────────────────────────────────────────────────────────
@@ -115,6 +159,22 @@ else skip "Copilot ausente"; fi
 # ── Cursor / cagent: manuais (ver INSTALL.md) ────────────────────────────────
 [ -d "$HOME/.cursor" ] && skip "Cursor: User Rules é UI; por-projeto via .cursor/rules/ (manual)"
 [ -d "$HOME/.cagent" ] && skip "cagent: baseado em store (manual)"
+
+# ── Statusline (scripts gerenciados) ─────────────────────────────────────────
+# Claude, Gemini e Antigravity compartilham o MESMO script (schema do Claude Code).
+# Cursor tem schema próprio → script próprio. Distribui só onde o agente existe.
+SL_PREMIUM="$AIS_HOME/statusline/statusline-command.sh"
+SL_CURSOR="$AIS_HOME/statusline/statusline-cursor.sh"
+if [ -f "$SL_PREMIUM" ]; then
+  deploy_script "$SL_PREMIUM" "$HOME/.claude/statusline-command.sh" "claude/statusline"
+  wire_json_statusline "$HOME/.claude/settings.json" "bash $HOME/.claude/statusline-command.sh" "claude/statusline"
+  deploy_script "$SL_PREMIUM" "$HOME/.gemini/statusline-command.sh" "gemini/statusline"
+  wire_json_statusline "$HOME/.gemini/settings.json" "bash $HOME/.gemini/statusline-command.sh" "gemini/statusline"
+  deploy_script "$SL_PREMIUM" "$HOME/.gemini/antigravity-cli/statusline-command.sh" "antigravity/statusline"
+  wire_json_statusline "$HOME/.gemini/antigravity-cli/settings.json" "bash $HOME/.gemini/antigravity-cli/statusline-command.sh" "antigravity/statusline"
+else skip "statusline/statusline-command.sh ausente na fonte"; fi
+# Cursor: wiring fica no cli-config.json (manual/UI) — aqui só o script.
+[ -f "$SL_CURSOR" ] && deploy_script "$SL_CURSOR" "$HOME/.cursor/statusline.sh" "cursor/statusline"
 
 echo
 if [ "$MODE" = "check" ] && [ "$DRIFT" -ne 0 ]; then
