@@ -57,7 +57,7 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run \
 ### 2. Parâmetros excessivos (S107, limite 7)
 
 ```bash
-# Revive: argument-limit. Agrupe params >7 num struct de opções (ex: IndexerOpts).
+# Revive: argument-limit. Agrupe params >7 num struct de opções.
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run \
   --new-from-rev=gitea/main --enable-only=revive 2>&1 | grep "argument-limit"
 ```
@@ -66,30 +66,35 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run \
 
 ```bash
 # Gere cobertura e verifique os pacotes que você alterou
-go test -coverprofile=/tmp/cov.out ./internal/... 2>/dev/null
+go test -coverprofile=/tmp/cov.out $(go list ./... | grep -v '/cmd/' | grep -v '/deploy/') 2>/dev/null
 go tool cover -func=/tmp/cov.out | grep -E "pacote1|pacote2" | tail -5
 ```
 
 ### 4. Sonar real (opcional, se houver token)
 
 ```bash
-ST=$(grep -m1 'SonarQube token:' /home/owner/private-infra/credentials.md | sed 's/.*token: *//')
+# Token do SonarQube (verifique o local no seu projeto — ex: credentials.md, vault, env)
+ST="<sonar-token>"
+SONAR_URL="${SONAR_HOST_URL:-https://sonar.homeserver.lan}"
+
 # Project key de preview (não polui o oficial)
 npx -y sonarqube-scanner \
-  -Dsonar.host.url=https://sonar.homeserver.lan \
+  -Dsonar.host.url="$SONAR_URL" \
   -Dsonar.token="$ST" \
-  -Dsonar.projectKey=myproject-preview \
+  -Dsonar.projectKey="${PROJECT_KEY}-preview" \
   -Dsonar.qualitygate.wait=true
 ```
 
 ### 5. Consultar status do gate real (se já foi analisado)
 
 ```bash
-ST=... && curl -sku "$ST:" "https://sonar.homeserver.lan/api/qualitygates/project_status?projectKey=semidx" \
+# Substitua PROJECT_KEY pelo key do seu projeto no SonarQube
+ST="<sonar-token>" && SONAR_URL="${SONAR_HOST_URL:-https://sonar.homeserver.lan}"
+curl -sku "$ST:" "$SONAR_URL/api/qualitygates/project_status?projectKey=$PROJECT_KEY" \
   | python3 -c "import json,sys; ps=json.load(sys.stdin)['projectStatus']; print(ps['status']); [print(c) for c in ps['conditions']]"
 
 # Listar violações no código novo:
-curl -sku "$ST:" "https://sonar.homeserver.lan/api/issues/search?componentKeys=semidx&inNewCodePeriod=true&resolved=false" \
+curl -sku "$ST:" "$SONAR_URL/api/issues/search?componentKeys=$PROJECT_KEY&inNewCodePeriod=true&resolved=false" \
   | python3 -c "import json,sys; [print(i['component'],i['line'],i['rule'],i['message']) for i in json.load(sys.stdin)['issues']]"
 ```
 
