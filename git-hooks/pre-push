@@ -19,9 +19,9 @@ if [ "${AIS_ALLOW_MAIN_PUSH:-}" != "true" ]; then
   while IFS=' ' read -r _local_ref _local_sha _remote_ref _remote_sha; do
     case "$_remote_ref" in
       refs/heads/main|refs/heads/master)
-        ais_err "Push direto para $_remote_ref BLOQUEADO."
-        ais_err "Toda entrega deve ser via PR. Use uma branch de feature/fix."
-        ais_err "Override (apenas em emergência): AIS_ALLOW_MAIN_PUSH=true git push ..."
+        ais_error "Push direto para $_remote_ref BLOQUEADO."
+        ais_error "Toda entrega deve ser via PR. Use uma branch de feature/fix."
+        ais_error "Override (apenas em emergência): AIS_ALLOW_MAIN_PUSH=true git push ..."
         exit 1
         ;;
     esac
