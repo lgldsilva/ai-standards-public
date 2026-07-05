@@ -41,6 +41,61 @@ DEPCHECK_FAIL_CVSS="7"                                   # falha em CVSS >= 7
 ¹ No `pre-push`, Sonar/depcheck rodam **se** `standards.env` estiver configurado; senão, emitem aviso.
 A barreira definitiva é a **CI** — local é early-feedback.
 
+## Antecipar o gate do SonarQube (local, sem esperar CI)
+
+O ciclo CI leva ~10-15 min e a falha mais comum do Sonar é **violação em código novo**
+(complexidade S3776, parâmetros S107, bugs, code smells). Para Go, antecipe com:
+
+### 1. Complexidade cognitiva no código novo (S3776, limite 15)
+
+```bash
+# Só o que você mudou (--new-from-rev), igual ao "new code" do Sonar
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run \
+  --new-from-rev=gitea/main --enable-only=gocognit
+```
+
+### 2. Parâmetros excessivos (S107, limite 7)
+
+```bash
+# Revive: argument-limit. Agrupe params >7 num struct de opções (ex: IndexerOpts).
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run \
+  --new-from-rev=gitea/main --enable-only=revive 2>&1 | grep "argument-limit"
+```
+
+### 3. Cobertura no código novo (new_coverage ≥ 80%)
+
+```bash
+# Gere cobertura e verifique os pacotes que você alterou
+go test -coverprofile=/tmp/cov.out ./internal/... 2>/dev/null
+go tool cover -func=/tmp/cov.out | grep -E "pacote1|pacote2" | tail -5
+```
+
+### 4. Sonar real (opcional, se houver token)
+
+```bash
+ST=$(grep -m1 'SonarQube token:' /home/owner/private-infra/credentials.md | sed 's/.*token: *//')
+# Project key de preview (não polui o oficial)
+npx -y sonarqube-scanner \
+  -Dsonar.host.url=https://sonar.homeserver.lan \
+  -Dsonar.token="$ST" \
+  -Dsonar.projectKey=myproject-preview \
+  -Dsonar.qualitygate.wait=true
+```
+
+### 5. Consultar status do gate real (se já foi analisado)
+
+```bash
+ST=... && curl -sku "$ST:" "https://sonar.homeserver.lan/api/qualitygates/project_status?projectKey=semidx" \
+  | python3 -c "import json,sys; ps=json.load(sys.stdin)['projectStatus']; print(ps['status']); [print(c) for c in ps['conditions']]"
+
+# Listar violações no código novo:
+curl -sku "$ST:" "https://sonar.homeserver.lan/api/issues/search?componentKeys=semidx&inNewCodePeriod=true&resolved=false" \
+  | python3 -c "import json,sys; [print(i['component'],i['line'],i['rule'],i['message']) for i in json.load(sys.stdin)['issues']]"
+```
+
+**Regra prática:** antes de fazer push, rode pelo menos os passos 1 e 3. Corrija tudo o que aparecer.
+Economiza o ciclo de ~12 min de CI + o loop "push → falha → corrige → push de novo".
+
 ## Princípio
 Qualidade não é etapa final: é contínua. O agente que escreve o código também roda os gates
 e corrige o que apontarem **antes** de pedir revisão.
