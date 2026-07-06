@@ -10,13 +10,18 @@ O usuário utiliza a ferramenta **semidx** para busca semântica e por palavra-c
 ## Comandos Úteis para o Agente de IA
 
 ### 1. Busca Semântica / Palavra-chave
-Para buscar no projeto atual:
+> [!IMPORTANT]
+> **Diferença de Modos (Local vs. Remoto):**
+> - **Modo Remoto (Padrão quando logado):** A flag `--project <nome_do_projeto>` é **obrigatória**. O servidor remoto requer a especificação do projeto no caminho da API.
+> - **Modo Local (`--local`):** A flag `--project` é opcional; com ela vazia, o semidx infere o projeto local a partir do diretório atual.
+
+Para buscar no projeto atual (em modo remoto):
 ```bash
-semidx search --query "sua query de busca"
+semidx search --project semidx --query "sua query de busca"
 ```
-Se o projeto não estiver configurado para embeddings ou o provedor falhar, o semidx aplicará automaticamente um fallback transparente para busca de palavra-chave (FTS5/Trigram). Para forçar keyword search pura sem embeddings:
+Se o projeto não estiver configurado para embeddings ou o provedor falhar, o semidx aplicará automaticamente um fallback transparente para busca de palavra-chave (FTS5/Trigram). Para forçar keyword search pura sem embeddings (remoto):
 ```bash
-semidx search --keyword --query "sua query"
+semidx search --keyword --project semidx --query "sua query"
 ```
 
 ### 2. Especificando Projetos
