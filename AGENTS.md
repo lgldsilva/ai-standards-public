@@ -27,6 +27,7 @@ exceção explícita registrada. Leia o núcleo sempre; consulte o apêndice da 
 | 60 | [core/60-qualidade.md](./core/60-qualidade.md) | SonarQube, OWASP dependency-check, gates |
 | 70 | [core/70-patterns.md](./core/70-patterns.md) | Padrões de design (GoF) e de nuvem (Azure WAF), 12-factor, observabilidade |
 | 80 | [core/80-ia-coding.md](./core/80-ia-coding.md) | Protocolo de codificação assistida por IA (como o agente opera) |
+| 90 | [core/90-semidx.md](./core/90-semidx.md) | Busca de Código Semântica (semidx) — skill de IA |
 
 ### Apêndices por stack (consulte o do projeto)
 | Stack | Documento |
