@@ -49,7 +49,7 @@ elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then
 elif [ -f go.mod ]; then
   ais_info "stack: Go"
   if ais_has go; then
-    if run go test ./... -race -coverprofile=/tmp/ais_cover.out; then
+    if run go test ./... -race -coverprofile=/tmp/ais_cover.out -p 1; then
       # O denominador de cobertura exclui entry points não-testáveis (pacotes
       # main, scaffolding de deploy), espelhando o coverage.exclusions do Sonar.
       # Ajuste o padrão por-repo via COVERAGE_EXCLUDE (regex sobre paths de arquivo;
