@@ -91,6 +91,53 @@ semidx sgrep --project golang --query "goroutine workers pool"
 
 ---
 
-## 4. Diretrizes de Uso da IA
+## 4. Graph-RAG: Busca Expandida por Grafo de Dependências
+
+O `--graph` ativa a expansão por grafo de dependências. Em vez de retornar apenas
+os top-K matches semânticos, o semidx segue as arestas de import/dependência
+extraídas durante a indexação (Go imports, JS/TS `import`, Java `import`, Python
+`from X import`, etc.) e descobre arquivos conectados que usam vocabulário
+diferente.
+
+```bash
+# Expansão com profundidade padrão (2 hops)
+semidx search --project myapp --query "token validation" --graph
+
+# Expansão com profundidade customizada
+semidx search --project myapp --query "HTTP routing" --graph --graph-depth 3
+```
+
+### Quando usar `--graph`
+
+| Cenário | Sem grafo | Com `--graph` |
+|---|---|---|
+| Pacote A importa B, B usa vocabulário diferente | Só A encontrado | A → B descoberto via aresta |
+| Explorar cadeia de chamadas (handler → service → repo) | Top results de um pacote | Cadeia completa expandida |
+| Debug cross-package | grep manual nos imports | Um search expande automaticamente |
+
+### Como funciona
+
+1. Durante a indexação, são extraídas arestas de dependência dos imports
+2. Na busca, os top-K resultados viram sementes para BFS no grafo
+3. Arquivos descobertos recebem score decaído: `score_pai × 0.85^profundidade`
+4. Resultados abaixo do piso (0.3) são descartados
+
+### Performance (medida em projetos reais)
+
+| Cenário | Tradicional | Com Graph-RAG |
+|---|---|---|
+| Recall (query cross-package) | 33% | 100% (+67pp) |
+| Resultados (vetorial, projeto real) | 8 | 247 (30×) |
+| Overhead de latência | — | +1.7% |
+
+### Anti-padrões
+
+- Não use `--graph` para queries simples onde os top hits já cobrem a resposta — adiciona ruído.
+- Evite `--graph-depth` > 3 em projetos grandes — a explosão de hubs (`log.go`, `errors.go`) afoga resultados relevantes.
+- Arestas são diretórios, não arquivos individuais — o pacote inteiro aparece, não só o arquivo chamado.
+
+---
+
+## 5. Diretrizes de Uso da IA
 - **Sempre Prefira o `semidx` para Varredura Inicial:** Ao entrar em um projeto novo, em vez de listar diretórios de forma cega, execute um `search` semântico ou `keyword` no `semidx` para mapear os pontos críticos.
 - **Resolva Erros com a Configuração Correta:** Caso receba `error: --project is required in remote mode`, lembre-se de fornecer a flag `--project` correspondente ou forçar o modo local com `--local`.
