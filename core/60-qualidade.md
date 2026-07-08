@@ -101,6 +101,28 @@ curl -sku "$ST:" "$SONAR_URL/api/issues/search?componentKeys=$PROJECT_KEY&inNewC
 **Regra prática:** antes de fazer push, rode pelo menos os passos 1 e 3. Corrija tudo o que aparecer.
 Economiza o ciclo de ~12 min de CI + o loop "push → falha → corrige → push de novo".
 
+## ⚠️ PRÉ-REQUISITO OBRIGATÓRIO: SonarQube no código alterado
+
+**Toda sessão de codificação que produziu alterações DEVE rodar o SonarQube nos arquivos
+modificados ANTES de declarar o trabalho concluído**, garantir **zero novas violações** nos
+arquivos alterados e corrigir imediatamente qualquer apontamento encontrado.
+
+Fluxo:
+1. Rode o SonarQube com project key de preview (não polui o oficial):
+   ```bash
+   sonar-scanner -Dsonar.projectKey=<PROJETO>-preview -Dsonar.qualitygate.wait=true
+   ```
+2. Consulte as violações **apenas nos arquivos alterados**:
+   ```bash
+   curl -sku "$ST:" "$SONAR_URL/api/issues/search?componentKeys=<PROJETO>-preview&resolved=false&componentKeys=<PROJETO>-preview:<arquivos>" | python3 -c "…"
+   ```
+3. **Zero violações nos arquivos alterados** → ✅ trabalho concluído.
+4. **Violações encontradas** → corrija, re-rode SonarQube, repita até zerar.
+5. Só depois faça push / abra PR.
+
+> ⚠️ O gate do CI (Sonar na `main`) quebra se houver violações novas. Se o agente rodar o
+> SonarQube localmente nos arquivos alterados, a chance de falha no CI cai a ~zero.
+
 ## Princípio
 Qualidade não é etapa final: é contínua. O agente que escreve o código também roda os gates
 e corrige o que apontarem **antes** de pedir revisão.
