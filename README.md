@@ -22,8 +22,9 @@ Aqui, **edita-se em um só lugar** e propaga-se para todos.
 
 ```
 AGENTS.md            ← ponto de entrada universal (índice)
-core/                ← regras que valem para tudo (perfil, memória, git, SOLID, testes, qualidade)
-stacks/              ← apêndices concretos por linguagem (java, go, react)
+core/                ← essencial — carregado por todos os agentes em toda sessão
+ref/                 ← referência — consultado sob demanda (semidx, tokens)
+stacks/              ← apêndices por linguagem — consultados sob demanda (java, go, react)
 git-hooks/           ← hooks git que FAZEM CUMPRIR os padrões (core.hooksPath global)
 bin/                 ← automação (sync, bootstrap, update, doctor, new-worktree)
 standards.env.example← variáveis de ambiente (Sonar/depcheck); copie p/ standards.env (gitignored)
@@ -31,19 +32,52 @@ standards.env.example← variáveis de ambiente (Sonar/depcheck); copie p/ stand
 
 ## Instalação numa máquina nova
 
-> 📦 Guia completo por SO (Windows / macOS / Linux) e deploy no servidor: **[INSTALL.md](./INSTALL.md)**.
-
 ```bash
-git clone <url-do-gitea>/ai-standards ~/.config/ai-standards
+# 1. clonar (ajuste a URL do seu Gitea)
+git clone https://gitea.homeserver.lan/owner/ai-standards ~/.config/ai-standards
+
+# 2. bootstrap: hooks globais + standards.env + propaga para agentes
 ~/.config/ai-standards/bin/bootstrap.sh          # macOS/Linux
-# Windows:  pwsh %USERPROFILE%\.config\ai-standards\bin\bootstrap.ps1
+# Windows: pwsh %USERPROFILE%\.config\ai-standards\bin\bootstrap.ps1
+
+# 3. (opcional) editar hosts dos gates
+$EDITOR ~/.config/ai-standards/standards.env
+
+# O bootstrap agenda o pull automático (default: daily, 3h). Para ajustar:
+~/.config/ai-standards/bin/install-schedule.sh weekly   # semanal
+~/.config/ai-standards/bin/install-schedule.sh off      # remover
+# Escalas: daily | weekly | hourly | <N>m | <N>h | off
 ```
 
 O `bootstrap.sh`:
 1. roda `sync-agents.sh` (propaga instruções para cada agente presente na máquina);
 2. ativa os git hooks globais (`core.hooksPath`);
 3. cria `standards.env` a partir do exemplo (se não existir);
-4. opcionalmente instala um cron para `update.sh`.
+4. instala cron/launchd/Tarefa Agendada para `update.sh` automático.
+
+### Verificar instalação
+
+```bash
+~/.config/ai-standards/bin/doctor.sh
+```
+
+Confirma: `core.hooksPath` correto, agentes apontando para a fonte (sem drift),
+ferramentas opcionais e gates configurados.
+
+### Tabela de caminhos (referência)
+
+| Item | macOS / Linux | Windows |
+|---|---|---|
+| Fonte | `~/.config/ai-standards` | `%USERPROFILE%\.config\ai-standards` |
+| Claude | `~/.claude/CLAUDE.md` | `%USERPROFILE%\.claude\CLAUDE.md` |
+| opencode | `~/.config/opencode/opencode.json[c]` | `%USERPROFILE%\.config\opencode\opencode.json` |
+| Hooks git | `core.hooksPath → <fonte>/git-hooks` | idem (executados via Git Bash) |
+
+### Servidor remoto (homeserver)
+
+```bash
+ssh owner@203.0.113.100 'git clone https://gitea.homeserver.lan/owner/ai-standards ~/.config/ai-standards && ~/.config/ai-standards/bin/bootstrap.sh'
+```
 
 ## Fluxo de manutenção (GitOps)
 
@@ -91,9 +125,9 @@ Pré-requisitos no remoto: repo em `~/.config/ai-standards`, resolver `gitea.hom
 | Claude Code | `@import` em `~/.claude/CLAUDE.md` | ✅ |
 | Codex | `@import` em `~/.codex/AGENTS.md` | ✅ |
 | opencode | `instructions[]` em `opencode.jsonc` | ✅ |
-| Gemini CLI | bloco gerado em `~/.gemini/GEMINI.md` | ✅ |
+| Gemini CLI | `@import` em `~/.gemini/GEMINI.md` | ✅ |
 | Crush | `context_paths` (best-effort) | ⚠️ |
-| GitHub Copilot CLI | cópia de instruções (best-effort) | ⚠️ |
+| GitHub Copilot CLI | `@import` em `~/.copilot/copilot-instructions.md` | ⚠️ |
 | Cursor | User Rules é só UI; por-projeto via `.cursor/rules/` | 📄 manual |
 | cagent | baseado em store; sem arquivo de instrução simples | 📄 manual |
 

@@ -138,6 +138,50 @@ semidx search --project myapp --query "HTTP routing" --graph --graph-depth 3
 
 ---
 
-## 5. Diretrizes de Uso da IA
-- **Sempre Prefira o `semidx` para Varredura Inicial:** Ao entrar em um projeto novo, em vez de listar diretórios de forma cega, execute um `search` semântico ou `keyword` no `semidx` para mapear os pontos críticos.
-- **Resolva Erros com a Configuração Correta:** Caso receba `error: --project is required in remote mode`, lembre-se de fornecer a flag `--project` correspondente ou forçar o modo local com `--local`.
+## 5. Diretrizes de Uso da IA e Roteamento (Auto-Index)
+
+Ao iniciar uma sessão de desenvolvimento ou entrar em um projeto, a IA deve seguir este fluxo de decisão:
+
+1. **Checar Status:** Execute `semidx status --project .` (ou a ferramenta MCP `semantic_status`).
+2. **Se o projeto estiver "ready" (arquivos > 0):**
+   - Use a busca semântica (`semidx search` / `sgrep` ou ferramenta MCP `semantic_search`) para pesquisas por intenção, conceito ou comportamento (ex: "como são expiradas as sessões").
+   - Use `grep`/`rg` para buscar strings exatas, identificadores específicos ou constantes (ex: "MAX_RETRIES").
+3. **Se o projeto não for encontrado ("not found" ou arquivos = 0):**
+   - Para projetos pequenos (≤ 500 arquivos): Pergunte ao usuário se deseja indexar agora (leva ~30s). Se sim, execute `semidx index --project .`.
+   - Para projetos grandes (> 500 arquivos): Inicie a indexação em background (`semidx index --project . &`) e use `grep`/`rg` no meio tempo.
+4. **Staleness Check:** Antes de refatorações ou buscas críticas, confira se o número de arquivos indexados condiz com a realidade e re-indexe (`semidx index` ou `semidx push`) se estiver desatualizado.
+
+---
+
+## 6. Configuração, MCP e Administração do semidx
+
+O `semidx` possui facilidades de infraestrutura que podem ser orquestradas:
+
+### A. Configuração (`semidx config`)
+Persiste as chaves de API dos provedores de embedding e o backend escolhido em `~/.config/semidx/semidx.env`.
+- Listar configurações ativas: `semidx config list`
+
+### B. Integração MCP (`semidx mcp`)
+O `semidx` pode atuar como um Model Context Protocol server.
+- Iniciar o servidor MCP (comunicação via stdio): `semidx serve` (inicia a API web e expõe o MCP) ou rodar `semidx mcp serve`.
+- Instalação automática do MCP em editores/clientes de IA (Claude Code, Cursor, Windsurf, VS Code, etc.):
+  ```bash
+  semidx mcp install
+  ```
+
+### C. Instalação de Skills (`semidx skills`)
+O semidx vem com skills embutidas que ensinam agentes a usá-lo.
+- Instalar skills no agente/editor de escolha:
+  ```bash
+  semidx skills install --target claude-code
+  semidx skills install --target cursor
+  ```
+  *(Nota: Uma skill global de semidx para Antigravity 2.0 fica em `~/.gemini/config/skills/semidx/SKILL.md`)*.
+
+### D. Indexação Multi-Branch
+Para repositórios com desenvolvimento ativo em várias branches simultâneas, indexe cada branch separadamente:
+```bash
+semidx index --project . --branch main      # Cria o projeto "nome-do-repo@main"
+semidx index --project . --branch develop   # Cria o projeto "nome-do-repo@develop"
+```
+
