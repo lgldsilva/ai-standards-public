@@ -13,28 +13,31 @@
 ## Como usar este conjunto de instruções
 
 Estas regras são **normativas**: aplicam-se a todo trabalho de engenharia, salvo
-exceção explícita registrada. Leia o núcleo sempre; consulte o apêndice da stack do projeto.
+exceção explícita registrada.
 
-### Núcleo (sempre vale)
+### Núcleo (carregado sempre — essencial para toda sessão)
 | # | Documento | Assunto |
 |---|---|---|
-| 00 | [core/00-perfil.md](./core/00-perfil.md) | Quem é o usuário, setup, infraestrutura |
-| 10 | [core/10-memoria.md](./core/10-memoria.md) | Memória persistente (ai-memory / basic-memory) |
-| 20 | [core/20-tokens.md](./core/20-tokens.md) | Economia de tokens (RTK, caveman) — opcionais |
-| 30 | [core/30-git-workflow.md](./core/30-git-workflow.md) | Worktrees da main, pull-antes-do-commit, commits |
-| 40 | [core/40-engenharia.md](./core/40-engenharia.md) | SOLID, anti-god-class, code smells |
-| 50 | [core/50-testes.md](./core/50-testes.md) | Pirâmide de testes, mutação, PBT, ≥90% cobertura |
-| 60 | [core/60-qualidade.md](./core/60-qualidade.md) | SonarQube, OWASP dependency-check, gates |
-| 70 | [core/70-patterns.md](./core/70-patterns.md) | Padrões de design (GoF) e de nuvem (Azure WAF), 12-factor, observabilidade |
-| 80 | [core/80-ia-coding.md](./core/80-ia-coding.md) | Protocolo de codificação assistida por IA (como o agente opera) |
-| 90 | [core/90-semidx.md](./core/90-semidx.md) | Busca de Código Semântica (semidx) — skill de IA |
+| 00 | [core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md) | Quem é o usuário, setup, infraestrutura |
+| 10 | [core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md) | Memória persistente (ai-memory) |
+| 30 | [core/30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md) | Worktrees da main, pull-antes-do-commit, commits |
+| 40 | [core/40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md) | SOLID, anti-god-class, code smells |
+| 50 | [core/50-testes.md](~/.config/ai-standards/core/50-testes.md) | Pirâmide de testes, mutação, PBT, ≥90% cobertura |
+| 60 | [core/60-qualidade.md](~/.config/ai-standards/core/60-qualidade.md) | SonarQube, OWASP dependency-check, gates |
+| 80 | [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) | Protocolo de codificação assistida por IA |
 
-### Apêndices por stack (consulte o do projeto)
+### Apêndices (consulte sob demanda — só quando a stack do projeto corresponder)
 | Stack | Documento |
 |---|---|
-| Java / Spring Boot | [stacks/java.md](./stacks/java.md) |
-| Go | [stacks/go.md](./stacks/go.md) |
-| React / Next.js | [stacks/react.md](./stacks/react.md) |
+| Java / Spring Boot | [stacks/java.md](~/.config/ai-standards/stacks/java.md) |
+| Go | [stacks/go.md](~/.config/ai-standards/stacks/go.md) |
+| React / Next.js | [stacks/react.md](~/.config/ai-standards/stacks/react.md) |
+
+### Referências (consulte sob demanda — ferramentas e tópicos específicos)
+| Tópico | Documento |
+|---|---|---|
+| Busca semântica (semidx) | [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md) |
+| RTK e caveman (economia de tokens) | [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md) |
 
 ## Princípios inegociáveis (resumo executivo)
 
@@ -43,5 +46,7 @@ exceção explícita registrada. Leia o núcleo sempre; consulte o apêndice da 
 3. **Testes**: pirâmide completa (unit → integração → e2e) + **mutação** + **property-based** para lógica de negócio. Cobertura **≥ 90%** (linha e branch).
 4. **Qualidade**: passar no **SonarQube** (quality gate) e no **OWASP dependency-check** antes de merge. Zero vulnerabilidades de severidade alta sem mitigação documentada.
 5. **Testar antes de entregar**: valide E2E (build/tests/curl/logs) antes de declarar pronto ou pedir teste manual ao usuário.
+6. **Economia de tokens**: RTK (automático, via hook) e caveman (ative com `/caveman` no início da sessão) são **obrigatórios**. Se um deles não estiver instalado, avise o usuário.
+7. **Busca inteligente**: antes de grep/glob (que leem arquivos e custam tokens), use **semidx** (busca semântica via MCP `semidx_semantic_search`). Só grep se semidx não tiver o projeto indexado ou a busca for por string literal exata.
 
 > Os hooks git em [git-hooks/](./git-hooks/) **fazem cumprir** os itens 1, 3 e 4 automaticamente em todo repositório.

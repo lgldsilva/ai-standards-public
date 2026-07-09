@@ -68,7 +68,7 @@ if (Test-Path (Join-Path $Home_ '.claude')) { Upsert-Block (Join-Path $Home_ '.c
 # Codex
 if (Test-Path (Join-Path $Home_ '.codex'))  { Upsert-Block (Join-Path $Home_ '.codex\AGENTS.md') $ImportLine } else { Skip 'Codex ausente' }
 # Gemini
-if (Test-Path (Join-Path $Home_ '.gemini')) { Upsert-Block (Join-Path $Home_ '.gemini\GEMINI.md') (Build-Blob) } else { Skip 'Gemini ausente' }
+if (Test-Path (Join-Path $Home_ '.gemini')) { Upsert-Block (Join-Path $Home_ '.gemini\GEMINI.md') $ImportLine } else { Skip 'Gemini ausente' }
 # opencode
 $oc = Join-Path $Home_ '.config\opencode\opencode.json'
 if (Test-Path $oc) {
@@ -82,7 +82,7 @@ if (Test-Path $cr) {
   catch { Skip "Crush best-effort ($_)" }
 } else { Skip 'Crush ausente' }
 # Copilot (best-effort)
-if (Test-Path (Join-Path $Home_ '.copilot')) { Upsert-Block (Join-Path $Home_ '.copilot\copilot-instructions.md') (Build-Blob); Skip 'Copilot: arquivo gerado (confirme se o CLI o le)' } else { Skip 'Copilot ausente' }
+if (Test-Path (Join-Path $Home_ '.copilot')) { Upsert-Block (Join-Path $Home_ '.copilot\copilot-instructions.md') $ImportLine; Skip 'Copilot: arquivo gerado (confirme se o CLI o le)' } else { Skip 'Copilot ausente' }
 # Cursor / cagent
 if (Test-Path (Join-Path $Home_ '.cursor')) { Skip 'Cursor: manual (.cursor/rules ou User Rules)' }
 

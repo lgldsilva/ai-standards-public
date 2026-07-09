@@ -20,10 +20,10 @@ skip() { printf '  %s·%s %s\n' "$c_d" "$c_r" "$*"; }
 chg()  { printf '  %s~%s %s\n' "$c_y" "$c_r" "$*"; DRIFT=1; }
 
 # Gera o "blob" de instruções (para agentes que não importam, ex.: Gemini):
-# concatena AGENTS.md + core/*.md + stacks/*.md.
+# concatena AGENTS.md + core/*.md (essencial). Stacks/ref são consulta sob demanda.
 build_blob() {
   cat "$AGENTS_FILE"
-  for f in "$AIS_HOME"/core/*.md "$AIS_HOME"/stacks/*.md; do
+  for f in "$AIS_HOME"/core/*.md; do
     printf '\n\n---\n\n'; cat "$f"
   done
 }
@@ -110,9 +110,9 @@ if [ -d "$HOME/.codex" ]; then
   upsert_block "$HOME/.codex/AGENTS.md" "$IMPORT_LINE"
 else skip "Codex ausente"; fi
 
-# ── Gemini CLI (não importa: embute o blob) ──────────────────────────────────
+# ── Gemini CLI ───────────────────────────────────────────────────────────────
 if [ -d "$HOME/.gemini" ]; then
-  upsert_block "$HOME/.gemini/GEMINI.md" "$(build_blob)"
+  upsert_block "$HOME/.gemini/GEMINI.md" "$IMPORT_LINE"
 else skip "Gemini ausente"; fi
 
 # ── opencode (JSON: instructions[]) ──────────────────────────────────────────
@@ -152,7 +152,7 @@ else skip "Crush ausente"; fi
 # ── GitHub Copilot CLI (best-effort: cópia de instruções) ────────────────────
 if [ -d "$HOME/.copilot" ]; then
   COPILOT_FILE="$HOME/.copilot/copilot-instructions.md"
-  upsert_block "$COPILOT_FILE" "$(build_blob)"
+  upsert_block "$COPILOT_FILE" "$IMPORT_LINE"
   skip "Copilot: arquivo gerado em ~/.copilot/copilot-instructions.md (confirme se o CLI o lê — best-effort)"
 else skip "Copilot ausente"; fi
 

@@ -1,11 +1,26 @@
 # 80 — Protocolo de Codificação Assistida por IA
 
-Diretrizes para atuação de agentes de inteligência artificial no desenvolvimento e manutenção de código.
+## 1. Recursos e APIs Indisponíveis
 
-## 1. Tratamento de Recursos e APIs Indisponíveis
+Ao identificar que uma biblioteca, API ou dependência não está disponível:
 
-Ao identificar que uma biblioteca, API, dependência ou recurso necessário não está disponível, ou que um determinado recurso não existe na versão atualmente utilizada no projeto:
+1. **Consulte documentação oficial** e fontes confiáveis para verificar a existência
+   do recurso ou alternativas viáveis.
+2. **Apresente alternativas** — nunca aplique soluções automáticas ou inventadas
+   (alucinações). Descreva o problema e as opções para o usuário decidir.
+3. **Obtenha aprovação prévia** antes de aplicar qualquer solução.
 
-1. **Consulta à Documentação**: O agente deve realizar buscas na documentação oficial e fontes confiáveis para verificar a existência do recurso, alternativas viáveis ou diferenças de versão.
-2. **Apresentação de Alternativas**: O agente **não deve** aplicar soluções automáticas ou inventadas (alucinações). Em vez disso, deve obrigatoriamente descrever o problema e apresentar as alternativas encontradas para o usuário, permitindo que este decida a abordagem a ser seguida.
-3. **Aprovação prévia**: A aplicação da solução sugerida só deve ocorrer após o consentimento/validação do usuário.
+## 2. Checklist de Pré-Conclusão
+
+Antes de encerrar uma tarefa de codificação, o agente DEVE:
+
+1. **Build + testes**: rode os comandos da stack do projeto
+   ([stacks/](../stacks/)). Zero falhas.
+2. **Lint + formatação**: rode o lint e formatador da stack. Zero issues no código novo.
+3. **Segurança + vulnerabilidades**: rode os scanners da stack. Zero issues.
+4. **⚠️ SonarQube nos arquivos alterados** (ver [60-qualidade.md](./60-qualidade.md)):
+   Análise com project key de preview; **zero novas violações** nos arquivos alterados.
+   **Este é o gate que mais quebra no CI — antecipe-o localmente.**
+
+> Se o CI quebrar no gate de `new_violations > 0`, o agente **falhou na pré-conclusão** —
+> nunca deveria ter feito push sem SonarQube local.

@@ -37,4 +37,4 @@ Write-Host '[ok] bootstrap concluido.' -ForegroundColor Green
 Write-Host 'Proximos passos opcionais:'
 Write-Host "  - Edite $envFile com os hosts reais."
 Write-Host '  - Reagendar/parar: pwsh bin\install-schedule.ps1 <min>  |  -Off'
-Write-Host '  - Ferramentas de tokens (opcionais): veja core\20-tokens.md'
+Write-Host '  - Ferramentas de tokens (opcionais): veja ref\20-tokens.md'

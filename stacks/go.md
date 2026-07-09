@@ -44,6 +44,35 @@ func TestRoundTripJSON(t *testing.T) {
 }
 ```
 
+## Pré-conclusão
+
+Antes de dar o trabalho por pronto, execute na raiz do projeto:
+
+```bash
+go build ./... && go test -race -shuffle=on ./...   # build + testes
+gofmt -l .                                           # formatação (deve sair limpo)
+golangci-lint run --new-from-rev=origin/main ./...   # lint no código novo
+gosec -quiet ./...                                   # segurança
+govulncheck ./...                                    # vulnerabilidades
+```
+
+Para antecipar o SonarQube localmente:
+
+```bash
+# Complexidade cognitiva (S3776) — só no código novo
+golangci-lint run --new-from-rev=origin/main --enable-only=gocognit
+
+# Parâmetros excessivos (S107)
+golangci-lint run --new-from-rev=origin/main --enable-only=revive 2>&1 | grep "argument-limit"
+
+# Cobertura no código novo
+go test -coverprofile=/tmp/cov.out $(go list ./... | grep -v '/cmd/' | grep -v '/deploy/')
+go tool cover -func=/tmp/cov.out
+
+# Sonar completo (opcional, com token)
+sonar-scanner -Dsonar.projectKey=<PROJETO>-preview -Dsonar.qualitygate.wait=true
+```
+
 ## Design
 - Interfaces pequenas, definidas no **consumidor** (ISP idiomático de Go).
 - Erros embrulhados com contexto: `fmt.Errorf("...: %w", err)`; nunca descartar `err`.
