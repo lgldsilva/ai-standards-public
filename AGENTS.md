@@ -20,11 +20,14 @@ exceção explícita registrada.
 |---|---|---|
 | 00 | [core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md) | Quem é o usuário, setup, infraestrutura |
 | 10 | [core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md) | Memória persistente (ai-memory) |
+| 20 | [core/20-tokens.md](~/.config/ai-standards/core/20-tokens.md) | Economia de tokens (RTK, caveman) — opcionais |
 | 30 | [core/30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md) | Worktrees da main, pull-antes-do-commit, commits |
 | 40 | [core/40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md) | SOLID, anti-god-class, code smells |
 | 50 | [core/50-testes.md](~/.config/ai-standards/core/50-testes.md) | Pirâmide de testes, mutação, PBT, ≥90% cobertura |
 | 60 | [core/60-qualidade.md](~/.config/ai-standards/core/60-qualidade.md) | SonarQube, OWASP dependency-check, gates |
-| 80 | [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) | Protocolo de codificação assistida por IA |
+| 70 | [core/70-patterns.md](~/.config/ai-standards/core/70-patterns.md) | Padrões de design (GoF) e de nuvem (Azure WAF), 12-factor, observabilidade |
+| 80 | [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) | Protocolo de codificação assistida por IA (como o agente opera) |
+| 90 | [core/90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) | Orquestração de sessões pesadas (orquestrador não implementa, smoke E2E, revisão independente) |
 
 ### Apêndices (consulte sob demanda — só quando a stack do projeto corresponder)
 | Stack | Documento |

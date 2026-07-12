@@ -24,3 +24,48 @@ Antes de encerrar uma tarefa de codificação, o agente DEVE:
 
 > Se o CI quebrar no gate de `new_violations > 0`, o agente **falhou na pré-conclusão** —
 > nunca deveria ter feito push sem SonarQube local.
+
+## 3. Separação de papéis: não implementar e revisar o mesmo código
+
+Um agente que **escreve** código não pode ser o **único** a revisá-lo. A revisão
+precisa ser feita por outro agente (ou turno, ou humano) que não tenha
+interesse em aprovar.
+
+Em sessões orquestradas (deepwork), isso é obrigatório — ver
+[90-deepwork.md](./90-deepwork.md). Em sessões simples, se o agente implementou,
+ele **declara explicitamente** que a revisão é auto-revisão e quais riscos isso
+tem (ex: "não tive revisão independente; recomendo revisão humana antes do merge").
+
+## 4. Validar E2E antes de declarar pronto
+
+Antes de marcar uma mudança como "pronto" ou pedir teste manual ao usuário,
+**valide você mesmo, ponta a ponta**:
+
+1. **Build**: compila o projeto (comando da stack)
+2. **Testes**: suíte completa, sem filtros que pulam testes (se usar, justifique quais foram skipados)
+3. **Smoke test real**: rode o binário/CLI/serviço e exercite a feature
+4. Reporte o resultado fielmente — se algo falhou, diga, com a saída
+
+"Compila" ≠ "funciona". Teste unitário passa ≠ feature entrega valor. O smoke
+test E2E é a prova de que a mudança faz o que promete.
+
+## 5. Status honesto vs wishlist
+
+Ao reportar progresso (em PR body, progress file, ou resposta ao usuário),
+distinguir:
+
+- **✅ feito e testado**: funciona E2E, tem teste que falha sem a feature
+- **⚡ implementado**: código existe e compila, mas sem validação E2E
+- **📐 esboço / parcial**: stub, no-op, "deferred", plumbing sem ativação
+
+Superestimar escopo quebra a confiança. Se uma feature é parcial, diga parcial.
+Se é stub, diga stub. O usuário decide se aceita o parcial ou exige o completo.
+
+## 6. Todo bug fix vem com teste de regressão
+
+Já coberto em [50-testes.md](./50-testes.md#regra-do-bug) — mas reforçado
+aqui: **nunca** corrija um bug sem antes ter um teste que falha (vermelho) que
+evidencie o defeito. O teste fica na suíte como guarda permanente.
+
+Aplica-se também a fixes feitos durante auditoria pós-merge: o fix sem teste
+de regressão é dívida — o bug pode voltar silenciosamente.
