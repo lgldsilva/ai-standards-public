@@ -103,12 +103,7 @@ elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || [ -d
     if ais_has "$pytest_bin" || [ -f "$pytest_bin" ]; then
       if ais_has "$coverage_bin" || [ -f "$coverage_bin" ]; then
         if run "$coverage_bin" run -m pytest; then
-          pct="$("$coverage_bin" report | awk '/^TOTAL/ {gsub("%","",$NF); print $NF}')"
-          if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
-            ais_ok "cobertura Python ${pct}% (≥ ${COVERAGE_MIN}%)."
-          else
-            ais_error "cobertura Python ${pct}% < ${COVERAGE_MIN}%."; fail=1
-          fi
+          run "$coverage_bin" report --fail-under="$COVERAGE_MIN" || fail=1
         else
           fail=1
         fi
