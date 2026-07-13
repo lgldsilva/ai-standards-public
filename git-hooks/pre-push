@@ -98,6 +98,8 @@ elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || [ -d
   fi
 
   if [ "$has_tests" -eq 1 ]; then
+    [ -d src ] && export PYTHONPATH="src:${PYTHONPATH:-}"
+
     if ais_has "$pytest_bin" || [ -f "$pytest_bin" ]; then
       if ais_has "$coverage_bin" || [ -f "$coverage_bin" ]; then
         if run "$coverage_bin" run -m pytest; then
