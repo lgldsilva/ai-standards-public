@@ -73,6 +73,58 @@ elif [ -f package.json ]; then
   if ais_has npm; then run npm test --silent -- --coverage 2>/dev/null || run npm test || fail=1
   else ais_warn "npm ausente — pulando testes JS."; fi
 
+elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || [ -d venv ] || [ -d .venv ] || ls *.py >/dev/null 2>&1; then
+  ais_info "stack: Python"
+  # Determina o executável do python, pytest e coverage
+  python_bin="python3"
+  pytest_bin="pytest"
+  coverage_bin="coverage"
+  if [ -d venv ]; then
+    [ -f venv/bin/python ] && python_bin="venv/bin/python"
+    [ -f venv/bin/pytest ] && pytest_bin="venv/bin/pytest"
+    [ -f venv/bin/coverage ] && coverage_bin="venv/bin/coverage"
+  elif [ -d .venv ]; then
+    [ -f .venv/bin/python ] && python_bin=".venv/bin/python"
+    [ -f .venv/bin/pytest ] && pytest_bin=".venv/bin/pytest"
+    [ -f .venv/bin/coverage ] && coverage_bin=".venv/bin/coverage"
+  fi
+
+  # Verifica se tem testes no diretório (procura arquivos test_*.py ou *_test.py ou diretório tests/test, ignorando venvs)
+  has_tests=0
+  if find . -maxdepth 3 \( -name "test_*.py" -o -name "*_test.py" \) -not -path "*/venv/*" -not -path "*/.venv/*" -not -path "*/.git/*" 2>/dev/null | grep -q .; then
+    has_tests=1
+  elif [ -d tests ] || [ -d test ]; then
+    has_tests=1
+  fi
+
+  if [ "$has_tests" -eq 1 ]; then
+    if ais_has "$pytest_bin" || [ -f "$pytest_bin" ]; then
+      if ais_has "$coverage_bin" || [ -f "$coverage_bin" ]; then
+        if run "$coverage_bin" run -m pytest; then
+          pct="$("$coverage_bin" report | awk '/^TOTAL/ {gsub("%","",$NF); print $NF}')"
+          if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
+            ais_ok "cobertura Python ${pct}% (≥ ${COVERAGE_MIN}%)."
+          else
+            ais_error "cobertura Python ${pct}% < ${COVERAGE_MIN}%."; fail=1
+          fi
+        else
+          fail=1
+        fi
+      else
+        run "$pytest_bin" || fail=1
+      fi
+    else
+      if run "$python_bin" -m unittest discover -s . -p "*_test.py" -p "test_*.py" 2>/dev/null; then
+        ais_ok "testes Python com unittest passados (cobertura não medida — sem coverage instalado)."
+      else
+        ais_error "testes Python com unittest falharam."
+        fail=1
+      fi
+    fi
+  else
+    ais_warn "Nenhum teste detectado (test_*.py/*_test.py/tests/) — pulando testes Python."
+  fi
+
 else
   ais_warn "stack não reconhecida — sem testes automáticos neste repo."
 fi
