@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # validate-go.sh — Full local validation gate for Go projects.
-# Source: ai-standards repo (Gitea). Install per project:
-#   ln -sf $(git rev-parse --show-toplevel)/scripts/validate-go.sh .git/hooks/pre-push
+# Source: ai-standards repo (Gitea). Install:
+#   ln -sf $PWD/scripts/validate-go.sh .git/hooks/pre-push
 #
 # 8 gates + Sonar preview opcional.
 # Exit code: 0 = all green, 1 = something failed.
 #
-# Sonar preview: opcional. Pula se SONAR_TOKEN não setado.
-#   SONAR_TOKEN=sqa_xxx ./scripts/validate-go.sh
+# Configuração via env:
+#   SONAR_TOKEN=sqa_xxx       Ativa Sonar preview
+#   COVERAGE_PKGS="./..."     Pacotes para testar (default: ./internal/...)
+#   COVERAGE_MIN=70           Threshold mínimo de cobertura (default: 70)
+#   SONAR_EXCLUSIONS="..."    Exclusões do Sonar (default: cmd/**,...)
 
 set -uo pipefail
 
@@ -18,6 +21,8 @@ fi
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; GRAY='\033[0;90m'; NC='\033[0m'
 FAIL=0
+COVERAGE_PKGS="${COVERAGE_PKGS:-./internal/...}"
+COVERAGE_MIN="${COVERAGE_MIN:-70}"
 
 step() {
   local label="$1"; shift
@@ -38,10 +43,11 @@ step "Build"           go build ./...
 step "Format"          bash -c 'gofmt -l . | test ! -s /dev/stdin'
 step "Vet"             go vet ./...
 step "Tests (race)"    go test -race -count=1 -coverprofile=/tmp/validade-cov.out \
-                         ./internal/... 2>&1 | tail -1
-step "Coverage ≥70%"   bash -c '
-  pct=$(go tool cover -func=/tmp/validade-cov.out 2>/dev/null | awk '\''/^total:/ {gsub("%","",$3); print $3}'\''); 
-  [ -z "$pct" ] && exit 0; awk -v p="$pct" -v min=70 "BEGIN{ exit (p+0 < min+0) }"'
+                         $COVERAGE_PKGS 2>&1 | tail -1
+step "Coverage ≥${COVERAGE_MIN}%" bash -c '
+  pct=$(go tool cover -func=/tmp/validade-cov.out 2>/dev/null | awk '\''/^total:/ {gsub("%","",$3); print $3}'\'');
+  [ -z "$pct" ] && exit 0;
+  awk -v p="$pct" -v min="'$COVERAGE_MIN'" "BEGIN{ exit (p+0 < min+0) }"'
 step "Lint (0 issues)" go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run ./... 2>/dev/null
 step "gosec"           go run github.com/securego/gosec/v2/cmd/gosec@v2.27.1 -quiet -exclude=G204,G306,G703,G118 ./...
 step "Vulncheck"       go run golang.org/x/vuln/cmd/govulncheck@latest ./... 2>&1 | tail -1 | grep -q "0 vulnerabilities"
@@ -54,6 +60,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
   REPO=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || echo "project")
   PROJECT_KEY="${REPO}-preview-$(date +%s)"
   SONAR_URL="${SONAR_URL:-https://sonar.homeserver.lan}"
+  SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-cmd/**,internal/platform/**,internal/updater/**}"
 
   sonar-scanner \
     -Dsonar.host.url="$SONAR_URL" \
@@ -65,7 +72,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
     -Dsonar.go.coverage.reportPaths=/tmp/validade-cov.out \
     -Dsonar.tests=. \
     -Dsonar.test.inclusions='**/*_test.go' \
-    -Dsonar.coverage.exclusions='cmd/**,internal/platform/**,internal/updater/**' \
+    -Dsonar.coverage.exclusions="$SONAR_EXCLUSIONS" \
     -Dsonar.scm.disabled=true \
     -Dsonar.qualitygate.wait=true &>/tmp/validade-sonar.log
 
