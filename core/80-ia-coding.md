@@ -61,7 +61,46 @@ distinguir:
 Superestimar escopo quebra a confiança. Se uma feature é parcial, diga parcial.
 Se é stub, diga stub. O usuário decide se aceita o parcial ou exige o completo.
 
-## 6. Todo bug fix vem com teste de regressão
+## 6. Planos e pendências viram issues no Gitea
+
+Sempre que uma sessão de agente produzir um **plano**, **inventário de
+pendências**, **roadmap**, ou **tracking de itens não-entregues**, ele deve
+ser registrado como **issue no Gitea** no repositório correspondente ao
+projeto, para que possa ser retomado em sessões futuras por qualquer agente.
+
+### Regras:
+1. **Issue única por plano.** Seja conciso no título, coloque o conteúdo
+   completo no body. Use markdown com seções e tabelas.
+2. **Qual agente cria?** O agente que produziu o plano (ou o orquestrador,
+   no caso de deepwork). Não delegar a criação da issue.
+3. **Não armazenar apenas localmente.** `~/.claude/plans/`, `~/.cursor/plans/`
+   e diretórios similares são **cache temporário** de sessão, não
+   armazenamento permanente. Se o conteúdo é útil para continuidade futura,
+   ele vai para o Gitea.
+4. **Issue é o source of truth.** Se uma issue existe, ela substitui
+   qualquer plano local sobre o mesmo tópico. O agente consulta as issues
+   abertas do projeto para saber o que está pendente.
+5. **Link no body.** Se o plano foi gerado por outro agente (ex: Cursor),
+   mencione a origem no body (`Plano original: ~/.cursor/plans/...`).
+6. **Atualizar ao concluir.** Quando uma issue é concluída (itens entregues),
+   fechar a issue no Gitea.
+
+### API para criar issues
+```bash
+GT=$(printf "host=gitea.homeserver.lan\n" | git credential-store get | sed -n 's/^password=//p')
+curl -sk -H "Authorization: token $GT" \
+  -H "Content-Type: application/json" \
+  -d "$PAYLOAD" \
+  "https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>/issues"
+```
+
+### Exceções
+- Planos estritamente descartáveis (ex: análise única sem pendências) não
+  precisam de issue.
+- Planos sobre infraestrutura do homelab (que não tem repo dedicado) vão
+  para o repositório `owner/private-infra`.
+
+## 7. Todo bug fix vem com teste de regressão
 
 Já coberto em [50-testes.md](./50-testes.md#regra-do-bug) — mas reforçado
 aqui: **nunca** corrija um bug sem antes ter um teste que falha (vermelho) que
