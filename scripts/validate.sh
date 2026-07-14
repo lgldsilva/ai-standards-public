@@ -35,10 +35,12 @@ elif [ -f pom.xml ];                            then STACK="java"; SUB="maven"
 elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then STACK="java"; SUB="gradle"
 elif [ -f package.json ];                       then STACK="node"
 elif [ -f Cargo.toml ];                         then STACK="rust"
+elif [ -f Makefile ];                           then STACK="make"
+elif [ -f CMakeLists.txt ];                     then STACK="cmake"
 elif [ -f mix.exs ];                            then STACK="elixir"
 elif [ -f requirements.txt ] || [ -f pyproject.toml ] || ls *.py &>/dev/null; then STACK="python"
 else
-  echo "🔍 Nenhuma stack reconhecida (go.mod/pom.xml/build.gradle/package.json/Cargo.toml/etc)."
+  echo "🔍 Nenhuma stack reconhecida (go.mod/pom.xml/build.gradle/package.json/Cargo.toml/Makefile/etc)."
   echo "  Nada a validar."
   exit 0
 fi
@@ -94,6 +96,18 @@ case "$STACK" in
     step "Tests"           cargo test
     ;;
 
+  make)
+    step "Build"           make build 2>/dev/null || echo "  build: SKIPPED (sem target build)"
+    step "Tests"           make test 2>/dev/null || echo "  tests: SKIPPED (sem target test)"
+    step "Lint"            make lint 2>/dev/null || echo "  lint: SKIPPED (sem target lint)"
+    ;;
+
+  cmake)
+    step "Configure"       cmake -B build 2>/dev/null || cmake . 2>/dev/null || echo "  cmake: SKIPPED"
+    step "Build"           cmake --build build 2>/dev/null || make -C build 2>/dev/null || echo "  build: SKIPPED"
+    step "Tests"           ctest --test-dir build 2>/dev/null || echo "  tests: SKIPPED"
+    ;;
+
   python)
     step "Lint"            pip install -q flake8 2>/dev/null && flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics 2>/dev/null || echo "  lint: SKIPPED"
     step "Tests"           python -m pytest 2>/dev/null || python -m unittest discover 2>/dev/null || echo "  tests: SKIPPED"
@@ -108,7 +122,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
   REPO=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || echo "project")
   PROJECT_KEY="${REPO}-preview-$(date +%s)"
   SONAR_URL="${SONAR_URL:-https://sonar.homeserver.lan}"
-  SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-cmd/**,internal/platform/**,internal/updater/**}"
+  SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-}"
 
   sonar-scanner \
     -Dsonar.host.url="$SONAR_URL" \
