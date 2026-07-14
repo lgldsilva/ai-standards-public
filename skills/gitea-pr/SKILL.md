@@ -87,18 +87,18 @@ echo ""
 echo "✅ Validação local concluída"
 ```
 
-> O script está em `~/.config/dotfiles-scripts/bin/validate-pr.sh` (se existir). Adapte os comandos conforme a stack real do projeto.
+> O script centralizado está em `~/.config/ai-standards/scripts/validate.sh` (multi-linguagem, detecta stack automaticamente).
 
 ### 1.2 Verificações manuais rápidas por linguagem
 
-| Ação | Go | Node | Java | Rust |
-|---|---|---|---|---|
-| Build | `go build ./...` | `npm run build` | `mvn compile` | `cargo build` |
-| Testes | `go test ./...` | `npm test` | `mvn test` | `cargo test` |
-| Formatação | `gofmt -l .` | `npx prettier --check .` | `mvn spotless:check` | `cargo fmt --check` |
-| Lint | `golangci-lint run` | `npx eslint .` | `mvn checkstyle:check` | `cargo clippy` |
-| Segurança | `gosec ./...` | `npm audit` | `dependency-check` | `cargo audit` |
-| Vulnerabilidades | `govulncheck ./...` | `npm audit` | `mvn owasp:check` | `cargo audit` |
+| Ação | Go | Node | Java (Maven) | Java (Gradle) | Rust | Make |
+|---|---|---|---|---|---|---|
+| Build | `go build ./...` | `npm run build` | `mvn compile` | `gradle build` | `cargo build` | `make build` |
+| Testes | `go test ./...` | `npm test` | `mvn test` | `gradle test` | `cargo test` | `make test` |
+| Formatação | `gofmt -l .` | `npx prettier --check .` | `mvn spotless:check` | `gradle spotlessCheck` | `cargo fmt --check` | `make fmt` |
+| Lint | `golangci-lint run` | `npx eslint .` | `mvn checkstyle:check` | `gradle check` | `cargo clippy` | `make lint` |
+| Segurança | `gosec ./...` | `npm audit` | `dependency-check` | `gradle dependencyCheck` | `cargo audit` | — |
+| Vulnerabilidades | `govulncheck ./...` | `npm audit` | `mvn owasp:check` | `gradle owasp` | `cargo audit` | — |
 
 ### 1.3 Correções rápidas para falhas comuns
 
@@ -132,7 +132,7 @@ Outros tokens/credenciais no mesmo arquivo: Jenkins creds, SonarQube token, DT A
 
 ```bash
 git checkout -b <tipo>/<slug> main      # ex: fix/upload-size, ci/cdxgen-pin
-# ... edições + testes (make test deve ficar verde) ...
+# ... edições + testes (validate.sh deve ficar verde) ...
 git add -A && git commit -q -m "tipo(escopo): resumo
 
 Corpo explicando o WHY."
@@ -158,7 +158,7 @@ git fetch gitea 'refs/pull/<N>/head:pr<N>'
 git diff --stat main...pr<N>
 git diff main...pr<N>
 ```
-Para revisão profunda de PRs grandes, lance **agentes de review em paralelo** (Agent tool, um por PR, com `isolation: worktree`) cobrindo: corretude, **segurança** (path traversal/SSRF/injection/auth), convenções do projeto (ver AGENTS.md/CLAUDE.md), e rodando `make test`. Peça um VEREDITO + achados com `arquivo:linha` e severidade.
+Para revisão profunda de PRs grandes, lance **agentes de review em paralelo** (Agent tool, um por PR, com `isolation: worktree`) cobrindo: corretude, **segurança** (path traversal/SSRF/injection/auth), convenções do projeto (ver AGENTS.md/CLAUDE.md), e rodando a suíte de testes (`validate.sh` ou `make test`). Peça um VEREDITO + achados com `arquivo:linha` e severidade.
 
 ## 5. Aprovar / mergear
 
@@ -220,25 +220,15 @@ curl -sk -u "$JC" "$J$LOG" | python3 -c "import json,sys;print(json.load(sys.std
 
 Cada build no CI leva de 5 a 15min. Descobrir falha de gate **depois** do push é caro — rode o equivalente local **antes** do `git push`. Use a seção 1 como ponto de partida e complete com as ferramentas específicas do projeto.
 
+Rode o script centralizado (detecta stack automaticamente):
 ```bash
-# Build + testes
-make build && make test      # se tiver Makefile
-# ou os comandos específicos da linguagem (ver seção 1.2)
+~/.config/ai-standards/scripts/validate.sh
 
-# Complexidade cognitiva (equivalente ao Sonar S3776) — SÓ no código novo
-# Go:
-golangci-lint run --enable-only=gocognit --new-from-rev=origin/main
-
-# TypeScript:
-npx eslint --rule '{"sonarjs/cognitive-complexity":["error",15]}' src/
-
-# Cobertura para bater o gate do Sonar (new_coverage ≥ 80%)
-# Go: excluir cmd, deploy, web
-go test -coverprofile=/tmp/cov.out $(go list ./... | grep -v '/cmd/' | grep -v '/deploy/' | grep -v '/web/')
-
-# Node:
-npx jest --coverage --coverageThreshold='{"global":{"branches":80,"functions":80,"lines":80}}'
+# Ou com Sonar preview:
+SONAR_TOKEN=sqa_xxx ~/.config/ai-standards/scripts/validate.sh
 ```
+
+Ou os comandos específicos da stack (ver seção 1.2).
 
 ### Rodar Sonar local (preview — qualquer linguagem)
 
@@ -397,17 +387,20 @@ curl -sk -X POST -H "Authorization: token $GT" \
 O Sonar mede `new_coverage ≥ 80%` (código novo). O CI pode ter um gate adicional.
 
 ```bash
-# Ver cobertura por função/arquivo, ordenar da pior para a melhor
-# Go:
-go tool cover -func=coverage.out | sort -t$'\t' -k3 -n | head -10
-# Node:
-npx jest --coverage && cat coverage/lcov.info | head -20
+# Ver cobertura por função — ordenar da pior para a melhor
+case "$STACK" in
+  go)    go tool cover -func=coverage.out | sort -t$'\t' -k3 -n | head -10 ;;
+  node)  npx jest --coverage && cat coverage/lcov.info | head -20 ;;
+  java)  mvn verify -Pcoverage && cat target/site/jacoco/jacoco.csv | head -10 ;;
+  rust)  cargo tarpaulin --out Html ;;  # requer cargo-tarpaulin
+esac
 ```
 
-**Estratégia para aumentar cobertura:**
-- Funções puras (parse, validação) → testes table-driven
-- Funções que chamam sistema externo → extrair numa interface, mock nos testes
-- Usar `t.TempDir()` para testar código que lê/grava arquivos
+**Estratégia para aumentar cobertura (qualquer linguagem):**
+- Funções puras (parse, validação) → testes parametrizados (table-driven, parameterized, data providers)
+- Funções que chamam sistema externo → extrair numa interface/dependency injection, mock nos testes
+- Testar com diretórios temporários para código que lê/grava arquivos
+- Usar mutation testing para avaliar a qualidade dos testes existentes
 
 ### 12.3 Lint / formatação
 
