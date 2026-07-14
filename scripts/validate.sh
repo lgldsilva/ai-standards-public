@@ -96,7 +96,7 @@ case "$STACK" in
 
   python)
     step "Lint"            pip install -q flake8 2>/dev/null && flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics 2>/dev/null || echo "  lint: SKIPPED"
-    step "Tests"           python -m pytest 2>/dev/null || python -m unittest discover 2>/dev/null || echo "  tests: SKIPPED (sem pytest/unittest)'
+    step "Tests"           python -m pytest 2>/dev/null || python -m unittest discover 2>/dev/null || echo "  tests: SKIPPED"
     ;;
 esac
 
@@ -136,7 +136,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
     -u "admin:${SONAR_TOKEN}" -d "project=$PROJECT_KEY" &>/dev/null || true
   rm -f /tmp/validate-sonar.log
 else
-  echo "  SonarQube gate              ${GRAY}SKIPPED (set SONAR_TOKEN + ter sonar-scanner)${NC}"
+  echo "  SonarQube gate              SKIPPED (set SONAR_TOKEN + ter sonar-scanner)"
 fi
 
 echo ""
