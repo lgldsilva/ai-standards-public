@@ -19,8 +19,7 @@ exceção explícita registrada.
 | # | Documento | Assunto |
 |---|---|---|
 | 00 | [core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md) | Quem é o usuário, setup, infraestrutura |
-| 10 | [core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md) | Memória persistente (ai-memory) |
-| 20 | [core/20-tokens.md](~/.config/ai-standards/core/20-tokens.md) | Economia de tokens (RTK, caveman) — opcionais |
+| 10 | [core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md) | Memória persistente (ai-memory) + destilação de aprendizados (skill self-learning) |
 | 30 | [core/30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md) | Worktrees da main, pull-antes-do-commit, commits |
 | 40 | [core/40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md) | SOLID, anti-god-class, code smells |
 | 50 | [core/50-testes.md](~/.config/ai-standards/core/50-testes.md) | Pirâmide de testes, mutação, PBT, ≥90% cobertura |
@@ -49,7 +48,7 @@ exceção explícita registrada.
 3. **Testes**: pirâmide completa (unit → integração → e2e) + **mutação** + **property-based** para lógica de negócio. Cobertura **≥ 90%** (linha e branch).
 4. **Qualidade**: passar no **SonarQube** (quality gate) e no **OWASP dependency-check** antes de merge. Zero vulnerabilidades de severidade alta sem mitigação documentada.
 5. **Testar antes de entregar**: valide E2E (build/tests/curl/logs) antes de declarar pronto ou pedir teste manual ao usuário.
-6. **Economia de tokens**: RTK (automático, via hook) e caveman (ative com `/caveman` no início da sessão) são **obrigatórios**. Se um deles não estiver instalado, avise o usuário.
+6. **Economia de tokens**: **use quando instalados** (são *enhancements* opcionais — ver [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md)). **RTK** roda transparente via hook (`rtk hook claude`) quando presente — nada a fazer manualmente. **caveman** (`/caveman` no início da sessão) comprime a saída, se estiver instalado. Se uma máquina não tem a ferramenta, opere normalmente — nenhum script depende delas.
 7. **Busca inteligente**: antes de grep/glob (que leem arquivos e custam tokens), use **semidx** (busca semântica via MCP `semidx_semantic_search`). Só grep se semidx não tiver o projeto indexado ou a busca for por string literal exata.
 
 > Os hooks git em [git-hooks/](./git-hooks/) **fazem cumprir** os itens 1, 3 e 4 automaticamente em todo repositório.
