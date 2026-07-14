@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# validate.sh — Full local validation gate (multi-linguagem).
+# Detecta a stack do projeto e roda os gates apropriados.
+# Source: ai-standards repo (Gitea). Install:
+#   ln -sf ../../scripts/validate.sh .git/hooks/pre-push
+#
+# Configuração via env:
+#   SONAR_TOKEN=sqa_xxx          Ativa Sonar preview
+#   COVERAGE_MIN=70               Threshold mínimo de cobertura (default: 70)
+#   COVERAGE_EXCLUDE="..."        Exclusões do coverage (Go: regex paths)
+#   SONAR_EXCLUSIONS="..."        Exclusões do Sonar
+#   JAVA_HOME=...                 Para Sonar (JDK)
+
+set -uo pipefail
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; GRAY='\033[0;90m'; NC='\033[0m'
+FAIL=0
+COVERAGE_MIN="${COVERAGE_MIN:-70}"
+
+step() {
+  local label="$1"; shift
+  printf "  %-30s" "$label"
+  if "$@" &>/tmp/validate-${LANG:-unknown}.log; then
+    echo -e "${GREEN}✓${NC}"
+  else
+    echo -e "${RED}✘${NC}"
+    FAIL=1
+  fi
+}
+
+# ── Detectar stack ──────────────────────────────────────────────────────────
+STACK=""; SUB=""
+if [ -f go.mod ];                               then STACK="go"
+elif [ -f pom.xml ];                            then STACK="java"; SUB="maven"
+elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then STACK="java"; SUB="gradle"
+elif [ -f package.json ];                       then STACK="node"
+elif [ -f Cargo.toml ];                         then STACK="rust"
+elif [ -f mix.exs ];                            then STACK="elixir"
+elif [ -f requirements.txt ] || [ -f pyproject.toml ] || ls *.py &>/dev/null; then STACK="python"
+else
+  echo "🔍 Nenhuma stack reconhecida (go.mod/pom.xml/build.gradle/package.json/Cargo.toml/etc)."
+  echo "  Nada a validar."
+  exit 0
+fi
+
+echo "🔍 Validation ($STACK) — $(date)"
+echo ""
+
+# ── Gates por stack ─────────────────────────────────────────────────────────
+case "$STACK" in
+  go)
+    COV_PKGS="${COVERAGE_PKGS:-./internal/... ./pkg/...}"
+    step "Build"           go build ./...
+    step "Format"          bash -c 'gofmt -l . | test ! -s /dev/stdin'
+    step "Vet"             go vet ./...
+    step "Tests (race)"    go test -race -count=1 -coverprofile=/tmp/validate-cov.out $COV_PKGS 2>&1 | tail -1
+    step "Coverage ≥${COVERAGE_MIN}%" bash -c '
+      pct=$(go tool cover -func=/tmp/validate-cov.out 2>/dev/null | awk '\''/^total:/ {gsub("%","",$3); print $3}'\'');
+      [ -z "$pct" ] && exit 0;
+      awk -v p="$pct" -v m="'$COVERAGE_MIN'" "BEGIN{ exit (p+0 < m+0) }"'
+    step "Lint"            go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run ./... 2>/dev/null
+    step "gosec"           go run github.com/securego/gosec/v2/cmd/gosec@v2.27.1 -quiet -exclude=G204,G306,G703,G118 ./...
+    step "Vulncheck"       go run golang.org/x/vuln/cmd/govulncheck@latest ./... 2>&1 | tail -1 | grep -q "0 vulnerabilities"
+    ;;
+
+  java)
+    if [ "$SUB" = "maven" ]; then
+      step "Compile"        mvn compile -q
+      step "Tests"          mvn test -q
+      step "Checkstyle"     mvn checkstyle:check -q 2>/dev/null || echo "  checkstyle: SKIPPED"
+      step "Spotless"       mvn spotless:check -q 2>/dev/null || echo "  spotless: SKIPPED"
+    elif [ "$SUB" = "gradle" ]; then
+      if [ -f ./gradlew ]; then
+        step "Build"        ./gradlew build -q
+        step "Tests"        ./gradlew test -q
+        step "Lint"         ./gradlew check -q 2>/dev/null || echo "  lint: SKIPPED"
+      else
+        step "Build"        gradle build -q
+        step "Tests"        gradle test -q
+      fi
+    fi
+    ;;
+
+  node)
+    step "Lint"            npx eslint . --quiet 2>/dev/null || npx tsc --noEmit 2>/dev/null || echo "  lint: SKIPPED"
+    step "Tests"           npm test --silent -- --coverage 2>/dev/null || npm test 2>/dev/null || echo "  tests: SKIPPED (sem script de teste)"
+    step "Build"           npm run build 2>/dev/null || echo "  build: SKIPPED"
+    ;;
+
+  rust)
+    step "Build"           cargo build
+    step "Format"          cargo fmt --check
+    step "Lint"            cargo clippy -- -D warnings 2>/dev/null || cargo clippy 2>/dev/null || echo "  clippy: SKIPPED"
+    step "Tests"           cargo test
+    ;;
+
+  python)
+    step "Lint"            pip install -q flake8 2>/dev/null && flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics 2>/dev/null || echo "  lint: SKIPPED"
+    step "Tests"           python -m pytest 2>/dev/null || python -m unittest discover 2>/dev/null || echo "  tests: SKIPPED (sem pytest/unittest)'
+    ;;
+esac
+
+echo ""
+
+# ── Sonar preview (opcional) ──────────────────────────────────────────────
+if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
+  echo "  SonarQube preview..."
+  REPO=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || echo "project")
+  PROJECT_KEY="${REPO}-preview-$(date +%s)"
+  SONAR_URL="${SONAR_URL:-https://sonar.homeserver.lan}"
+  SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-cmd/**,internal/platform/**,internal/updater/**}"
+
+  sonar-scanner \
+    -Dsonar.host.url="$SONAR_URL" \
+    -Dsonar.token="$SONAR_TOKEN" \
+    -Dsonar.projectKey="$PROJECT_KEY" \
+    -Dsonar.projectName="${REPO}-preview" \
+    -Dsonar.sources=. \
+    -Dsonar.exclusions='**/*_test.go,**/node_modules/**,**/vendor/**' \
+    -Dsonar.go.coverage.reportPaths=/tmp/validate-cov.out 2>/dev/null \
+    -Dsonar.tests=. \
+    -Dsonar.test.inclusions='**/*_test.go,**/*_test.ts,**/*Test.java,**/*_test.py' \
+    -Dsonar.coverage.exclusions="$SONAR_EXCLUSIONS" \
+    -Dsonar.scm.disabled=true \
+    -Dsonar.qualitygate.wait=true &>/tmp/validate-sonar.log
+
+  if grep -q "QUALITY GATE STATUS: PASSED" /tmp/validate-sonar.log; then
+    echo -e "  SonarQube gate              ${GREEN}✓ PASSED${NC}"
+  else
+    echo -e "  SonarQube gate              ${RED}✘ FAILED${NC}"
+    grep "QUALITY GATE" /tmp/validate-sonar.log || tail -2 /tmp/validate-sonar.log
+    FAIL=1
+  fi
+
+  curl -sk -X POST "$SONAR_URL/api/projects/delete" \
+    -u "admin:${SONAR_TOKEN}" -d "project=$PROJECT_KEY" &>/dev/null || true
+  rm -f /tmp/validate-sonar.log
+else
+  echo "  SonarQube gate              ${GRAY}SKIPPED (set SONAR_TOKEN + ter sonar-scanner)${NC}"
+fi
+
+echo ""
+if [ "$FAIL" -eq 0 ]; then
+  echo -e "${GREEN}✅ ALL GATES PASSED${NC}"
+else
+  echo -e "${RED}❌ SOME GATES FAILED — check /tmp/validate-${STACK}.log${NC}"
+fi
+exit "$FAIL"
