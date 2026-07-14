@@ -49,6 +49,16 @@ elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then
 elif [ -f go.mod ]; then
   ais_info "stack: Go"
   if ais_has go; then
+    # Formatação
+    if unformatted=$(gofmt -l .); then
+      if [ -n "$unformatted" ]; then
+        ais_error "Arquivos não formatados — rode 'gofmt -w .'"
+        ais_error "$unformatted"
+        fail=1
+      else
+        ais_ok "gofmt — OK"
+      fi
+    fi
     if run go test ./... -race -coverprofile=/tmp/ais_cover.out -p 1; then
       # O denominador de cobertura exclui entry points não-testáveis (pacotes
       # main, scaffolding de deploy), espelhando o coverage.exclusions do Sonar.
