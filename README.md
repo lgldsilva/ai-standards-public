@@ -23,11 +23,22 @@ Aqui, **edita-se em um só lugar** e propaga-se para todos.
 ```
 AGENTS.md            ← ponto de entrada universal (índice)
 core/                ← essencial — carregado por todos os agentes em toda sessão
-ref/                 ← referência — consultado sob demanda (semidx, tokens)
+ref/                 ← referência — consultado sob demanda (semidx, tokens, sonar-ce-ci)
 stacks/              ← apêndices por linguagem — consultados sob demanda (java, go, react)
+scripts/             ← validate.sh, validate-go.sh, sonar/ (CE efêmero + artefatos PR)
+templates/gitea/     ← snippets de workflow (ci-sonar-job.yml.snippet)
 git-hooks/           ← hooks git que FAZEM CUMPRIR os padrões (core.hooksPath global)
 bin/                 ← automação (sync, bootstrap, update, doctor, new-worktree)
 standards.env.example← variáveis de ambiente (Sonar/depcheck); copie p/ standards.env (gitignored)
+```
+
+### Sonar CE na CI (compartilhado)
+
+```bash
+# Vendor scripts into a project (run from any machine with ai-standards):
+~/.config/ai-standards/scripts/sonar/install-into-repo.sh /path/to/repo
+# Spec: ref/80-sonar-ce-ci.md
+# Snippet: templates/gitea/ci-sonar-job.yml.snippet
 ```
 
 ## Instalação numa máquina nova
