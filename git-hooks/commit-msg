@@ -5,8 +5,9 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
 . "$DIR/_lib.sh"
+ais_load_env
 
-ais_skip "commit-msg" && exit 0
+ais_handle_skip "commit-msg"
 
 msg_file="$1"
 # Primeira linha não-comentário (subject).

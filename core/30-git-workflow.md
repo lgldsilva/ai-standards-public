@@ -59,3 +59,26 @@ test(domain): cobrir borda de saldo negativo
 Como `core.hooksPath` é global, ele substitui o `.git/hooks` do repositório. Por isso os hooks
 deste repositório **encadeiam** hooks locais do projeto, se existirem
 (`.git/hooks/<nome>.local`, `.husky/<nome>`, ou `scripts/hooks/<nome>`). Veja [_lib.sh](../git-hooks/_lib.sh).
+
+## 7. Bypass de hooks (`AI_STANDARDS_SKIP`) — só com autorização humana
+
+`AI_STANDARDS_SKIP=1` **sozinho não pula nada**. O skip só ocorre se **todos** forem verdadeiros:
+
+1. **Opt-in humano** em `~/.config/ai-standards/standards.env` (gitignored):
+   ```bash
+   AI_STANDARDS_ALLOW_SKIP=1
+   ```
+2. No comando: `AI_STANDARDS_SKIP=1`
+3. Motivo auditável: `AI_STANDARDS_SKIP_REASON='…'` com **≥ 15 caracteres**
+
+```bash
+# Exemplo (só depois do opt-in no standards.env):
+AI_STANDARDS_SKIP=1 \
+AI_STANDARDS_SKIP_REASON="emergência: runner sem rede; CI validará o PR #42" \
+git push
+```
+
+**Agentes de IA:** proibido setar `AI_STANDARDS_ALLOW_SKIP`, `AI_STANDARDS_SKIP` ou
+`AI_STANDARDS_SKIP_REASON` sem **ordem explícita do usuário no prompt da sessão atual**.
+Se o gate falhar: corrigir a causa, ou parar e perguntar — nunca bypass silencioso.
+Veja [80-ia-coding.md](./80-ia-coding.md).

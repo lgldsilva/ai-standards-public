@@ -44,7 +44,7 @@ exceção explícita registrada.
 
 ## Princípios inegociáveis (resumo executivo)
 
-1. **Git**: worktree sempre nasce da `main` atualizada; antes de commitar, puxe a base. Nunca commit direto na `main`. Conventional Commits.
+1. **Git**: worktree sempre nasce da `main` atualizada; antes de commitar, puxe a base. Nunca commit direto na `main`. Conventional Commits. **Proibido** `AI_STANDARDS_SKIP` sem autorização humana explícita (ver [core/30-git-workflow.md](./core/30-git-workflow.md) §7 e [core/80-ia-coding.md](./core/80-ia-coding.md) §2b).
 2. **Design**: respeite SOLID; nada de god classes/funções. Toda exceção a um smell precisa de justificativa registrada no código (`NOSONAR: motivo`) ou em ADR.
 3. **Testes**: pirâmide completa (unit → integração → e2e) + **mutação** + **property-based** para lógica de negócio. Cobertura **≥ 90%** (linha e branch).
 4. **Qualidade**: passar no **SonarQube** (quality gate) e no **OWASP dependency-check** antes de merge. Zero vulnerabilidades de severidade alta sem mitigação documentada.

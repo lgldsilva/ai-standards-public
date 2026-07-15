@@ -8,7 +8,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$DIR/_lib.sh"
 ais_load_env
 
-ais_skip "pre-push" && exit 0
+ais_handle_skip "pre-push"
 
 root="$(ais_repo_root)" || exit 0
 cd "$root" || exit 0
@@ -152,7 +152,8 @@ fi
 ais_chain_local "pre-push" "$@" || fail=1
 
 if [ "$fail" -ne 0 ]; then
-  ais_error "pre-push falhou — push abortado. (consciente? AI_STANDARDS_SKIP=1 git push ...)"
+  ais_error "pre-push falhou — push abortado."
+  ais_error "Bypass só com autorização humana (standards.env AI_STANDARDS_ALLOW_SKIP=1 + REASON)."
   exit 1
 fi
 ais_ok "pre-push OK."
