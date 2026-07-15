@@ -1,0 +1,121 @@
+# ── Snippet: Sonar CE ephemeral job for Gitea Actions ───────────────────────
+# Source: ai-standards/templates/gitea/ci-sonar-job.yml.snippet
+# Requires vendored scripts: scripts/sonar/{sonar-ephemeral,publish-sonar-pr-artifacts}.sh
+#   install: ~/.config/ai-standards/scripts/sonar/install-into-repo.sh
+#
+# Wire into your workflow:
+#   - copy this job (or the steps) into .gitea/workflows/ci.yml
+#   - set repo secret SONAR_TOKEN
+#   - set user/org vars SONAR_HOST_URL (and optional SONAR_HOSTS for /etc/hosts)
+#   - customize PROJECT_KEY base, SONAR_SOURCES, coverage env for your stack
+#
+# permissions: (workflow root)
+#   contents: read
+#   pull-requests: write
+#   issues: write
+
+  sonar:
+    name: sonarqube quality gate
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+      SONAR_HOSTS: ${{ vars.SONAR_HOSTS }}
+    steps:
+      - name: Skip (no SONAR_TOKEN)
+        if: ${{ env.SONAR_TOKEN == '' }}
+        run: echo "SONAR_TOKEN not set — skipping SonarQube."
+
+      - uses: actions/checkout@v4
+        if: ${{ env.SONAR_TOKEN != '' }}
+        with:
+          fetch-depth: 0
+
+      # ── stack setup (customize) ────────────────────────────────────────────
+      # Python example:
+      # - uses: actions/setup-python@v5
+      # - uses: actions/setup-node@v4   # for npx sonarqube-scanner fallback
+      # - run: pip install -e ".[dev]" && pytest --cov --cov-report=xml
+      #
+      # Go example:
+      # - uses: actions/setup-go@v5
+      # - run: go test ./... -coverprofile=coverage.out
+
+      - name: Sonar ephemeral (PR) or permanent (main)
+        if: ${{ env.SONAR_TOKEN != '' }}
+        env:
+          NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/gitea-ca.crt
+          SONAR_HOSTS_ENTRY: ${{ vars.SONAR_HOSTS }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          [ -n "${SONAR_HOSTS_ENTRY:-}" ] && echo "$SONAR_HOSTS_ENTRY" | sudo tee -a /etc/hosts >/dev/null || true
+          : "${SONAR_HOST_URL:=https://sonar.homeserver.lan}"
+          export SONAR_HOST_URL
+          chmod +x scripts/sonar/sonar-ephemeral.sh scripts/sonar/publish-sonar-pr-artifacts.sh
+
+          # ── customize these per repo ──────────────────────────────────────
+          REPO_SLUG="$(basename "${{ github.repository }}")"
+          SHORT="${SHORT_SHA:0:8}"
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "${PR_NUMBER:-}" ]; then
+            export PROJECT_KEY="${REPO_SLUG}-pr-${PR_NUMBER}-${SHORT}"
+            export PROJECT_NAME="${REPO_SLUG} PR #${PR_NUMBER}"
+            export EPHEMERAL=1
+          else
+            export PROJECT_KEY="${REPO_SLUG}"
+            export PROJECT_NAME="${REPO_SLUG}"
+            export EPHEMERAL=0
+          fi
+          export SONAR_SOURCES=src/
+          export SONAR_TESTS=tests/
+          export SONAR_TEST_INCLUSIONS='tests/**/*.py'   # Go: **/*_test.go
+          export SONAR_COVERAGE_EXCLUSIONS='tests/**'
+          export COVERAGE_FILE=coverage.xml             # Go: coverage.out
+          # export COVERAGE_PROPERTY='sonar.go.coverage.reportPaths=coverage.out'
+          export REPORT_DIR="$PWD/sonar-out"
+          export REPORT_FILE="$REPORT_DIR/sonar-report.txt"
+          # Optional PDF (needs a converter on PATH):
+          # export GENERATE_PDF=1
+          # export PDF_CMD='python -m md_converter "$REPORT_DIR/sonar-report.md" -f pdf -o "$REPORT_DIR/sonar-report.pdf"'
+
+          ./scripts/sonar/sonar-ephemeral.sh
+          ls -la "$REPORT_DIR" || true
+
+      - name: Publish Sonar report artifacts on PR
+        if: ${{ env.SONAR_TOKEN != '' && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEA_SERVER_URL: ${{ github.server_url }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITEA_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          export REPORT_DIR="$PWD/sonar-out"
+          if [ -z "${GITEA_TOKEN:-}" ] && [ -n "${GITHUB_TOKEN:-}" ]; then
+            export GITEA_TOKEN="$GITHUB_TOKEN"
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq zip >/dev/null || true
+          ./scripts/sonar/publish-sonar-pr-artifacts.sh
+
+      # Best-effort Actions artifact (v3 — v4 unsupported on Gitea/GHES).
+      - name: Upload Sonar reports as Actions artifact
+        if: ${{ env.SONAR_TOKEN != '' && always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v3
+        with:
+          name: sonar-report-${{ github.event.pull_request.number || github.sha }}
+          path: |
+            sonar-out/sonar-report.json
+            sonar-out/sonar-report.md
+            sonar-out/sonar-report.txt
+            sonar-out/sonar-report.pdf
+            sonar-out/sonar-report-pr*.zip
+            sonar-out/sonar-report-pr*.tar.gz
+          if-no-files-found: warn
+          retention-days: 30

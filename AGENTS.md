@@ -39,6 +39,7 @@ exceção explícita registrada.
 | Tópico | Documento |
 |---|---|---|
 | Busca semântica (semidx) | [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md) |
+| Sonar CE na CI (efêmero + artefatos) | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
 | RTK e caveman (economia de tokens) | [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md) |
 
 ## Princípios inegociáveis (resumo executivo)

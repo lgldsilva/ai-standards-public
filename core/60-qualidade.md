@@ -13,6 +13,24 @@ apontando para o servidor.
   (`NOSONAR`/ADR — ver [40-engenharia.md](./40-engenharia.md#code-smells-tolerância-zero-sem-justificativa)).
 - Cobertura reportada ao Sonar bate com o piso de [50-testes.md](./50-testes.md) (≥90%).
 
+### Sonar Community Edition na CI (padrão org)
+
+O Sonar do homelab é **CE** (sem branch/PR analysis real). Todo repositório com gate
+Sonar no Gitea Actions **deve** usar o padrão compartilhado:
+
+1. Projeto **efêmero** no PR (apaga ao final)
+2. **Export** de issues para `sonar-out/` (JSON/MD/TXT/(PDF)) **antes** do delete
+3. **Artefatos baixáveis** no PR (anexos Gitea) + comment; Actions `upload-artifact@v3` best-effort
+4. **Não** usar `upload-artifact@v4` (quebrado no Gitea/GHES)
+
+| Item | Caminho |
+|------|---------|
+| Spec | [ref/80-sonar-ce-ci.md](../ref/80-sonar-ce-ci.md) |
+| Scripts | `scripts/sonar/sonar-ephemeral.sh`, `publish-sonar-pr-artifacts.sh` |
+| Install no repo | `scripts/sonar/install-into-repo.sh <repo>` |
+| Snippet CI | `templates/gitea/ci-sonar-job.yml.snippet` |
+
+Agentes: **não reinventar** o fluxo por projeto — instalar/atualizar a partir do ai-standards.
 ## OWASP Dependency-Check
 
 Varre dependências por CVEs conhecidos. A base NVD é acessada **via proxy do servidor**.
