@@ -25,6 +25,21 @@ Antes de encerrar uma tarefa de codificação, o agente DEVE:
 > Se o CI quebrar no gate de `new_violations > 0`, o agente **falhou na pré-conclusão** —
 > nunca deveria ter feito push sem SonarQube local.
 
+## 2b. Proibido bypass de hooks sem autorização do usuário
+
+Os git hooks do ai-standards (`pre-commit`, `pre-push`, `commit-msg`) **não** podem ser
+pulados com `AI_STANDARDS_SKIP=1` sozinho. Ver [30-git-workflow.md](./30-git-workflow.md#7-bypass-de-hooks-ai_standards_skip--só-com-autorização-humana).
+
+**Agentes:**
+
+1. **NUNCA** exportar `AI_STANDARDS_SKIP`, `AI_STANDARDS_ALLOW_SKIP` ou
+   `AI_STANDARDS_SKIP_REASON` por iniciativa própria.
+2. **NUNCA** editar `standards.env` para ligar `AI_STANDARDS_ALLOW_SKIP` sem o usuário pedir.
+3. Se o hook falhar: **corrigir a falha** (PATH, testes, cobertura, rebase) ou **parar e
+   perguntar** ao usuário. Não “empurrar com skip para a CI validar”.
+4. Só usar o hatch se o usuário **autorizar explicitamente nesta sessão** (ex.: “pode usar
+   skip com motivo X”), e ainda assim o humano precisa ter `AI_STANDARDS_ALLOW_SKIP=1` no
+   `standards.env` local.
 ## 3. Separação de papéis: não implementar e revisar o mesmo código
 
 Um agente que **escreve** código não pode ser o **único** a revisá-lo. A revisão

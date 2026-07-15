@@ -9,9 +9,11 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$DIR/_lib.sh"
 ais_load_env
 
-ais_skip "pre-commit" && exit 0
+ais_handle_skip "pre-commit"
 
-branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
+# Prefer symbolic-ref: em repo unborn, rev-parse --abbrev-ref devolve "HEAD"
+# e o block da main não disparava no primeiro commit.
+branch="$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
 
 # (1) Nada de commit direto na main/master.
 case "$branch" in
@@ -33,7 +35,9 @@ if git remote get-url origin >/dev/null 2>&1; then
         ais_error "origin/$base está $behind commit(s) à frente da sua base."
         ais_error "Integre antes de commitar (evita conflitos tardios):"
         ais_error "    git fetch origin && git rebase origin/$base"
-        ais_error "(consciente do risco? AI_STANDARDS_SKIP=1 git commit ...)"
+        ais_error "Bypass só com autorização humana (standards.env + REASON):"
+        ais_error "    AI_STANDARDS_ALLOW_SKIP=1 no standards.env e"
+        ais_error "    AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON='…' git commit …"
         exit 1
       fi
     fi
