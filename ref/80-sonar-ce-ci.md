@@ -114,3 +114,25 @@ export COVERAGE_FILE=coverage.xml   # ou coverage.out
 
 `scripts/validate.sh` / `validate-go.sh` já fazem preview efêmero local opcional.
 A CI é a barreira definitiva e a **única** que publica artefatos no PR.
+
+## Dual gate (fail-closed)
+
+Sonar CE **ephemeral PR projects** frequently return:
+
+- `projectStatus.status = OK`
+- `conditions = []` (no thresholds evaluated)
+
+while measures still show bugs, vulnerabilities, code smells, low coverage, bad ratings.
+
+**Runtime source:** `gitea-workflows` → `scripts/sonar/sonar-ephemeral.sh` (also mirrored here).
+
+The script:
+
+1. Runs scanner with `sonar.qualitygate.wait=true`
+2. Exports QG + measures + issues to `sonar-out/`
+3. Fails if Sonar QG is `ERROR`/`FAILED`
+4. Fails if scanner exit ≠ 0
+5. **Always** evaluates local floors (`GATE_*`, defaults strict) — empty QG conditions are **not** a free pass
+
+See `gitea-workflows` README for the full `GATE_*` table.
+
