@@ -51,8 +51,10 @@ EXTRA_SONAR_ARGS="${EXTRA_SONAR_ARGS:-}"
 SCANNER="${SCANNER:-auto}"
 GENERATE_PDF="${GENERATE_PDF:-0}"
 PDF_CMD="${PDF_CMD:-}"
+# When 1, only pass host/token/projectKey/name; rely on sonar-project.properties
+# for sources/tests/exclusions (CLI -D would override those keys).
+USE_PROJECT_PROPERTIES="${USE_PROJECT_PROPERTIES:-0}"
 NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-/usr/local/share/ca-certificates/gitea-ca.crt}"
-
 if [ -z "$SONAR_TOKEN" ]; then
   echo "✘ SONAR_TOKEN not set"
   exit 1
@@ -115,22 +117,30 @@ ARGS=(
   "-Dsonar.token=${SONAR_TOKEN}"
   "-Dsonar.projectKey=${PROJECT_KEY}"
   "-Dsonar.projectName=${PROJECT_NAME}"
-  "-Dsonar.sources=${SONAR_SOURCES}"
-  "-Dsonar.sourceEncoding=UTF-8"
   "-Dsonar.qualitygate.wait=true"
 )
-if [ -n "$SONAR_TESTS" ]; then
-  ARGS+=("-Dsonar.tests=${SONAR_TESTS}")
-fi
-if [ -n "$SONAR_TEST_INCLUSIONS" ]; then
-  ARGS+=("-Dsonar.test.inclusions=${SONAR_TEST_INCLUSIONS}")
-fi
-if [ -n "$SONAR_COVERAGE_EXCLUSIONS" ]; then
-  ARGS+=("-Dsonar.coverage.exclusions=${SONAR_COVERAGE_EXCLUSIONS}")
-fi
-if [ -n "$COVERAGE_PROPERTY" ]; then
-  # shellcheck disable=SC2206
-  ARGS+=("-D${COVERAGE_PROPERTY#-D}")
+if [ "$USE_PROJECT_PROPERTIES" = "1" ]; then
+  echo "→ USE_PROJECT_PROPERTIES=1 (sources/tests/exclusions from sonar-project.properties)"
+  if [ -n "$COVERAGE_PROPERTY" ]; then
+    ARGS+=("-D${COVERAGE_PROPERTY#-D}")
+  fi
+else
+  ARGS+=(
+    "-Dsonar.sources=${SONAR_SOURCES}"
+    "-Dsonar.sourceEncoding=UTF-8"
+  )
+  if [ -n "$SONAR_TESTS" ]; then
+    ARGS+=("-Dsonar.tests=${SONAR_TESTS}")
+  fi
+  if [ -n "$SONAR_TEST_INCLUSIONS" ]; then
+    ARGS+=("-Dsonar.test.inclusions=${SONAR_TEST_INCLUSIONS}")
+  fi
+  if [ -n "$SONAR_COVERAGE_EXCLUSIONS" ]; then
+    ARGS+=("-Dsonar.coverage.exclusions=${SONAR_COVERAGE_EXCLUSIONS}")
+  fi
+  if [ -n "$COVERAGE_PROPERTY" ]; then
+    ARGS+=("-D${COVERAGE_PROPERTY#-D}")
+  fi
 fi
 if [ -n "$EXTRA_SONAR_ARGS" ]; then
   # shellcheck disable=SC2206
