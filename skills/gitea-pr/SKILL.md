@@ -1,11 +1,13 @@
 ---
 name: gitea-pr
-description: Create, review, approve, and merge Pull Requests on the self-hosted Gitea (homeserver.lan). Covers pre-push gates (COVER_PKGS / .ai-standards.env), local validate, push with token, PR via Python JSON API, CI status polling, merge authorization, and post-merge deploy gotchas. Multi-language (Go, Node, Java, Rust). Use when the user asks to open/approve/merge a PR, review open PRs, validate gates before pushing, or follow the PR workflow on a project hosted on their Gitea.
+description: Create, review, approve, and merge Pull Requests on the self-hosted Gitea (homeserver.lan). CI is Gitea Actions only (Jenkins is decommissioned). Covers pre-push gates (COVER_PKGS / .ai-standards.env), local validate, push with token, PR via Python JSON API, CI status polling, merge authorization, and post-merge deploy gotchas. Multi-language (Go, Node, Java, Rust). Use when the user asks to open/approve/merge a PR, review open PRs, validate gates before pushing, or follow the PR workflow on a project hosted on their Gitea.
 ---
 
 # Gitea PR — homelab playbook
 
 Projects live on **self-hosted Gitea** (`gitea.homeserver.lan`). No `gh`. Everything via **REST API** (+ git). **Never commit/push to `main`** — always a feature branch + PR.
+
+**CI = Gitea Actions** (`.gitea/workflows/`). **Jenkins is deactivated** — do not trigger `jenkins.homeserver.lan`, do not scaffold new Jenkinsfiles, do not wait on Jenkins webhooks. Older docs/skills that mention Jenkins are historical only.
 
 ## End-to-end checklist (do this order)
 
@@ -16,9 +18,9 @@ Projects live on **self-hosted Gitea** (`gitea.homeserver.lan`). No `gh`. Everyt
 5. Commit (Conventional Commits). Global pre-commit must pass.
 6. **Push** feature branch (token-auth if macOS keychain fails).
 7. **Open PR** with Python JSON (not shell-embedded multiline JSON).
-8. **Poll CI** until all contexts success (or fix failures).
-9. **Merge only if user authorized** that merge (triggers prod on many repos).
-10. Wait for **ref propagation** before Jenkins/deploy; then deploy/install if asked.
+8. **Poll Gitea Actions** until all status contexts success (or fix failures).
+9. **Merge only if user authorized** that merge (may trigger deploy via Actions/Watchtower).
+10. Wait for **ref propagation** on `main`; then deploy/install only if the user asked (release binary, `updash --upgrade`, script env, etc.).
 
 ---
 
@@ -35,7 +37,7 @@ API=https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>
 | Context | API base |
 |---|---|
 | Mac / LAN | `https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>` |
-| Jenkins container | `http://203.0.113.10:3000/api/v1/repos/owner/<REPO>` |
+| Inside homelab (no DNS) | `http://203.0.113.10:3000/api/v1/repos/owner/<REPO>` (WireGuard IP of Gitea) |
 
 ### macOS git auth gotcha
 
@@ -265,34 +267,26 @@ for i in $(seq 1 30); do
 done
 ```
 
-Jenkins: avoid **lightweight checkout** on multibranch jobs (stale Jenkinsfile).
-
 ---
 
-## 8. Jenkins (legacy jobs)
+## 8. Jenkins — decommissioned (do not use)
 
-```bash
-J=https://jenkins.homeserver.lan; JC='admin:<password>'; CJ=/tmp/jc
-CRUMB=$(curl -sk -u "$JC" -c "$CJ" "$J/crumbIssuer/api/json" \
-  | python3 -c "import json,sys;print(json.load(sys.stdin)['crumb'])")
-curl -sk -u "$JC" -b "$CJ" -H "Jenkins-Crumb: $CRUMB" -X POST \
-  "$J/job/<project>/build" -w 'trigger %{http_code}\n'
-```
+**Status (2026-07):** Jenkins (`jenkins.homeserver.lan`) is **off**. Agents must:
 
-Confirm console shows the **merged** revision, not a stale one.
+- **Not** call Jenkins API / crumb / job builds
+- **Not** tell the user to “check Jenkins”
+- **Not** add Jenkins webhooks or new `Jenkinsfile`s
+- Use **Gitea Actions** for all CI status (§6)
+
+If an older skill (e.g. `homelab-cicd`) still describes Jenkins → Gitea registry → Watchtower, treat the **registry + Watchtower** deploy path as valid when already in place, but **build/scan/publish** is Actions (or local build + push image), not Jenkins.
 
 ---
 
 ## 9. Gate gotchas (Sonar / SBOM / Trivy)
 
-### Docker-in-docker empty mount
+### Docker mount path (Actions runners / docker.sock)
 
-If Jenkins is a container with docker.sock, `docker run -v "$PWD":/x` resolves on the **host** → empty tree → **false green** Sonar/cdxgen.
-
-```bash
-HOST_WS=$(printf '%s' "$PWD" | sed 's#^/var/jenkins_home#/home/owner/docker/jenkins/data#')
-docker run ... -v "$HOST_WS":/usr/src ...
-```
+If a runner is a container with docker.sock and does `docker run -v "$PWD":/x`, the path must exist on the **host** or scanners see an empty tree (false green). Prefer project workflows that already bind the correct host path; do not invent Jenkins-home paths.
 
 ### Sonar preview (optional local)
 
@@ -320,6 +314,7 @@ Fails on **CRITICAL** only; use `TRIVY_INSECURE=true` for HTTP registry.
 6. **Do** treat self-approve 422 as normal; merge still works when authorized.
 7. **Do** scrub tokens from git remotes after push.
 8. After changing **ai-standards** hooks, `git pull` on `~/.config/ai-standards` so `core.hooksPath` picks up the new pre-push.
+9. **Do not** trigger or wait on Jenkins — it is deactivated; only Gitea Actions.
 
 ---
 
@@ -343,5 +338,5 @@ Align: `.ai-standards.env` ↔ CI `COVER_PKGS` ↔ Sonar coverage inclusions.
 - Git workflow: `core/30-git-workflow.md`
 - Tests / coverage: `core/50-testes.md`, `stacks/go.md`
 - Hook skip rules: `git-hooks/_lib.sh` (`ais_handle_skip`)
-- Homelab CI scaffolding: skill `homelab-cicd` (if installed)
+- Homelab CI scaffolding: skill `homelab-cicd` if installed — **ignore Jenkins steps**; prefer Gitea Actions
 )
