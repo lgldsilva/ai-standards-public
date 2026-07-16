@@ -1,11 +1,12 @@
 # AGENTS.md — Fonte Única de Instruções para Agentes de IA
 
 > **Este é o ponto de entrada universal para QUALQUER agente** (Claude Code, Codex,
-> Gemini CLI, opencode, GitHub Copilot, Crush, cagent, Cursor) que opere nas máquinas
-> do the owner (`macbookpro` e `homeserver`).
+> Grok CLI, OpenCode, Crush, Gemini CLI, GitHub Copilot, Cursor, cagent) que opere
+> nas máquinas do the owner (`macbookpro` e `homeserver`).
 >
-> ⚠️ **NÃO edite as cópias deste conteúdo nos diretórios de cada agente**
-> (`~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, etc.). Elas são **geradas**.
+> ⚠️ **NÃO edite as cópias/apontadores nos diretórios de cada agente**
+> (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`, etc.).
+> Elas são **geradas/symlink** por `bin/sync-agents.sh`.
 > A fonte da verdade é o repositório `ai-standards` (clonado em `~/.config/ai-standards`).
 > Para alterar qualquer regra: edite aqui → `commit`/`push` → `ai-standards update` em cada máquina.
 > Veja [README.md](./README.md).

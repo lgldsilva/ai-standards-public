@@ -74,6 +74,32 @@ deploy_script() {
   esac
 }
 
+# Garante symlink dest → src (idempotente). Preferido quando o agent NÃO expande
+# @import e precisa do conteúdo real do AGENTS.md (ex.: Grok).
+# Args: SRC DEST LABEL
+ensure_symlink() {
+  local src="$1" dest="$2" label="$3" cur
+  [ -e "$src" ] || { chg "$label: fonte ausente ($src)"; return 0; }
+  if [ -L "$dest" ]; then
+    cur="$(readlink "$dest" 2>/dev/null || true)"
+    if [ "$cur" = "$src" ]; then ok "$label já em dia (symlink)"; return 0; fi
+  elif [ -f "$dest" ]; then
+    # arquivo regular: será substituído pelo symlink (backup .ais-bak)
+    :
+  elif [ -e "$dest" ]; then
+    chg "$label: destino existe e não é arquivo/symlink — não toco"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$label precisa de symlink → $src"; return 0 ;;
+    dry)   chg "$label (dry-run): ln -sfn $src $dest"; return 0 ;;
+    apply)
+      [ -f "$dest" ] && [ ! -L "$dest" ] && cp "$dest" "$dest.ais-bak"
+      mkdir -p "$(dirname "$dest")"
+      ln -sfn "$src" "$dest" && chg "$label → $src"
+      return 0 ;;
+  esac
+}
+
 # Garante .statusLine no settings.json (schema Claude/Gemini) via jq. Não clobbera
 # um statusLine custom alheio: só (re)liga se ausente ou se já era statusline-command.sh.
 # Args: SETTINGS_JSON COMMAND LABEL
@@ -115,7 +141,15 @@ if [ -d "$HOME/.gemini" ]; then
   upsert_block "$HOME/.gemini/GEMINI.md" "$IMPORT_LINE"
 else skip "Gemini ausente"; fi
 
+# ── Grok CLI (xAI) ───────────────────────────────────────────────────────────
+# Grok carrega ~/.grok/AGENTS.md como texto integral (NÃO expande @import como
+# Claude). Symlink para a fonte = mesma água, zero drift de conteúdo.
+if [ -d "$HOME/.grok" ]; then
+  ensure_symlink "$AGENTS_FILE" "$HOME/.grok/AGENTS.md" "grok/AGENTS.md"
+else skip "Grok ausente"; fi
+
 # ── opencode (JSON: instructions[]) ──────────────────────────────────────────
+# Mantém SÓ a fonte canônica (remove paths /tmp ou clones antigos).
 OPENCODE_CFG=""
 for cand in "$HOME/.config/opencode/opencode.jsonc" "$HOME/.config/opencode/opencode.json"; do
   [ -f "$cand" ] && OPENCODE_CFG="$cand" && break
@@ -123,13 +157,14 @@ done
 if [ -n "$OPENCODE_CFG" ]; then
   if command -v jq >/dev/null 2>&1; then
     if jq -e . "$OPENCODE_CFG" >/dev/null 2>&1; then
-      has="$(jq --arg p "$AGENTS_FILE" 'any((.instructions // [])[]; . == $p)' "$OPENCODE_CFG" 2>/dev/null)"
-      if [ "$has" = "true" ]; then ok "opencode instructions já contém a fonte"
+      cur="$(jq -c '(.instructions // [])' "$OPENCODE_CFG" 2>/dev/null)"
+      want="$(jq -nc --arg p "$AGENTS_FILE" '[$p]')"
+      if [ "$cur" = "$want" ]; then ok "opencode instructions já é só a fonte"
       else
         case "$MODE" in
-          check|dry) chg "opencode.json: adicionaria a fonte a instructions[]" ;;
-          apply) tmp="$(jq --arg p "$AGENTS_FILE" '.instructions = ((.instructions // []) + [$p] | unique)' "$OPENCODE_CFG")" \
-                   && printf '%s\n' "$tmp" > "$OPENCODE_CFG" && chg "opencode instructions[] atualizado" ;;
+          check|dry) chg "opencode.json: fixaria instructions[] → só $AGENTS_FILE" ;;
+          apply) tmp="$(jq --arg p "$AGENTS_FILE" '.instructions = [$p]' "$OPENCODE_CFG")" \
+                   && printf '%s\n' "$tmp" > "$OPENCODE_CFG" && chg "opencode instructions[] → fonte única" ;;
         esac
       fi
     else chg "opencode: $OPENCODE_CFG tem comentários (jsonc) — adicione manualmente: \"instructions\":[\"$AGENTS_FILE\"]"; fi
@@ -139,12 +174,16 @@ else skip "opencode ausente"; fi
 # ── Crush (best-effort: context_paths) ───────────────────────────────────────
 CRUSH_CFG="$HOME/.config/crush/crush.json"
 if [ -f "$CRUSH_CFG" ] && command -v jq >/dev/null 2>&1 && jq -e . "$CRUSH_CFG" >/dev/null 2>&1; then
-  has="$(jq --arg p "$AGENTS_FILE" 'any((.options.context_paths // [])[]; . == $p)' "$CRUSH_CFG" 2>/dev/null)"
-  if [ "$has" = "true" ]; then ok "Crush context_paths já contém a fonte"
-  elif [ "$MODE" = "apply" ]; then
-    tmp="$(jq --arg p "$AGENTS_FILE" '.options.context_paths = ((.options.context_paths // []) + [$p] | unique)' "$CRUSH_CFG")" \
-      && printf '%s\n' "$tmp" > "$CRUSH_CFG" && chg "Crush context_paths atualizado"
-  else chg "Crush: adicionaria a fonte a options.context_paths"; fi
+  cur="$(jq -c '(.options.context_paths // [])' "$CRUSH_CFG" 2>/dev/null)"
+  want="$(jq -nc --arg p "$AGENTS_FILE" '[$p]')"
+  if [ "$cur" = "$want" ]; then ok "Crush context_paths já é só a fonte"
+  else
+    case "$MODE" in
+      check|dry) chg "Crush: fixaria options.context_paths → só $AGENTS_FILE" ;;
+      apply) tmp="$(jq --arg p "$AGENTS_FILE" '.options = ((.options // {}) + {context_paths: [$p]})' "$CRUSH_CFG")" \
+               && printf '%s\n' "$tmp" > "$CRUSH_CFG" && chg "Crush context_paths → fonte única" ;;
+    esac
+  fi
 elif [ -d "$HOME/.crush" ] || [ -d "$HOME/.config/crush" ]; then
   skip "Crush presente mas sem crush.json editável — veja INSTALL.md (best-effort)"
 else skip "Crush ausente"; fi
@@ -157,7 +196,7 @@ if [ -d "$HOME/.copilot" ]; then
 else skip "Copilot ausente"; fi
 
 # ── Cursor / cagent: manuais (ver INSTALL.md) ────────────────────────────────
-[ -d "$HOME/.cursor" ] && skip "Cursor: User Rules é UI; por-projeto via .cursor/rules/ (manual)"
+[ -d "$HOME/.cursor" ] && skip "Cursor: User Rules é UI; por-projeto via .cursor/rules/ (manual). Grok compat também lê ~/.cursor se habilitado."
 [ -d "$HOME/.cagent" ] && skip "cagent: baseado em store (manual)"
 
 # ── Statusline (scripts gerenciados) ─────────────────────────────────────────

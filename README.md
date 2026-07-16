@@ -5,7 +5,7 @@ e todos os projetos do the owner, compartilhada entre máquinas via Git.
 
 ## O problema que isto resolve
 
-Cada agente (Claude Code, Codex, Gemini CLI, opencode, Copilot, Crush, cagent, Cursor)
+Cada agente (Claude Code, Codex, Grok CLI, OpenCode, Crush, Gemini CLI, Copilot, Cursor, …)
 guardava suas instruções em local e formato próprios. Resultado: conhecimento duplicado,
 divergência (drift) entre agentes e nenhum lugar único definindo os padrões de engenharia.
 
@@ -14,8 +14,9 @@ Aqui, **edita-se em um só lugar** e propaga-se para todos.
 ## Regra de ouro
 
 > ✋ **Edite APENAS os arquivos deste repositório.**
-> As versões em `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`,
-> `~/.config/opencode/opencode.jsonc` etc. são **geradas/apontadas** por `bin/sync-agents.sh`.
+> As versões em `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`,
+> `~/.gemini/GEMINI.md`, `~/.config/opencode/opencode.json` etc. são
+> **geradas/apontadas/symlink** por `bin/sync-agents.sh`.
 > Editar essas cópias é trabalho perdido — o próximo sync sobrescreve.
 
 ## Estrutura
@@ -77,12 +78,17 @@ ferramentas opcionais e gates configurados.
 
 ### Tabela de caminhos (referência)
 
-| Item | macOS / Linux | Windows |
-|---|---|---|
-| Fonte | `~/.config/ai-standards` | `%USERPROFILE%\.config\ai-standards` |
-| Claude | `~/.claude/CLAUDE.md` | `%USERPROFILE%\.claude\CLAUDE.md` |
-| opencode | `~/.config/opencode/opencode.json[c]` | `%USERPROFILE%\.config\opencode\opencode.json` |
-| Hooks git | `core.hooksPath → <fonte>/git-hooks` | idem (executados via Git Bash) |
+| Item | macOS / Linux | Windows | Como aponta pra fonte |
+|---|---|---|---|
+| Fonte | `~/.config/ai-standards` | `%USERPROFILE%\.config\ai-standards` | — |
+| Claude | `~/.claude/CLAUDE.md` | `%USERPROFILE%\.claude\CLAUDE.md` | `@…/AGENTS.md` (import) |
+| Codex | `~/.codex/AGENTS.md` | idem | `@…/AGENTS.md` (import) |
+| **Grok** | `~/.grok/AGENTS.md` | idem | **symlink** → `AGENTS.md` (Grok não expande `@`) |
+| OpenCode | `~/.config/opencode/opencode.json[c]` | idem | `instructions: [fonte]` |
+| Crush | `~/.config/crush/crush.json` | idem | `options.context_paths: [fonte]` |
+| Gemini | `~/.gemini/GEMINI.md` | idem | `@…/AGENTS.md` (import) |
+| Copilot CLI | `~/.copilot/copilot-instructions.md` | idem | `@…/AGENTS.md` (best-effort) |
+| Hooks git | `core.hooksPath → <fonte>/git-hooks` | idem (Git Bash) | — |
 
 ### Servidor remoto (homeserver)
 
