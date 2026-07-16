@@ -76,25 +76,26 @@ deploy_script() {
 
 # Ensures symlink dest → src (idempotent). Preferred when the agent does NOT expand
 # @import and needs the actual AGENTS.md content (e.g.: Grok).
+# Also used for skill directories: if DEST is a real dir/file, it is backed up
+# (mv → .ais-bak.<ts>) and replaced by a symlink to SRC.
 # Args: SRC DEST LABEL
 ensure_symlink() {
-  local src="$1" dest="$2" label="$3" cur
+  local src="$1" dest="$2" label="$3" cur bak
   [ -e "$src" ] || { chg "$label: source not present ($src)"; return 0; }
   if [ -L "$dest" ]; then
     cur="$(readlink "$dest" 2>/dev/null || true)"
     if [ "$cur" = "$src" ]; then ok "$label up to date (symlink)"; return 0; fi
-  elif [ -f "$dest" ]; then
-    # regular file: will be replaced by symlink (backup .ais-bak)
-    :
-  elif [ -e "$dest" ]; then
-    chg "$label: destination exists and is not a file/symlink — not touching"; return 0
   fi
   case "$MODE" in
     check) chg "$label needs symlink → $src"; return 0 ;;
     dry)   chg "$label (dry-run): ln -sfn $src $dest"; return 0 ;;
     apply)
-      [ -f "$dest" ] && [ ! -L "$dest" ] && cp "$dest" "$dest.ais-bak"
       mkdir -p "$(dirname "$dest")"
+      if [ -e "$dest" ] || [ -L "$dest" ]; then
+        bak="${dest}.ais-bak.$(date +%Y%m%d%H%M%S)"
+        mv "$dest" "$bak"
+        chg "$label: backed up previous → $bak"
+      fi
       ln -sfn "$src" "$dest" && chg "$label → $src"
       return 0 ;;
   esac
@@ -214,6 +215,44 @@ if [ -f "$SL_PREMIUM" ]; then
 else skip "statusline/statusline-command.sh missing from source"; fi
 # Cursor: wiring is in cli-config.json (manual/UI) — here only the script.
 [ -f "$SL_CURSOR" ] && deploy_script "$SL_CURSOR" "$HOME/.cursor/statusline.sh" "cursor/statusline"
+
+# ── Agent Skills (single source: skills/<name>/ under this repo) ─────────
+# Claude Code / Grok / generic agents load skills from ~/.claude/skills or
+# ~/.agents/skills. We symlink each managed skill so edits happen ONLY here.
+# Third-party skills (e.g. find-skills, self-learning) are left alone if they
+# are not present under $AIS_HOME/skills/.
+sync_managed_skills() {
+  local skills_src="$AIS_HOME/skills"
+  [ -d "$skills_src" ] || { skip "skills/ missing from source"; return 0; }
+
+  local roots=()
+  [ -d "$HOME/.claude" ] && roots+=("$HOME/.claude/skills")
+  [ -d "$HOME/.agents" ] && roots+=("$HOME/.agents/skills")
+  # Grok: skills dir if the agent layout exists
+  [ -d "$HOME/.grok" ] && roots+=("$HOME/.grok/skills")
+
+  if [ "${#roots[@]}" -eq 0 ]; then
+    skip "no agent skill roots present (~/.claude, ~/.agents, ~/.grok)"
+    return 0
+  fi
+
+  local name skill_src root dest
+  for skill_src in "$skills_src"/*/; do
+    [ -d "$skill_src" ] || continue
+    [ -f "${skill_src}SKILL.md" ] || continue
+    name="$(basename "$skill_src")"
+    for root in "${roots[@]}"; do
+      dest="$root/$name"
+      case "$MODE" in
+        apply) mkdir -p "$root" ;;
+      esac
+      # Point the skill directory (or SKILL.md) at the source tree.
+      # Prefer symlink of the whole skill dir → $AIS_HOME/skills/<name>
+      ensure_symlink "${skill_src%/}" "$dest" "skill:$name → $(basename "$root")"
+    done
+  done
+}
+sync_managed_skills
 
 echo
 if [ "$MODE" = "check" ] && [ "$DRIFT" -ne 0 ]; then

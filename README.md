@@ -18,6 +18,10 @@ Here, **you edit in one place** and it propagates to all.
 > `~/.gemini/GEMINI.md`, `~/.config/opencode/opencode.json` etc. are
 > **generated/pointed/symlinked** by `bin/sync-agents.sh`.
 > Editing those copies is wasted work — the next sync overwrites them.
+>
+> **Agent Skills** live under [`skills/`](./skills/) (e.g. `gitea-pr`, `homelab-cicd`).
+> `sync-agents.sh` symlinks them into `~/.claude/skills/`, `~/.agents/skills/`,
+> and `~/.grok/skills/`. **Do not** keep isolated skill trees under the agent homes.
 
 ### Absolute paths (required)
 
@@ -33,8 +37,9 @@ AGENTS.md            ← universal entry point (index)
 core/                ← essential — loaded by all agents in every session
 ref/                 ← reference — consulted on demand (semidx, tokens, sonar-ce-ci)
 stacks/              ← language appendices — consulted on demand (java, go, react)
+skills/              ← Agent Skills (gitea-pr, homelab-cicd, …) — single source; sync → agents
 scripts/             ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts)
-templates/gitea/     ← workflow snippets (ci-sonar-job.yml.snippet)
+templates/           ← env / gitea workflow snippets
 git-hooks/           ← git hooks that ENFORCE standards (global core.hooksPath)
 bin/                 ← automation (sync, bootstrap, update, doctor, new-worktree)
 standards.env.example← environment variables (Sonar/depcheck); copy to standards.env (gitignored)

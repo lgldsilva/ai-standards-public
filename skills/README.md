@@ -1,0 +1,41 @@
+# Agent Skills — single source
+
+> **Edit skills only here** (`~/.config/ai-standards/skills/<name>/SKILL.md`).
+> Copies under `~/.claude/skills/`, `~/.agents/skills/`, `~/.grok/skills/` are
+> **symlinks** created by `bin/sync-agents.sh`. Do not maintain parallel trees.
+
+## Layout
+
+```
+skills/
+  <name>/
+    SKILL.md     ← Agent Skill frontmatter + body (required)
+```
+
+Each directory with a `SKILL.md` is managed. After `git pull` / `bootstrap` /
+`update.sh`, run (or let cron run) `bin/sync-agents.sh` so every agent root
+points at this tree.
+
+## Managed skills
+
+| Skill | Purpose |
+|---|---|
+| `gitea-pr` | PRs on self-hosted Gitea (Actions only; Jenkins off) |
+| `homelab-cicd` | Scaffold Actions → registry → Watchtower |
+| `opencode-history` | Inspect OpenCode SQLite session DB |
+| `project-docs` | README / ARCHITECTURE / docs tree style |
+| `semantic-search` | semidx semantic code search |
+
+Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
+**not** overwritten unless you add a same-named directory under this `skills/`.
+
+## Adding a skill
+
+1. Create `skills/<kebab-name>/SKILL.md` with YAML frontmatter (`name`, `description`).
+2. Commit + PR to this repo.
+3. On each machine: `ai-standards update` or `bin/sync-agents.sh`.
+
+## Absolute paths
+
+In skill bodies, prefer `~/.config/ai-standards/...` (not relative `./`) so
+agents that load via symlink still resolve links correctly.
