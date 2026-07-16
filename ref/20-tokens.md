@@ -1,55 +1,55 @@
-# 20 — Ferramentas de Economia de Tokens (opcionais)
+# 20 — Token Economy Tools (optional)
 
-> ⚠️ **TODAS OPCIONAIS / CONDICIONAIS.** São ferramentas externas que **podem ou não estar
-> instaladas** em cada máquina. Trate cada uma como *enhancement*: se o comando não existir
-> nesta máquina, **ignore a seção correspondente** e use os comandos normais.
-> **Nenhum script ou regra deste repositório depende delas.**
+> ⚠️ **ALL OPTIONAL / CONDITIONAL.** These are external tools that **may or may not be
+> installed** on each machine. Treat each as an *enhancement*: if the command does not exist
+> on this machine, **ignore the corresponding section** and use normal commands.
+> **No script or rule in this repository depends on them.**
 >
-> Verifique a presença antes de usar: `command -v rtk` · `command -v caveman`.
+> Check for their presence before using: `command -v rtk` · `command -v caveman`.
 
 ---
 
 ## RTK (Rust Token Killer)
 
-Proxy CLI de economia de tokens (60–90% em operações de dev). Projeto open-source:
-**https://github.com/rtk-ai/rtk** (instale a partir daí; siga o README do projeto).
-⚠️ Suporte a **Windows incerto** — pode funcionar só em macOS/Linux. Se não instalar no
-Windows, simplesmente opere sem ele.
+Token-saving CLI proxy (60–90% on dev operations). Open-source project:
+**https://github.com/rtk-ai/rtk** (install from there; follow the project's README).
+⚠️ **Windows support uncertain** — may work only on macOS/Linux. If it doesn't install on
+Windows, simply operate without it.
 
-Quando disponível, os comandos comuns são reescritos automaticamente pelo hook do agente
-(ex.: `git status` → `rtk git status`), com **0 tokens de overhead** — transparente.
+When available, common commands are automatically rewritten by the agent hook
+(e.g., `git status` → `rtk git status`), with **0 tokens of overhead** — transparent.
 
-### Meta-comandos (use `rtk` diretamente)
+### Meta-commands (use `rtk` directly)
 ```bash
-rtk gain              # Analytics de economia de tokens
-rtk gain --history    # Histórico de uso com economia
-rtk discover          # Oportunidades perdidas no histórico do agente
-rtk proxy <cmd>       # Executa comando bruto sem filtragem (debug)
+rtk gain              # Token savings analytics
+rtk gain --history    # Usage history with savings
+rtk discover          # Missed opportunities in agent history
+rtk proxy <cmd>       # Run raw command without filtering (debug)
 ```
 
-### Verificação
+### Verification
 ```bash
-command -v rtk && rtk --version    # se ausente, ignore o RTK nesta máquina
-rtk gain                            # deve funcionar (não "command not found")
+command -v rtk && rtk --version    # if absent, ignore RTK on this machine
+rtk gain                            # should work (not "command not found")
 ```
-⚠️ **Colisão de nome:** se `rtk gain` falhar, pode ser o `reachingforthejack/rtk`
-(Rust Type Kit) instalado no lugar.
+⚠️ **Name collision:** if `rtk gain` fails, it could be `reachingforthejack/rtk`
+(Rust Type Kit) installed instead.
 
-### Uso via hook
-Quando instalado, os comandos comuns são reescritos pelo hook do Claude Code
-(`rtk hook claude` em `PreToolUse`/`Bash`). Não invoque `rtk <cmd>` manualmente.
+### Usage via hook
+When installed, common commands are rewritten by the Claude Code hook
+(`rtk hook claude` in `PreToolUse`/`Bash`). Do not invoke `rtk <cmd>` manually.
 
 ---
 
 ## caveman
 
-Comprime os tokens de **saída** do agente em ~65% mandando-o "falar como homem das cavernas"
-(fragmentos, sem palavras de preenchimento, substância acima de verbosidade) — sem perder
-precisão técnica. Open-source: **https://github.com/juliusbrussee/caveman** · requer Node ≥ 18.
-Integra com Claude Code, Codex, Gemini, Cursor e +30 agentes via slash commands.
-✅ Suporta **Windows, macOS e Linux** (instaladores dedicados).
+Compresses the agent's **output** tokens by ~65% by making it "talk like a caveman"
+(fragments, no filler words, substance over verbosity) — without losing
+technical accuracy. Open-source: **https://github.com/juliusbrussee/caveman** · requires Node ≥ 18.
+Integrates with Claude Code, Codex, Gemini, Cursor and +30 agents via slash commands.
+✅ Supports **Windows, macOS and Linux** (dedicated installers).
 
-### Instalação
+### Installation
 ```bash
 # macOS / Linux / WSL / Git Bash
 curl -fsSL https://raw.githubusercontent.com/JuliusBrussee/caveman/main/install.sh | bash
@@ -57,14 +57,14 @@ curl -fsSL https://raw.githubusercontent.com/JuliusBrussee/caveman/main/install.
 irm https://raw.githubusercontent.com/JuliusBrussee/caveman/main/install.ps1 | iex
 ```
 
-### Comandos (slash commands no agente)
-| Comando | O que faz |
+### Commands (agent slash commands)
+| Command | What it does |
 |---|---|
-| `/caveman [lite\|full\|ultra\|wenyan]` | Ativa compressão no nível escolhido |
-| `/caveman-commit` | Gera commit conventional terso (≤ 50 caracteres) |
-| `/caveman-review` | Comentários de PR em uma linha, com correção específica |
-| `/caveman-stats` | Uso de tokens da sessão + economia acumulada |
-| `/caveman-compress <arquivo>` | Reescreve arquivo de memória em "caveman-speak" |
+| `/caveman [lite\|full\|ultra\|wenyan]` | Activates compression at the chosen level |
+| `/caveman-commit` | Generates a terse conventional commit (≤ 50 chars) |
+| `/caveman-review` | One-line PR comments with specific fix suggestions |
+| `/caveman-stats` | Session token usage + accumulated savings |
+| `/caveman-compress <file>` | Rewrites a memory file in "caveman-speak" |
 
-> Opcional. Se não estiver instalado nesta máquina, os slash commands `/caveman*` não
-> existirão — basta operar normalmente.
+> Optional. If not installed on this machine, the `/caveman*` slash commands won't
+> exist — just operate normally.

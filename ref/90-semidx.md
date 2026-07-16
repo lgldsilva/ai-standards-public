@@ -1,187 +1,187 @@
-# 90 — Busca de Código Semântica (semidx)
+# 90 — Semantic Code Search (semidx)
 
-O usuário utiliza a ferramenta **semidx** para busca semântica (vetorial) e busca por palavra-chave (FTS5) de códigos e documentos. Este guia orienta os agentes de IA sobre como indexar projetos, realizar buscas avançadas (compostas) e utilizar os recursos da ferramenta para otimizar as tarefas de engenharia.
+The user uses the **semidx** tool for semantic (vector) and keyword (FTS5) search across code and documents. This guide instructs AI agents on how to index projects, perform advanced (composite) searches, and use the tool's features to optimize engineering tasks.
 
 ---
 
-## 1. Como Indexar Projetos (Indexação)
+## 1. How to Index Projects (Indexing)
 
-A indexação mapeia os arquivos de código, extrai chunks inteligentes baseados em quebras de escopo/linha e armazena seus dados e vetores de embedding no banco de dados.
+Indexing scans code files, extracts smart chunks based on scope/line boundaries, and stores their data and embedding vectors in the database.
 
-### A. Indexação Local (Standalone SQLite)
-Útil para exploração local rápida em laptops ou ambientes offline. Os dados são gravados localmente em `index.db` sem necessidade do servidor central.
+### A. Local Indexing (Standalone SQLite)
+Useful for quick local exploration on laptops or offline environments. Data is written locally to `index.db` without needing the central server.
 
 ```bash
-# Indexação local básica do diretório atual
+# Basic local indexing of the current directory
 semidx index --local --project .
 
-# Indexação local incluindo o histórico recente de commits do git (mensagens e diffs)
+# Local indexing including recent git commit history (messages and diffs)
 semidx index --local --project . --git
 
-# Indexação local rápida baseada apenas em palavra-chave (sem embeddings, ideal se não houver chaves de API configuradas)
+# Quick local indexing based on keyword only (no embeddings, ideal if no API keys are configured)
 semidx index --local --keyword --project .
 ```
 
-### B. Indexação Remota (Servidor Central)
-Para enviar dados da máquina local para o servidor remoto central (Raspberry Pi/hospedado) para armazenamento e busca compartilhada:
+### B. Remote Indexing (Central Server)
+To send data from the local machine to the central remote server (Raspberry Pi/hosted) for shared storage and search:
 
 ```bash
-# Envia arquivos locais para o servidor remoto indexá-los (o servidor faz o chunking e os embeddings)
+# Sends local files to the remote server for indexing (the server handles chunking and embeddings)
 semidx push --project .
 
-# Envia arquivos locais pré-calculados (o cliente faz o chunking e os embeddings locais, poupando CPU do servidor)
+# Sends pre-computed local files (the client handles chunking and local embeddings, saving server CPU)
 semidx push --project . --embed-locally
 ```
 
-### C. Cadastro de Repositório Git Remoto (Server-Side)
-Para que o servidor remoto gerencie, clone e mantenha o repositório Git indexado automaticamente a partir da origem do Gitea/GitHub:
+### C. Remote Git Repository Registration (Server-Side)
+For the remote server to manage, clone, and keep the Git repository automatically indexed from the Gitea/GitHub origin:
 
 ```bash
-# Cadastra e clona o repositório diretamente no servidor remoto
-semidx repo add https://gitea.homeserver.lan/owner/nome-do-repo.git
+# Registers and clones the repository directly on the remote server
+semidx repo add https://gitea.homeserver.lan/owner/repo-name.git
 ```
 
 ---
 
-## 2. Como Realizar Pesquisas (Buscas Semânticas e Compostas)
+## 2. How to Search (Semantic and Composite Queries)
 
 > [!IMPORTANT]
-> **Diferença de Modos (Local vs. Remoto):**
-> - **Modo Remoto (Padrão quando logado):** A flag `--project <nome_do_projeto>` é **obrigatória**. O servidor remoto requer a especificação do projeto no caminho da API.
-> - **Modo Local (`--local`):** A flag `--project` é opcional; com ela vazia, o semidx infere o projeto local a partir do diretório atual.
+> **Mode Differences (Local vs. Remote):**
+> - **Remote Mode (Default when logged in):** The `--project <project_name>` flag is **required**. The remote server requires the project to be specified in the API path.
+> - **Local Mode (`--local`):** The `--project` flag is optional; when empty, semidx infers the local project from the current directory.
 
-### A. Busca Semântica (Linguagem Natural)
-O modelo de embeddings resolve intenções contextuais e sinônimos, localizando arquivos mesmo que não contenham as palavras exatas da query.
+### A. Semantic Search (Natural Language)
+The embedding model resolves contextual intent and synonyms, locating files even if they don't contain the exact query words.
 
 ```bash
-# Busca semântica por intenção no projeto remoto
-semidx search --project golang --query "como tratar timeouts em conexões HTTP"
+# Semantic search by intent on the remote project
+semidx search --project golang --query "how to handle timeouts in HTTP connections"
 
-# Busca semântica por intenção forçando o cache local (SQLite local)
-semidx search --local --project semidx --query "tratamento estruturado de erros HTTP"
+# Semantic search by intent forcing local cache (local SQLite)
+semidx search --local --project semidx --query "structured HTTP error handling"
 ```
 
-### B. Busca por Palavra-Chave / Sintaxe FTS5 (Texto Puro)
-Caso o servidor esteja sem provedor de IA ativo ou você queira buscar termos literais exatos (nomes de funções, constantes, flags), utilize o modo de palavra-chave. Ele processa múltiplos termos divididos por espaço aplicando lógica de `OR` inteligente.
+### B. Keyword Search / FTS5 Syntax (Pure Text)
+If the server has no active AI provider or you want to search for exact literal terms (function names, constants, flags), use keyword mode. It processes multiple space-separated terms with intelligent `OR` logic.
 
 ```bash
-# Busca por termos compostos literais no repositório remoto
+# Search for literal compound terms on the remote repository
 semidx search --keyword --project semidx --query "HTTPError isHTTPNotFound errors.As"
 
-# Busca por termos compostos em banco de dados local
+# Search for compound terms on the local database
 semidx search --local --keyword --project semidx --query "XDG_CONFIG_HOME os.UserConfigDir"
 ```
 
-### C. Grep Semântico (`sgrep`)
-Retorna resultados formatados no formato clássico de UNIX grep (`file:line:content`), ideal para encadeamento com outros comandos no shell (pipes) ou leitura direta por scripts de IA:
+### C. Semantic Grep (`sgrep`)
+Returns results formatted in classic UNIX grep format (`file:line:content`), ideal for chaining with other shell commands (pipes) or direct reading by AI scripts:
 
 ```bash
-# Executa busca e formata em uma linha por match
+# Runs a search and formats one line per match
 semidx sgrep --project golang --query "goroutine workers pool"
 ```
 
 ---
 
-## 3. Outras Flags Úteis de Busca e Indexação
+## 3. Other Useful Search and Indexing Flags
 
-* `--top-k <N>`: Limita a quantidade de blocos retornados (default: 5). Se precisar de mais contexto técnico, aumente para 10 ou 15.
-* `--json`: Retorna os resultados estruturados em JSON, ideal para leitura por scripts de automação ou processamento robusto pela IA.
-* `--verbose`: Mostra logs de progresso detalhados dos arquivos indexados ou erros encontrados na varredura.
-* `--max-files <N>`: Limita o número de arquivos indexados (ótimo para testes rápidos em repositórios massivos).
+* `--top-k <N>`: Limits the number of returned chunks (default: 5). If you need more technical context, increase to 10 or 15.
+* `--json`: Returns structured results as JSON, ideal for reading by automation scripts or robust AI processing.
+* `--verbose`: Shows detailed progress logs of indexed files or errors found during scanning.
+* `--max-files <N>`: Limits the number of indexed files (great for quick tests on massive repositories).
 
 ---
 
-## 4. Graph-RAG: Busca Expandida por Grafo de Dependências
+## 4. Graph-RAG: Dependency Graph-Expanded Search
 
-O `--graph` ativa a expansão por grafo de dependências. Em vez de retornar apenas
-os top-K matches semânticos, o semidx segue as arestas de import/dependência
-extraídas durante a indexação (Go imports, JS/TS `import`, Java `import`, Python
-`from X import`, etc.) e descobre arquivos conectados que usam vocabulário
-diferente.
+The `--graph` flag activates dependency graph expansion. Instead of returning only
+the top-K semantic matches, semidx follows import/dependency edges
+extracted during indexing (Go imports, JS/TS `import`, Java `import`, Python
+`from X import`, etc.) and discovers connected files that use different
+vocabulary.
 
 ```bash
-# Expansão com profundidade padrão (2 hops)
+# Expansion with default depth (2 hops)
 semidx search --project myapp --query "token validation" --graph
 
-# Expansão com profundidade customizada
+# Expansion with custom depth
 semidx search --project myapp --query "HTTP routing" --graph --graph-depth 3
 ```
 
-### Quando usar `--graph`
+### When to use `--graph`
 
-| Cenário | Sem grafo | Com `--graph` |
+| Scenario | Without graph | With `--graph` |
 |---|---|---|
-| Pacote A importa B, B usa vocabulário diferente | Só A encontrado | A → B descoberto via aresta |
-| Explorar cadeia de chamadas (handler → service → repo) | Top results de um pacote | Cadeia completa expandida |
-| Debug cross-package | grep manual nos imports | Um search expande automaticamente |
+| Package A imports B, B uses different vocabulary | Only A found | A → B discovered via edge |
+| Exploring a call chain (handler → service → repo) | Top results from one package | Full chain expanded |
+| Cross-package debugging | Manual grep on imports | One search expands automatically |
 
-### Como funciona
+### How it works
 
-1. Durante a indexação, são extraídas arestas de dependência dos imports
-2. Na busca, os top-K resultados viram sementes para BFS no grafo
-3. Arquivos descobertos recebem score decaído: `score_pai × 0.85^profundidade`
-4. Resultados abaixo do piso (0.3) são descartados
+1. During indexing, dependency edges are extracted from imports
+2. On search, the top-K results become seeds for BFS on the graph
+3. Discovered files receive a decayed score: `parent_score × 0.85^depth`
+4. Results below the floor (0.3) are discarded
 
-### Performance (medida em projetos reais)
+### Performance (measured on real projects)
 
-| Cenário | Tradicional | Com Graph-RAG |
+| Scenario | Traditional | With Graph-RAG |
 |---|---|---|
-| Recall (query cross-package) | 33% | 100% (+67pp) |
-| Resultados (vetorial, projeto real) | 8 | 247 (30×) |
-| Overhead de latência | — | +1.7% |
+| Recall (cross-package query) | 33% | 100% (+67pp) |
+| Results (vector search, real project) | 8 | 247 (30×) |
+| Latency overhead | — | +1.7% |
 
-### Anti-padrões
+### Anti-patterns
 
-- Não use `--graph` para queries simples onde os top hits já cobrem a resposta — adiciona ruído.
-- Evite `--graph-depth` > 3 em projetos grandes — a explosão de hubs (`log.go`, `errors.go`) afoga resultados relevantes.
-- Arestas são diretórios, não arquivos individuais — o pacote inteiro aparece, não só o arquivo chamado.
+- Do not use `--graph` for simple queries where the top hits already cover the answer — it adds noise.
+- Avoid `--graph-depth` > 3 on large projects — hub explosion (`log.go`, `errors.go`) drowns relevant results.
+- Edges target directories, not individual files — the entire package shows up, not just the called file.
 
 ---
 
-## 5. Diretrizes de Uso da IA e Roteamento (Auto-Index)
+## 5. AI Usage Guidelines and Routing (Auto-Index)
 
-Ao iniciar uma sessão de desenvolvimento ou entrar em um projeto, a IA deve seguir este fluxo de decisão:
+When starting a development session or entering a project, the AI should follow this decision flow:
 
-1. **Checar Status:** Execute `semidx status --project .` (ou a ferramenta MCP `semantic_status`).
-2. **Se o projeto estiver "ready" (arquivos > 0):**
-   - Use a busca semântica (`semidx search` / `sgrep` ou ferramenta MCP `semantic_search`) para pesquisas por intenção, conceito ou comportamento (ex: "como são expiradas as sessões").
-   - Use `grep`/`rg` para buscar strings exatas, identificadores específicos ou constantes (ex: "MAX_RETRIES").
-3. **Se o projeto não for encontrado ("not found" ou arquivos = 0):**
-   - Para projetos pequenos (≤ 500 arquivos): Pergunte ao usuário se deseja indexar agora (leva ~30s). Se sim, execute `semidx index --project .`.
-   - Para projetos grandes (> 500 arquivos): Inicie a indexação em background (`semidx index --project . &`) e use `grep`/`rg` no meio tempo.
-4. **Staleness Check:** Antes de refatorações ou buscas críticas, confira se o número de arquivos indexados condiz com a realidade e re-indexe (`semidx index` ou `semidx push`) se estiver desatualizado.
+1. **Check Status:** Run `semidx status --project .` (or the MCP tool `semantic_status`).
+2. **If the project is "ready" (files > 0):**
+   - Use semantic search (`semidx search` / `sgrep` or the MCP tool `semantic_search`) for queries by intent, concept, or behavior (e.g., "how are sessions expired").
+   - Use `grep`/`rg` to search for exact strings, specific identifiers, or constants (e.g., "MAX_RETRIES").
+3. **If the project is not found ("not found" or files = 0):**
+   - For small projects (≤ 500 files): Ask the user if they want to index now (takes ~30s). If yes, run `semidx index --project .`.
+   - For large projects (> 500 files): Start indexing in the background (`semidx index --project . &`) and use `grep`/`rg` in the meantime.
+4. **Staleness Check:** Before refactorings or critical searches, verify that the indexed file count matches reality and re-index (`semidx index` or `semidx push`) if outdated.
 
 ---
 
-## 6. Configuração, MCP e Administração do semidx
+## 6. Configuration, MCP and semidx Administration
 
-O `semidx` possui facilidades de infraestrutura que podem ser orquestradas:
+The `semidx` tool has infrastructure features that can be orchestrated:
 
-### A. Configuração (`semidx config`)
-Persiste as chaves de API dos provedores de embedding e o backend escolhido em `~/.config/semidx/semidx.env`.
-- Listar configurações ativas: `semidx config list`
+### A. Configuration (`semidx config`)
+Persists API keys for embedding providers and the chosen backend in `~/.config/semidx/semidx.env`.
+- List active settings: `semidx config list`
 
-### B. Integração MCP (`semidx mcp`)
-O `semidx` pode atuar como um Model Context Protocol server.
-- Iniciar o servidor MCP (comunicação via stdio): `semidx serve` (inicia a API web e expõe o MCP) ou rodar `semidx mcp serve`.
-- Instalação automática do MCP em editores/clientes de IA (Claude Code, Cursor, Windsurf, VS Code, etc.):
+### B. MCP Integration (`semidx mcp`)
+The `semidx` tool can act as a Model Context Protocol server.
+- Start the MCP server (communication via stdio): `semidx serve` (starts the web API and exposes MCP) or run `semidx mcp serve`.
+- Automatic MCP installation in AI editors/clients (Claude Code, Cursor, Windsurf, VS Code, etc.):
   ```bash
   semidx mcp install
   ```
 
-### C. Instalação de Skills (`semidx skills`)
-O semidx vem com skills embutidas que ensinam agentes a usá-lo.
-- Instalar skills no agente/editor de escolha:
+### C. Skill Installation (`semidx skills`)
+semidx comes with built-in skills that teach agents how to use it.
+- Install skills in the agent/editor of choice:
   ```bash
   semidx skills install --target claude-code
   semidx skills install --target cursor
   ```
-  *(Nota: Uma skill global de semidx para Antigravity 2.0 fica em `~/.gemini/config/skills/semidx/SKILL.md`)*.
+  *(Note: A global semidx skill for Antigravity 2.0 lives at `~/.gemini/config/skills/semidx/SKILL.md`)*.
 
-### D. Indexação Multi-Branch
-Para repositórios com desenvolvimento ativo em várias branches simultâneas, indexe cada branch separadamente:
+### D. Multi-Branch Indexing
+For repositories with active development across multiple simultaneous branches, index each branch separately:
 ```bash
-semidx index --project . --branch main      # Cria o projeto "nome-do-repo@main"
-semidx index --project . --branch develop   # Cria o projeto "nome-do-repo@develop"
+semidx index --project . --branch main      # Creates the project "repo-name@main"
+semidx index --project . --branch develop   # Creates the project "repo-name@develop"
 ```
 

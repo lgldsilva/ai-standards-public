@@ -1,47 +1,47 @@
-# 40 — Engenharia & Design
+# 40 — Engineering & Design
 
-Regras de design que valem para qualquer linguagem.
+Design rules that apply to any language.
 
-## SOLID (com o que viola cada princípio)
+## SOLID (what violates each principle)
 
-| Princípio | Significa | Viola quando… |
+| Principle | Meaning | Violated when… |
 |---|---|---|
-| **S** — Single Responsibility | Uma unidade, um motivo para mudar | Uma classe faz parsing **e** persistência **e** regra de negócio |
-| **O** — Open/Closed | Estender sem modificar | Cada novo caso exige editar um `switch`/`if` gigante existente |
-| **L** — Liskov Substitution | Subtipo substitui o tipo base sem surpresa | Subclasse lança `UnsupportedOperation` em método herdado |
-| **I** — Interface Segregation | Interfaces pequenas e específicas | Implementação obrigada a stub métodos que não usa |
-| **D** — Dependency Inversion | Depender de abstrações, injetar dependências | `new ServicoConcreto()` dentro da regra de negócio (em vez de injetar) |
+| **S** — Single Responsibility | One unit, one reason to change | A class does parsing **and** persistence **and** business logic |
+| **O** — Open/Closed | Extend without modifying | Every new case requires editing an existing giant `switch`/`if` |
+| **L** — Liskov Substitution | Subtype replaces base type without surprises | Subclass throws `UnsupportedOperation` on an inherited method |
+| **I** — Interface Segregation | Small, specific interfaces | Implementation is forced to stub methods it doesn't use |
+| **D** — Dependency Inversion | Depend on abstractions, inject dependencies | `new ConcreteService()` inside business logic (instead of injecting) |
 
 ## Anti-god-class / anti-god-function
-Limites-guia (ajustáveis por projeto, mas a violação **precisa de justificativa**):
+Guide limits (adjustable per project, but violations **require justification**):
 
-| Métrica | Limite |
+| Metric | Limit |
 |---|---|
-| Linhas por classe/módulo | ≤ ~300 |
-| Linhas por método/função | ≤ ~40 |
-| Parâmetros por função | ≤ 4 (acima disso, agrupe em objeto/struct) |
-| Complexidade ciclomática | ≤ 10 |
-| Profundidade de aninhamento | ≤ 3 |
+| Lines per class/module | ≤ ~300 |
+| Lines per method/function | ≤ ~40 |
+| Parameters per function | ≤ 4 (above that, group into an object/struct) |
+| Cyclomatic complexity | ≤ 10 |
+| Nesting depth | ≤ 3 |
 
-Sintomas de god class a evitar: classe que "sabe de tudo", muitos campos não relacionados,
-métodos que operam sobre subconjuntos disjuntos de campos (sinal de que são ≥2 classes).
+God class symptoms to avoid: a class that "knows everything," many unrelated fields,
+methods that operate on disjoint subsets of fields (a sign they're ≥2 classes).
 
-## Code smells: tolerância zero **sem justificativa**
-Não deixe smells (duplicação, código morto, números mágicos, `TODO` órfão, catch vazio,
-acoplamento alto). Se um smell for **deliberado e necessário**, registre o motivo:
+## Code smells: zero tolerance **without justification**
+Don't leave smells (duplication, dead code, magic numbers, orphan `TODO`, empty catch,
+high coupling). If a smell is **deliberate and necessary**, document the reason:
 
-- No código, na linha do achado: `// NOSONAR: <motivo objetivo>` (ou `@SuppressWarnings("...") // motivo`).
-- Para decisões maiores: um **ADR** (Architecture Decision Record) em `docs/adr/`.
+- In code, on the line of the finding: `// NOSONAR: <objective reason>` (or `@SuppressWarnings("...") // reason`).
+- For larger decisions: an **ADR** (Architecture Decision Record) in `docs/adr/`.
 
-Um smell sem justificativa é um defeito — trate como tal.
+A smell without justification is a defect — treat it as such.
 
-## Hooks obrigatórios
-Todo repositório opera sob os git hooks deste padrão (`core.hooksPath` global). Não os
-desative; se um projeto precisa de verificação extra, adicione um hook **local** que será
-encadeado (veja [30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#6-encadeamento-de-hooks)).
+## Mandatory hooks
+Every repository operates under this standard's git hooks (global `core.hooksPath`). Do not
+disable them; if a project needs extra checks, add a **local** hook that will be
+chained (see [30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#6-hook-chaining)).
 
-## Princípios complementares
-- **DRY**, mas sem abstração prematura (regra de 3).
-- **YAGNI** — não construa o que ninguém pediu.
-- **Boundaries explícitas** — separe domínio de infraestrutura (ports & adapters / hexagonal quando fizer sentido).
-- **Erros não se engolem** — trate ou propague com contexto; nunca `catch {}` silencioso.
+## Complementary principles
+- **DRY**, but without premature abstraction (rule of three).
+- **YAGNI** — don't build what nobody asked for.
+- **Explicit boundaries** — separate domain from infrastructure (ports & adapters / hexagonal when it makes sense).
+- **Don't swallow errors** — handle or propagate with context; never a silent `catch {}`.

@@ -1,219 +1,219 @@
-# 90 — Deepwork (orquestração de sessões pesadas)
+# 90 — Deepwork (heavy session orchestration)
 
-Regras para workflows de orquestração (deepwork, grill, etc.) onde um
-**scheduler** delega trabalho a especialistas (`@fixer`, `@designer`,
-`@tester`, `@code-review`, `@oracle`). Aplica-se a sessões multi-fase,
-refators arriscados, e qualquer trabalho onde o orquestrador não é o
-implementador direto.
+Rules for orchestration workflows (deepwork, grill, etc.) where a
+**scheduler** delegates work to specialists (`@fixer`, `@designer`,
+`@tester`, `@code-review`, `@oracle`). Applies to multi-phase sessions,
+risky refactors, and any work where the orchestrator is not the
+direct implementer.
 
-## Princípio central: o orquestrador não implementa
+## Core principle: the orchestrator does not implement
 
-O orquestrador **planeja, delega, revisa, e decide** se uma fase está pronta.
-**Quem implementa é um especialista.** Quem revisa é **outro** especialista.
-O orquestrador nunca faz dois papéis no mesmo ciclo.
+The orchestrator **plans, delegates, reviews, and decides** whether a phase is ready.
+**Whoever implements is a specialist.** Whoever reviews is **another** specialist.
+The orchestrator never plays two roles in the same cycle.
 
-| Orquestrador | Especialista |
+| Orchestrator | Specialist |
 |---|---|
-| Define **o quê** e **por quê** (spec de comportamento) | Decide **como** implementar |
-| Especifica contratos (interfaces, comportamento, smoke test) | Escreve o código |
-| Roda smoke test E2E e revisa o diff | Escreve testes unitários |
-| Decide se a fase está pronta | Corrige baseado na revisão |
+| Defines **what** and **why** (behavior spec) | Decides **how** to implement |
+| Specifies contracts (interfaces, behavior, smoke test) | Writes the code |
+| Runs E2E smoke test and reviews the diff | Writes unit tests |
+| Decides if the phase is ready | Corrects based on review |
 
-**Violação típica:** o orquestrador escreve código no prompt do fixer
-(micro-gerenciamento) e depois revisa o que ele mesmo ditou — review vira
-rubrica, não auditoria.
+**Typical violation:** the orchestrator writes code in the fixer prompt
+(micro-management) and then reviews what he himself dictated — review becomes
+rubber-stamping, not auditing.
 
-## Spec de comportamento, não de implementação
+## Behavior spec, not implementation spec
 
-O prompt de delegação descreve **comportamento esperado + contratos +
-critério de aceitação + smoke test**. NÃO inclui código específico.
+The delegation prompt describes **expected behavior + contracts +
+acceptance criteria + smoke test**. It does NOT include specific code.
 
 ```
 ## Spec: <feature>
 
-Comportamento esperado: <o que deve acontecer, em prosa>
-Contratos: <input/output, interfaces, NON-GOALS>
-Smoke test: <comando que exercita a feature>
-Critérios de aceitação:
-1. <mensurável>
-2. <mensurável>
+Expected behavior: <what should happen, in prose>
+Contracts: <input/output, interfaces, NON-GOALS>
+Smoke test: <command that exercises the feature>
+Acceptance criteria:
+1. <measurable>
+2. <measurable>
 ```
 
-O especialista decide a estrutura de dados, o algoritmo, os nomes. O
-orquestrador verifica se atende aos critérios — não se seguiu instruções
-linha-a-linha.
+The specialist decides the data structure, algorithm, and names. The
+orchestrator verifies whether it meets the criteria — not whether it followed
+line-by-line instructions.
 
-## As 5 regras
+## The 5 rules
 
-### Regra 1 — Toda fase termina com smoke test E2E
+### Rule 1 — Every phase ends with an E2E smoke test
 
-Antes de marcar como completa, a fase é exercitada com o **binário real**
-(ou CLI/MCP/HTTP), não só `go build && go test`.
+Before marking as complete, the phase is exercised with the **real binary**
+(or CLI/MCP/HTTP), not just `go build && go test`.
 
-O smoke test é definido na spec **antes** da implementação começar.
+The smoke test is defined in the spec **before** implementation starts.
 
-### Regra 2 — Nenhuma fase é marcada como completa sem revisão independente do diff
+### Rule 2 — No phase is marked complete without independent diff review
 
-DEPOIS da implementação, o diff real é revisado por um agente que **não**
-implementou a fase. O orquestrador só avança após veredito **GO** ou
-**GO-WITH-FIX com fixes aplicados**.
+AFTER implementation, the actual diff is reviewed by an agent who **did not**
+implement the phase. The orchestrator only advances after a **GO** or
+**GO-WITH-FIX with fixes applied** verdict.
 
-O orquestrador **não pode** aprovar diff que ele mesmo specou e um fixer seu
-executou — é parte interessada, não auditor.
+The orchestrator **cannot** approve a diff that he himself specified and his
+fixer executed — he is a stakeholder, not an auditor.
 
-### Regra 3 — Status honesto (3 níveis)
+### Rule 3 — Honest status (3 levels)
 
-O progress file usa:
+The progress file uses:
 
-| Status | Significado | Critério |
+| Status | Meaning | Criterion |
 |---|---|---|
-| ✅ testado | Funciona E2E + revisão passou | Smoke test + revisão independente |
-| ⚡ implementado | Compila, mas sem smoke E2E nem revisão | `go build` passou |
-| 📐 esboço | Stub, no-op, "deferred", skeleton | Só tipos/interfaces, sem comportamento |
+| ✅ tested | Works E2E + review passed | Smoke test + independent review |
+| ⚡ implemented | Compiles, but without E2E smoke test nor review | `go build` passed |
+| 📐 sketch | Stub, no-op, "deferred", skeleton | Only types/interfaces, no behavior |
 
-`SearchMulti` sem RRF → `📐 esboço (sem RRF, deferred)`, não `✅`.
+`SearchMulti` without RRF → `📐 sketch (no RRF, deferred)`, not `✅`.
 
-### Regra 4 — Cross-cutting review antes do merge
+### Rule 4 — Cross-cutting review before merge
 
-Rastrear UM fluxo completo que cruze todos os pacotes tocados:
-
-```
-[input] → CLI/MCP → tool dispatch → execução → formatação → [output]
-```
-
-Pega bugs que cruzam pacotes (ex: prefixo `\x00` que o search adicionou mas
-o MCP nunca limpou — cada pacote certo isolado, integração quebrada).
-
-### Regra 5 — Decisões de revisão viram tracking explícito
-
-Toda decisão do `@oracle`/`@code-review` que diz "faça X, não Y" é registrada
-num arquivo de tracking e verificada antes de fechar a fase.
-
-Se o tracking mostra decisão não cumprida, a fase não fecha.
-
-## Fluxo revisado
+Trace ONE complete flow that crosses all touched packages:
 
 ```
-1. Plano (orquestrador)
-2. @oracle review do plano → ajustes
-3. Para cada fase:
-   a. Spec: comportamento + contratos + smoke test (orquestrador)
-   b. Implementação (@fixer — decide o COMO)
-   c. Smoke test E2E contra binário real (orquestrador RODA)
-   d. Revisão independente do diff (@code-review / @oracle)
-   e. Verificar decisões contra tracking (Regra 5)
-   f. Corrigir se necessário (volta a b ou d)
-   g. Só então: próxima fase
-4. Cross-cutting flow test (Regra 4)
-5. Atualizar status honesto (Regra 3)
-6. Merge (squash se houver binários/cleanup — ver abaixo)
+[input] → CLI/MCP → tool dispatch → execution → formatting → [output]
 ```
 
-## Regras adicionais (gaps identificados em auditoria)
+Catches bugs that cross packages (e.g., `\x00` prefix that search added but
+MCP never cleaned up — each package correct in isolation, integration broken).
 
-### Squash-merge quando há binários ou cleanup
+### Rule 5 — Review decisions become explicit tracking
 
-Branches com commits de binário grande ou cleanup (ex: `git rm --cached`)
-usam **squash-merge** — merge normal carrega os blobs para a `main`
-permanentemente.
+Every decision from `@oracle`/`@code-review` that says "do X, not Y" is recorded
+in a tracking file and verified before closing the phase.
 
-### Validação pré-merge sem `-short`
+If tracking shows an unfulfilled decision, the phase does not close.
 
-A suíte completa de validação antes do merge usa `go test -race -shuffle=on
-./...` **sem `-short`**. `-short` pula testes importantes (ex: watcher,
-testcontainers). Se `-short` for usado, listar explicitamente quais testes
-foram skipados e por quê.
+## Revised flow
 
-### Probe real, não só registro
+```
+1. Plan (orchestrator)
+2. @oracle review of plan → adjustments
+3. For each phase:
+   a. Spec: behavior + contracts + smoke test (orchestrator)
+   b. Implementation (@fixer — decides HOW)
+   c. E2E smoke test against real binary (orchestrator RUNS)
+   d. Independent diff review (@code-review / @oracle)
+   e. Verify decisions against tracking (Rule 5)
+   f. Fix if necessary (back to b or d)
+   g. Only then: next phase
+4. Cross-cutting flow test (Rule 4)
+5. Update honest status (Rule 3)
+6. Merge (squash if there are binaries/cleanup — see below)
+```
 
-Toda tool/superfície nova é exercitada via **chamada real** (CLI, JSON-RPC,
-HTTP), não só listada no `tools/list`. Harness que só verifica registro é
-insuficiente.
+## Additional rules (gaps identified in audits)
 
-### Comentários `// deferred` / `// TODO` exigem tracking
+### Squash-merge when there are binaries or cleanup
 
-Código com `// deferred`, `// TODO`, `// hook for future`, `// placeholder`
-sem entrada correspondente no progress file é **dívida invisível**. Toda
-marcação dessas precisa de linha no progress file com status 📐.
+Branches with large binary or cleanup commits (e.g., `git rm --cached`)
+use **squash-merge** — a normal merge carries the blobs to `main`
+permanently.
 
-### Coverage de pacote novo ANTES do merge
+### Pre-merge validation without `-short`
 
-Pacote novo (`internal/<novo>/`) deve bater **≥90% de cobertura antes do
-merge**, não depois na main. O gate do Sonar pega na main, mas isso é tarde.
+The full validation suite before merge uses `go test -race -shuffle=on
+./...` **without `-short`**. `-short` skips important tests (e.g., watcher,
+testcontainers). If `-short` is used, explicitly list which tests
+were skipped and why.
 
-### Timeout explícito em toda operação de rede/DB
+### Real probe, not just registration
 
-Toda syscall de rede ou banco tem **timeout via context** (ex: 5s para status,
-30s para index). Comandos CLI que tocam backend sem timeout configurado
-travam a UX (caso real: `repo info` travou 60s sem Postgres).
+Every new tool/surface is exercised via a **real call** (CLI, JSON-RPC,
+HTTP), not just listed in `tools/list`. A harness that only checks registration is
+insufficient.
 
-### `git ls-files` check antes de commitar
+### `// deferred` / `// TODO` comments require tracking
 
-Antes de commitar, verificar binários acidentais:
+Code with `// deferred`, `// TODO`, `// hook for future`, `// placeholder`
+without a corresponding entry in the progress file is **invisible debt**. Every
+such marker needs a line in the progress file with status 📐.
+
+### New package coverage BEFORE merge
+
+New package (`internal/<new>/`) must hit **≥90% coverage before
+merge**, not later on main. Sonar's gate catches it on main, but that's too late.
+
+### Explicit timeout on every network/DB operation
+
+Every network or database syscall has a **timeout via context** (e.g., 5s for status,
+30s for index). CLI commands that touch the backend without a configured timeout
+freeze the UX (real case: `repo info` froze for 60s without Postgres).
+
+### `git ls-files` check before committing
+
+Before committing, check for accidental binaries:
 
 ```bash
 git ls-files | xargs -I{} sh -c 'test -f "{}" && sz=$(wc -c < "{}") && [ "$sz" -gt 1048576 ] && file --mime "{}" | grep -qv "text/" && echo "BINARY: {} ($sz bytes)"' 2>/dev/null
 ```
 
-Binários >1MB que não sejam assets declarados (imagens, fontes) são
-suspeitos de commit acidental.
+Binaries >1MB that are not declared assets (images, fonts) are
+suspicious of accidental commit.
 
-### PR body reflete o progress file
+### PR body reflects the progress file
 
-Se o progress file diz `📐 esboço`, o PR body **não** diz `✅`. O PR body é
-espelho honesto do status real — superestimar escopo quebra a confiança na
-revisão.
+If the progress file says `📐 sketch`, the PR body does **not** say `✅`. The PR body is
+an honest mirror of the actual status — overestimating scope breaks trust in
+review.
 
-### Dead code check: "esta função é chamada em produção?"
+### Dead code check: "is this function called in production?"
 
-Antes de fechar uma fase, verificar se funções/types criados são realmente
-chamados em caminhos de produção (não só em testes). Dead code em produção
-(`NewChatRAGBackend`, `ToolResult` sem uso) é sintoma de feature meio-feita.
+Before closing a phase, verify that created functions/types are actually
+called in production paths (not only in tests). Dead code in production
+(`NewChatRAGBackend`, unused `ToolResult`) is a symptom of a half-done feature.
 
 ```bash
-# Go: listar funções exported nunca referenciadas fora de _test.go
+# Go: list exported functions never referenced outside _test.go
 grep -rn 'func New\|func (' --include='*.go' | grep -v '_test.go'
 ```
 
-Revisão manual: cada função exportada nova tem pelo menos um caller de produção.
+Manual review: each new exported function has at least one production caller.
 
-### Não shippar stubs inertes
+### Don't ship inert stubs
 
-Se uma função é **chamada** mas faz **nada** (ex: `applyQueryRouting` com
-switch vazio só de comentários), ela é uma armadilha — parece funcional mas
-não entrega. Duas opções honestas:
+If a function is **called** but does **nothing** (e.g., `applyQueryRouting` with
+empty switch of only comments), it's a trap — looks functional but
+delivers nothing. Two honest options:
 
-1. **Implementar** o comportamento (mesmo que mínimo)
-2. **Remover** a chamada e marcar a feature como `📐 esboço` no progress
+1. **Implement** the behavior (even if minimal)
+2. **Remove** the call and mark the feature as `📐 sketch` in progress
 
-Shippar stub inerte = pior que não ter a função (dá falsa confiança).
+Shipping inert stub = worse than not having the function (gives false confidence).
 
-### Verify CI pegou o push
+### Verify CI picked up the push
 
-Após `git push`, não assumir que o CI rodou. Verificar em até 5 min:
+After `git push`, do not assume CI ran. Check within 5 min:
 
 ```bash
-# Se status volta vazio/"?" após 5 min, o runner pode estar offline
-git ls-remote origin refs/heads/<branch>   # confirma que o push chegou
-# + checar status do CI via API ou UI
+# If status returns empty/"?" after 5 min, the runner may be offline
+git ls-remote origin refs/heads/<branch>   # confirms the push arrived
+# + check CI status via API or UI
 ```
 
-Push sem confirmação de CI = merge às cegas.
+Push without CI confirmation = blind merge.
 
-### Auditar dívida antes do merge
+### Audit debt before merge
 
-Antes de merge, scan de dívida técnica invisível:
+Before merge, scan for invisible technical debt:
 
 ```bash
 grep -rn '// TODO\|// FIXME\|// deferred\|// HACK\|// placeholder\|// no-op' \
   --include='*.go' | grep -v '_test.go' | grep -v vendor/
 ```
 
-Cada ocorrência precisa de entrada no progress file com status 📐 e plano.
-Dívida sem tracking é dívida invisível que vira bug em produção.
+Each occurrence needs an entry in the progress file with status 📐 and a plan.
+Debt without tracking is invisible debt that becomes a bug in production.
 
-### Limite de paralelismo por pacote
+### Parallelism limit per package
 
-Não lançar mais de **2-3 fixers em paralelo** no mesmo pacote ou com
-overlapping de arquivos — causa merge conflicts e race conditions no
-filesystem. Paralelismo real é entre pacotes disjuntos, não dentro do mesmo.
+Do not launch more than **2-3 fixers in parallel** on the same package or with
+overlapping files — causes merge conflicts and filesystem race
+conditions. Real parallelism is across disjoint packages, not within the same one.

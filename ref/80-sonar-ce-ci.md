@@ -1,18 +1,18 @@
-# 80 — Sonar Community Edition na CI (padrão org)
+# 80 — Sonar Community Edition in CI (org default)
 
-Padrão **obrigatório** para repositórios com quality gate Sonar no Gitea Actions,
-enquanto o servidor for **Community Edition** (sem análise real de branch/PR).
+**Required** standard for repositories with a Sonar quality gate in Gitea Actions,
+while the server is **Community Edition** (without real branch/PR analysis).
 
-Fonte: `ai-standards` → `~/.config/ai-standards/scripts/sonar/` + `~/.config/ai-standards/templates/gitea/ci-sonar-job.yml.snippet`.
+Source: `ai-standards` → `~/.config/ai-standards/scripts/sonar/` + `~/.config/ai-standards/templates/gitea/ci-sonar-job.yml.snippet`.
 
-## Problema
+## Problem
 
-1. CE não tem PR decoration / branch analysis confiável.
-2. Workarounds criam **projeto temporário** por PR e **apagám** no final.
-3. Ao apagar, o dashboard some — **issues deixam de ser consultáveis**.
-4. `actions/upload-artifact@v4` **não funciona** no act_runner Gitea/GHES.
+1. CE lacks reliable PR decoration / branch analysis.
+2. Workarounds create a **temporary project** per PR and **delete it** at the end.
+3. When deleted, the dashboard disappears — **issues are no longer queryable**.
+4. `actions/upload-artifact@v4` **does not work** on the Gitea/GHES act_runner.
 
-## Solução (contrato)
+## Solution (contract)
 
 ```
 scan → quality gate → export issues → (delete temp project)
@@ -21,61 +21,61 @@ scan → quality gate → export issues → (delete temp project)
                   ↘ Actions artifact@v3 (best-effort)
 ```
 
-### Artefatos estáveis (`sonar-out/`)
+### Stable artifacts (`sonar-out/`)
 
-| Arquivo | Conteúdo |
+| File | Content |
 |---------|----------|
 | `sonar-report.json` | Schema `ai-standards/sonar-report@1` — QG + measures + issues |
-| `sonar-report.md` | Relatório legível |
-| `sonar-report.txt` | Resumo greppable |
-| `sonar-report.pdf` | Opcional (`GENERATE_PDF=1` + `PDF_CMD`) |
-| `sonar-report-pr{N}-{sha}.zip` | Bundle para download único |
+| `sonar-report.md` | Human-readable report |
+| `sonar-report.txt` | Greppable summary |
+| `sonar-report.pdf` | Optional (`GENERATE_PDF=1` + `PDF_CMD`) |
+| `sonar-report-pr{N}-{sha}.zip` | Single-download bundle |
 
-### Onde baixar depois
+### Where to download later
 
-1. **Anexos do PR** (principal) — API Gitea issue/comment assets  
-2. **Comentário no PR** — resumo + lista de anexos  
-3. **Log do job** — markdown completo  
-4. **Actions artifact v3** — se o runner suportar  
+1. **PR attachments** (primary) — Gitea issue/comment assets API  
+2. **PR comment** — summary + attachment list  
+3. **Job log** — full markdown  
+4. **Actions artifact v3** — if the runner supports it  
 
-## Instalação num repo
+## Installation in a repo
 
 ```bash
-# na máquina do dev (com ai-standards atualizado)
+# on the dev machine (with ai-standards updated)
 ~/.config/ai-standards/scripts/sonar/install-into-repo.sh /path/to/repo
 
-# ou dentro do repo
+# or inside the repo
 cd /path/to/repo
 ~/.config/ai-standards/scripts/sonar/install-into-repo.sh
 ```
 
-Isso copia:
+This copies:
 
 - `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`
 - `~/.config/ai-standards/scripts/sonar/publish-sonar-pr-artifacts.sh`
-- `~/.config/ai-standards/scripts/sonar/VERSION` (provenance / commit do ai-standards)
-- wrappers de compatibilidade em `~/.config/ai-standards/scripts/sonar-ephemeral.sh` e `~/.config/ai-standards/scripts/post-sonar-pr-comment.sh`
+- `~/.config/ai-standards/scripts/sonar/VERSION` (provenance / ai-standards commit)
+- compatibility wrappers at `~/.config/ai-standards/scripts/sonar-ephemeral.sh` and `~/.config/ai-standards/scripts/post-sonar-pr-comment.sh`
 
-Em seguida, incorpore o snippet:
+Then incorporate the snippet:
 
 ```text
 templates/gitea/ci-sonar-job.yml.snippet
 ```
 
-em `.gitea/workflows/ci.yml` (ajuste stack: Python/Go/Node coverage).
+into `.gitea/workflows/ci.yml` (adjust stack: Python/Go/Node coverage).
 
 ### Secrets / vars
 
-| Nome | Onde | Uso |
+| Name | Where | Usage |
 |------|------|-----|
-| `SONAR_TOKEN` | secret do repo | Autenticação Sonar |
-| `SONAR_HOST_URL` | var user/org | ex. `https://sonar.homeserver.lan` |
-| `SONAR_HOSTS` | var opcional | linha `/etc/hosts` se DNS do runner falhar |
-| `GITEA_TOKEN` / `GITHUB_TOKEN` | secret/runner | Comentar + anexar no PR |
+| `SONAR_TOKEN` | repo secret | Sonar authentication |
+| `SONAR_HOST_URL` | user/org var | e.g. `https://sonar.homeserver.lan` |
+| `SONAR_HOSTS` | optional var | `/etc/hosts` line if runner DNS fails |
+| `GITEA_TOKEN` / `GITHUB_TOKEN` | secret/runner | Comment + attach on PR |
 
-## Env do scanner (resumo)
+## Scanner env (summary)
 
-Ver cabeçalho de `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`. Mínimo:
+See the header of `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`. Minimum:
 
 ```bash
 export SONAR_TOKEN=...
@@ -83,37 +83,37 @@ export PROJECT_KEY=myapp-pr-12-abc12345
 export PROJECT_NAME="myapp PR #12"
 export EPHEMERAL=1
 export SONAR_SOURCES=src/
-export COVERAGE_FILE=coverage.xml   # ou coverage.out
+export COVERAGE_FILE=coverage.xml   # or coverage.out
 ./scripts/sonar/sonar-ephemeral.sh
 ```
 
-## Adoção por stack
+## Adoption by stack
 
 | Stack | Coverage | Scanner tip |
 |-------|----------|-------------|
-| Python | `coverage.xml` + `sonar.python.coverage.reportPaths` (auto) | `npx sonarqube-scanner` ou `sonar-scanner` |
-| Go | `coverage.out` + `sonar.go.coverage.reportPaths` | `sonar-scanner` nativo ok |
-| JS/TS | `lcov.info` | set `COVERAGE_PROPERTY` se auto errar |
+| Python | `coverage.xml` + `sonar.python.coverage.reportPaths` (auto) | `npx sonarqube-scanner` or `sonar-scanner` |
+| Go | `coverage.out` + `sonar.go.coverage.reportPaths` | `sonar-scanner` native works |
+| JS/TS | `lcov.info` | set `COVERAGE_PROPERTY` if auto fails |
 
-## Regras para agentes
+## Rules for agents
 
-1. **Não** reinventar o fluxo efêmero por projeto.
-2. **Não** usar `upload-artifact@v4` neste Gitea.
-3. Ao criar CI nova com Sonar CE: rodar `install-into-repo.sh` + snippet.
-4. Ao atualizar o padrão: editar **ai-standards**, push, depois re-rodar install nos repos.
-5. main permanente (`EPHEMERAL=0`) ainda exporta reports (histórico local do job).
+1. **Do not** reinvent the ephemeral project flow.
+2. **Do not** use `upload-artifact@v4` on this Gitea.
+3. When creating new CI with Sonar CE: run `install-into-repo.sh` + snippet.
+4. When updating the standard: edit **ai-standards**, push, then re-run install on repos.
+5. Permanent main (`EPHEMERAL=0`) still exports reports (local job history).
 
-## Piloto / rollout
+## Pilot / rollout
 
-1. **md-converter** — piloto Python (este padrão nasceu lá).
-2. **semidx** — piloto Go (adaptar coverage.out; reutilizar scripts).
-3. Demais repos com Sonar no CI — install + snippet.
-4. Repos sem Sonar — só quando o quality gate for introduzido.
+1. **md-converter** — Python pilot (this standard originated there).
+2. **semidx** — Go pilot (adapt coverage.out; reuse scripts).
+3. Other repos with Sonar in CI — install + snippet.
+4. Repos without Sonar — only when the quality gate is introduced.
 
-## Relação com pre-push local
+## Relationship with pre-push local
 
-`~/.config/ai-standards/scripts/validate.sh` / `validate-go.sh` já fazem preview efêmero local opcional.
-A CI é a barreira definitiva e a **única** que publica artefatos no PR.
+`~/.config/ai-standards/scripts/validate.sh` / `validate-go.sh` already run an optional local ephemeral preview.
+CI is the definitive barrier and the **only** one that publishes artifacts on the PR.
 
 ## Dual gate (fail-closed)
 

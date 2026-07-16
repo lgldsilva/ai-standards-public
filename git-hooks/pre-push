@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pre-push — ai-standards
-# Roda a suíte de testes + gate de cobertura; Sonar/depcheck se configurados.
-# Detecta a stack automaticamente. Degrada com AVISO quando a ferramenta falta.
+# Runs test suite + coverage gate; Sonar/depcheck if configured.
+# Auto-detects the stack. Degrades with WARNING when a tool is missing.
 set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
@@ -13,15 +13,15 @@ ais_handle_skip "pre-push"
 root="$(ais_repo_root)" || exit 0
 cd "$root" || exit 0
 
-# ---- Bloquear push direto na main/master -----------------------------------
-# Toda entrega deve ser via PR. Só bypassa com AIS_ALLOW_MAIN_PUSH=true.
+# ---- Block direct push to main/master -----------------------------------
+# Every delivery must be via PR. Only bypassed with AIS_ALLOW_MAIN_PUSH=true.
 if [ "${AIS_ALLOW_MAIN_PUSH:-}" != "true" ]; then
   while IFS=' ' read -r _local_ref _local_sha _remote_ref _remote_sha; do
     case "$_remote_ref" in
       refs/heads/main|refs/heads/master)
-        ais_error "Push direto para $_remote_ref BLOQUEADO."
-        ais_error "Toda entrega deve ser via PR. Use uma branch de feature/fix."
-        ais_error "Override (apenas em emergência): AIS_ALLOW_MAIN_PUSH=true git push ..."
+        ais_error "Direct push to $_remote_ref BLOCKED."
+        ais_error "Every delivery must be via PR. Use a feature/fix branch."
+        ais_error "Override (emergency only): AIS_ALLOW_MAIN_PUSH=true git push ..."
         exit 1
         ;;
     esac
@@ -33,26 +33,26 @@ fail=0
 
 run() { ais_info "→ $*"; "$@"; }
 
-# ---- Detecta stack e roda testes + cobertura --------------------------------
+# ---- Detect stack and run tests + coverage --------------------------------
 if [ -f pom.xml ]; then
   ais_info "stack: Java/Maven"
   if ais_has mvn; then
-    run mvn -q clean verify || fail=1   # JaCoCo check no pom impõe a cobertura
-  else ais_warn "mvn ausente — pulando testes Java."; fi
+    run mvn -q clean verify || fail=1   # JaCoCo check in pom enforces coverage
+  else ais_warn "mvn missing — skipping Java tests."; fi
 
 elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then
   ais_info "stack: Java/Gradle"
   if ais_has ./gradlew; then run ./gradlew test jacocoTestCoverageVerification || fail=1
   elif ais_has gradle; then run gradle test jacocoTestCoverageVerification || fail=1
-  else ais_warn "gradle ausente — pulando testes."; fi
+  else ais_warn "gradle missing — skipping tests."; fi
 
 elif [ -f go.mod ]; then
   ais_info "stack: Go"
   if ais_has go; then
-    # Formatação
+    # Formatting
     if unformatted=$(gofmt -l .); then
       if [ -n "$unformatted" ]; then
-        ais_error "Arquivos não formatados — rode 'gofmt -w .'"
+        ais_error "Unformatted files — run 'gofmt -w .'"
         ais_error "$unformatted"
         fail=1
       else
@@ -60,32 +60,32 @@ elif [ -f go.mod ]; then
       fi
     fi
     if run go test ./... -race -coverprofile=/tmp/ais_cover.out -p 1; then
-      # O denominador de cobertura exclui entry points não-testáveis (pacotes
-      # main, scaffolding de deploy), espelhando o coverage.exclusions do Sonar.
-      # Ajuste o padrão por-repo via COVERAGE_EXCLUDE (regex sobre paths de arquivo;
-      # COVERAGE_EXCLUDE="" conta tudo).
+      # The coverage denominator excludes non-testable entry points (main
+      # packages, deploy scaffolding), mirroring Sonar's coverage.exclusions.
+      # Adjust the pattern per-repo via COVERAGE_EXCLUDE (regex on file paths;
+      # COVERAGE_EXCLUDE="" counts everything).
       cov_exclude="${COVERAGE_EXCLUDE-/(cmd|deploy)/}"
       cov_profile=/tmp/ais_cover.out
       if [ -n "$cov_exclude" ]; then
         grep -vE "$cov_exclude" /tmp/ais_cover.out > /tmp/ais_cover_scoped.out
-        # usa o profile escopado só se ainda houver dados (mais que a linha 'mode:').
+        # uses the scoped profile only if there is still data (more than the 'mode:' line).
         if [ "$(wc -l < /tmp/ais_cover_scoped.out)" -gt 1 ]; then cov_profile=/tmp/ais_cover_scoped.out; fi
       fi
       pct="$(go tool cover -func="$cov_profile" | awk '/^total:/ {gsub("%","",$3); print $3}')"
       if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
-        ais_ok "cobertura Go ${pct}% (≥ ${COVERAGE_MIN}%; excl. '${cov_exclude:-nada}')."
-      else ais_error "cobertura Go ${pct}% < ${COVERAGE_MIN}% (excl. '${cov_exclude:-nada}')."; fail=1; fi
+        ais_ok "coverage Go ${pct}% (≥ ${COVERAGE_MIN}%; excl. '${cov_exclude:-none}')."
+      else ais_error "coverage Go ${pct}% < ${COVERAGE_MIN}% (excl. '${cov_exclude:-none}')."; fail=1; fi
     else fail=1; fi
-  else ais_warn "go ausente — pulando testes Go."; fi
+  else ais_warn "go missing — skipping Go tests."; fi
 
 elif [ -f package.json ]; then
   ais_info "stack: Node/JS"
   if ais_has npm; then run npm test --silent -- --coverage 2>/dev/null || run npm test || fail=1
-  else ais_warn "npm ausente — pulando testes JS."; fi
+  else ais_warn "npm missing — skipping JS tests."; fi
 
 elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || [ -d venv ] || [ -d .venv ] || ls *.py >/dev/null 2>&1; then
   ais_info "stack: Python"
-  # Determina o executável do python, pytest e coverage
+  # Determines the python, pytest and coverage executables
   python_bin="python3"
   pytest_bin="pytest"
   coverage_bin="coverage"
@@ -99,7 +99,7 @@ elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || [ -d
     [ -f .venv/bin/coverage ] && coverage_bin=".venv/bin/coverage"
   fi
 
-  # Verifica se tem testes no diretório (procura arquivos test_*.py ou *_test.py ou diretório tests/test, ignorando venvs)
+  # Checks if there are tests in the directory (looks for test_*.py or *_test.py files or tests/test directory, ignoring venvs)
   has_tests=0
   if find . -maxdepth 3 \( -name "test_*.py" -o -name "*_test.py" \) -not -path "*/venv/*" -not -path "*/.venv/*" -not -path "*/.git/*" 2>/dev/null | grep -q .; then
     has_tests=1
@@ -122,38 +122,38 @@ elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || [ -d
       fi
     else
       if run "$python_bin" -m unittest discover -s . -p "*_test.py" -p "test_*.py" 2>/dev/null; then
-        ais_ok "testes Python com unittest passados (cobertura não medida — sem coverage instalado)."
+        ais_ok "Python tests with unittest passed (coverage not measured — no coverage installed)."
       else
-        ais_error "testes Python com unittest falharam."
+        ais_error "Python tests with unittest failed."
         fail=1
       fi
     fi
   else
-    ais_warn "Nenhum teste detectado (test_*.py/*_test.py/tests/) — pulando testes Python."
+    ais_warn "No tests detected (test_*.py/*_test.py/tests/) — skipping Python tests."
   fi
 
 else
-  ais_warn "stack não reconhecida — sem testes automáticos neste repo."
+  ais_warn "unrecognized stack — no automated tests in this repo."
 fi
 
-# ---- Gates opcionais (só se standards.env configurado) ----------------------
+# ---- Optional gates (only if standards.env is configured) ----------------------
 if [ -n "${SONAR_HOST_URL:-}" ] && [ -n "${SONAR_TOKEN:-}" ]; then
-  ais_info "Sonar configurado ($SONAR_HOST_URL) — rode 'sonar-scanner' / plugin antes do merge."
+  ais_info "Sonar configured ($SONAR_HOST_URL) — run 'sonar-scanner' / plugin before merge."
 else
-  ais_warn "Sonar não configurado (standards.env) — pulando quality gate local. CI é a barreira final."
+  ais_warn "Sonar not configured (standards.env) — skipping local quality gate. CI is the final barrier."
 fi
 if [ -n "${DEPCHECK_NVD_PROXY:-}" ]; then
-  ais_info "dependency-check: proxy NVD configurado ($DEPCHECK_NVD_PROXY)."
+  ais_info "dependency-check: NVD proxy configured ($DEPCHECK_NVD_PROXY)."
 else
-  ais_warn "dependency-check não configurado — pulando varredura de CVE local."
+  ais_warn "dependency-check not configured — skipping local CVE scan."
 fi
 
-# ---- Hook local encadeado ----------------------------------------------------
+# ---- Chained local hook ----------------------------------------------------
 ais_chain_local "pre-push" "$@" || fail=1
 
 if [ "$fail" -ne 0 ]; then
-  ais_error "pre-push falhou — push abortado."
-  ais_error "Bypass só com autorização humana (standards.env AI_STANDARDS_ALLOW_SKIP=1 + REASON)."
+  ais_error "pre-push failed — push aborted."
+  ais_error "Bypass only with human authorization (standards.env AI_STANDARDS_ALLOW_SKIP=1 + REASON)."
   exit 1
 fi
 ais_ok "pre-push OK."

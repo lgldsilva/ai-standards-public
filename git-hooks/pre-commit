@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # pre-commit — ai-standards
-# 1) Bloqueia commit direto na main.
-# 2) Bloqueia se a branch base remota avançou (pull-antes-do-commit).
-# 3) Encadeia hook local do projeto.
+# 1) Blocks direct commits to main.
+# 2) Blocks if the remote base branch has advanced (pull-before-commit).
+# 3) Chains the project's local hook.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
@@ -11,42 +11,42 @@ ais_load_env
 
 ais_handle_skip "pre-commit"
 
-# Prefer symbolic-ref: em repo unborn, rev-parse --abbrev-ref devolve "HEAD"
-# e o block da main não disparava no primeiro commit.
+# Prefer symbolic-ref: in an unborn repo, rev-parse --abbrev-ref returns "HEAD"
+# and the main block would not trigger on the first commit.
 branch="$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
 
-# (1) Nada de commit direto na main/master.
+# (1) No direct commits to main/master.
 case "$branch" in
   main|master)
-    ais_error "Commit direto na '$branch' é proibido. Crie uma branch:"
-    ais_error "    ai-standards new-worktree <nome>   (ou: git switch -c feature/<nome>)"
+    ais_error "Direct commit to '$branch' is forbidden. Create a branch:"
+    ais_error "    ai-standards new-worktree <name>   (or: git switch -c feature/<name>)"
     exit 1 ;;
 esac
 
-# (2) Pull-antes-do-commit: a base remota avançou?
-# Usa a base configurada (AI_STANDARDS_BASE_BRANCH) ou 'main'.
+# (2) Pull-before-commit: has the remote base advanced?
+# Uses the configured base (AI_STANDARDS_BASE_BRANCH) or 'main'.
 base="${AI_STANDARDS_BASE_BRANCH:-main}"
 if git remote get-url origin >/dev/null 2>&1; then
-  # fetch silencioso e leve só da base (não falha o commit se estiver offline).
+  # quiet and lightweight fetch only from base (does not fail the commit if offline).
   if git fetch --quiet origin "$base" 2>/dev/null; then
     if git rev-parse --verify --quiet "origin/$base" >/dev/null; then
       behind="$(git rev-list --count "HEAD..origin/$base" 2>/dev/null || echo 0)"
       if [ "${behind:-0}" -gt 0 ]; then
-        ais_error "origin/$base está $behind commit(s) à frente da sua base."
-        ais_error "Integre antes de commitar (evita conflitos tardios):"
+        ais_error "origin/$base is $behind commit(s) ahead of your base."
+        ais_error "Integrate before committing (avoids late conflicts):"
         ais_error "    git fetch origin && git rebase origin/$base"
-        ais_error "Bypass só com autorização humana (standards.env + REASON):"
-        ais_error "    AI_STANDARDS_ALLOW_SKIP=1 no standards.env e"
+        ais_error "Bypass only with human authorization (standards.env + REASON):"
+        ais_error "    AI_STANDARDS_ALLOW_SKIP=1 in standards.env and"
         ais_error "    AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON='…' git commit …"
         exit 1
       fi
     fi
   else
-    ais_warn "sem acesso ao remoto (offline?) — pulando checagem de sync com origin/$base."
+    ais_warn "no remote access (offline?) — skipping sync check with origin/$base."
   fi
 fi
 
-# (3) Hook local do projeto (lint/format/etc.) — encadeado.
+# (3) Project local hook (lint/format/etc.) — chained.
 ais_chain_local "pre-commit" "$@"
 
 ais_ok "pre-commit OK (branch '$branch')."
