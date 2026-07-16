@@ -1,7 +1,7 @@
 # 50 — Testes
 
 Toda lógica de negócio precisa de testes. Os comandos concretos por linguagem estão nos
-apêndices de [stacks/](../stacks/).
+apêndices de [stacks/](~/.config/ai-standards/stacks).
 
 ## Pirâmide de testes
 ```

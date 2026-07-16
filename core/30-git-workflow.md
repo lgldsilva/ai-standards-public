@@ -1,6 +1,6 @@
 # 30 — Git Workflow
 
-Regras **obrigatórias**. Os hooks em [../git-hooks/](../git-hooks/) fazem cumprir o que for verificável.
+Regras **obrigatórias**. Os hooks em [../git-hooks/](~/.config/ai-standards/git-hooks) fazem cumprir o que for verificável.
 
 ## 1. Worktrees nascem sempre da `main` atualizada
 Nunca crie uma worktree/branch a partir de um estado local desatualizado ou de uma branch arbitrária.
@@ -58,7 +58,7 @@ test(domain): cobrir borda de saldo negativo
 ## 6. Encadeamento de hooks
 Como `core.hooksPath` é global, ele substitui o `.git/hooks` do repositório. Por isso os hooks
 deste repositório **encadeiam** hooks locais do projeto, se existirem
-(`.git/hooks/<nome>.local`, `.husky/<nome>`, ou `scripts/hooks/<nome>`). Veja [_lib.sh](../git-hooks/_lib.sh).
+(`.git/hooks/<nome>.local`, `.husky/<nome>`, ou `~/.config/ai-standards/scripts/hooks/<nome>`). Veja [_lib.sh](~/.config/ai-standards/git-hooks/_lib.sh).
 
 ## 7. Bypass de hooks (`AI_STANDARDS_SKIP`) — só com autorização humana
 
@@ -81,4 +81,4 @@ git push
 **Agentes de IA:** proibido setar `AI_STANDARDS_ALLOW_SKIP`, `AI_STANDARDS_SKIP` ou
 `AI_STANDARDS_SKIP_REASON` sem **ordem explícita do usuário no prompt da sessão atual**.
 Se o gate falhar: corrigir a causa, ou parar e perguntar — nunca bypass silencioso.
-Veja [80-ia-coding.md](./80-ia-coding.md).
+Veja [80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md).

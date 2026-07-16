@@ -38,7 +38,7 @@ Um smell sem justificativa é um defeito — trate como tal.
 ## Hooks obrigatórios
 Todo repositório opera sob os git hooks deste padrão (`core.hooksPath` global). Não os
 desative; se um projeto precisa de verificação extra, adicione um hook **local** que será
-encadeado (veja [30-git-workflow.md](./30-git-workflow.md#6-encadeamento-de-hooks)).
+encadeado (veja [30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#6-encadeamento-de-hooks)).
 
 ## Princípios complementares
 - **DRY**, mas sem abstração prematura (regra de 3).

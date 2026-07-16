@@ -1,6 +1,6 @@
 # Stack: Go
 
-Aplica o núcleo ([../core/](../core/)) com ferramentas idiomáticas de Go.
+Aplica o núcleo ([../core/](~/.config/ai-standards/core)) com ferramentas idiomáticas de Go.
 
 ## Ferramentas
 | Padrão | Ferramenta |

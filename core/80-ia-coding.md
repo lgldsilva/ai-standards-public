@@ -15,10 +15,10 @@ Ao identificar que uma biblioteca, API ou dependência não está disponível:
 Antes de encerrar uma tarefa de codificação, o agente DEVE:
 
 1. **Build + testes**: rode os comandos da stack do projeto
-   ([stacks/](../stacks/)). Zero falhas.
+   ([stacks/](~/.config/ai-standards/stacks)). Zero falhas.
 2. **Lint + formatação**: rode o lint e formatador da stack. Zero issues no código novo.
 3. **Segurança + vulnerabilidades**: rode os scanners da stack. Zero issues.
-4. **⚠️ SonarQube nos arquivos alterados** (ver [60-qualidade.md](./60-qualidade.md)):
+4. **⚠️ SonarQube nos arquivos alterados** (ver [60-qualidade.md](~/.config/ai-standards/core/60-qualidade.md)):
    Análise com project key de preview; **zero novas violações** nos arquivos alterados.
    **Este é o gate que mais quebra no CI — antecipe-o localmente.**
 
@@ -28,7 +28,7 @@ Antes de encerrar uma tarefa de codificação, o agente DEVE:
 ## 2b. Proibido bypass de hooks sem autorização do usuário
 
 Os git hooks do ai-standards (`pre-commit`, `pre-push`, `commit-msg`) **não** podem ser
-pulados com `AI_STANDARDS_SKIP=1` sozinho. Ver [30-git-workflow.md](./30-git-workflow.md#7-bypass-de-hooks-ai_standards_skip--só-com-autorização-humana).
+pulados com `AI_STANDARDS_SKIP=1` sozinho. Ver [30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#7-bypass-de-hooks-ai_standards_skip--só-com-autorização-humana).
 
 **Agentes:**
 
@@ -47,7 +47,7 @@ precisa ser feita por outro agente (ou turno, ou humano) que não tenha
 interesse em aprovar.
 
 Em sessões orquestradas (deepwork), isso é obrigatório — ver
-[90-deepwork.md](./90-deepwork.md). Em sessões simples, se o agente implementou,
+[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md). Em sessões simples, se o agente implementou,
 ele **declara explicitamente** que a revisão é auto-revisão e quais riscos isso
 tem (ex: "não tive revisão independente; recomendo revisão humana antes do merge").
 
@@ -117,7 +117,7 @@ curl -sk -H "Authorization: token $GT" \
 
 ## 7. Todo bug fix vem com teste de regressão
 
-Já coberto em [50-testes.md](./50-testes.md#regra-do-bug) — mas reforçado
+Já coberto em [50-testes.md](~/.config/ai-standards/core/50-testes.md#regra-do-bug) — mas reforçado
 aqui: **nunca** corrija um bug sem antes ter um teste que falha (vermelho) que
 evidencie o defeito. O teste fica na suíte como guarda permanente.
 
