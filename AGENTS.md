@@ -48,6 +48,19 @@ an explicit exception is registered.
 | Sonar CE in CI (ephemeral + artifacts) | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
 | RTK and caveman (token economy) | [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md) |
 
+### Agent Skills (source of truth — synced into agent homes)
+| Skill | Document |
+|---|---|
+| Index | [skills/README.md](~/.config/ai-standards/skills/README.md) |
+| Gitea PR | [skills/gitea-pr/SKILL.md](~/.config/ai-standards/skills/gitea-pr/SKILL.md) |
+| Homelab CI/CD | [skills/homelab-cicd/SKILL.md](~/.config/ai-standards/skills/homelab-cicd/SKILL.md) |
+| OpenCode history | [skills/opencode-history/SKILL.md](~/.config/ai-standards/skills/opencode-history/SKILL.md) |
+| Project docs | [skills/project-docs/SKILL.md](~/.config/ai-standards/skills/project-docs/SKILL.md) |
+| Semantic search | [skills/semantic-search/SKILL.md](~/.config/ai-standards/skills/semantic-search/SKILL.md) |
+
+> Skills are **not** maintained under `~/.claude/skills/` as independent trees.
+> Edit here → `bin/sync-agents.sh` symlinks them to Claude / agents / Grok.
+
 ## Non-negotiable principles (executive summary)
 
 1. **Git**: worktree always branches from an up-to-date `main`; pull the base before committing. Never commit directly to `main`. Conventional Commits. **Forbidden** to set `AI_STANDARDS_SKIP` without explicit human authorization (see [core/30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md) §7 and [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §2b).
