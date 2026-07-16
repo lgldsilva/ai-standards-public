@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# install-schedule.sh — agenda update.sh (git pull + sync) periodicamente.
+# install-schedule.sh — schedules update.sh (git pull + sync) periodically.
 # macOS → launchd (LaunchAgent)   |   Linux/WSL/Git Bash → cron
 #
-# Uso:  install-schedule.sh [quando]
-#   quando = daily (default) | weekly | hourly | <N>m | <N>h | off
-#   Hora de daily/weekly: env AIS_SCHEDULE_HOUR (0-23, default 3), AIS_SCHEDULE_WEEKDAY (0=dom, default 0)
-# Exemplos:  install-schedule.sh daily   |   weekly   |   6h   |   30m   |   off
+# Usage:  install-schedule.sh [when]
+#   when = daily (default) | weekly | hourly | <N>m | <N>h | off
+#   daily/weekly time: env AIS_SCHEDULE_HOUR (0-23, default 3), AIS_SCHEDULE_WEEKDAY (0=sun, default 0)
+# Examples:  install-schedule.sh daily   |   weekly   |   6h   |   30m   |   off
 set -euo pipefail
 AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 LOG="$HOME/.config/ai-standards/update.log"
@@ -15,26 +15,26 @@ spec="${1:-daily}"
 HOUR="${AIS_SCHEDULE_HOUR:-3}"
 WDAY="${AIS_SCHEDULE_WEEKDAY:-0}"
 
-# Define KIND (off|interval|calendar) e os campos correspondentes (SECS / HOUR+MIN+[WDAY]) + CRON + DESC.
+# Define KIND (off|interval|calendar) and corresponding fields (SECS / HOUR+MIN+[WDAY]) + CRON + DESC.
 KIND=""; SECS=""; CRON=""; DESC=""
 case "$spec" in
   off)    KIND=off ;;
-  daily)  KIND=calendar; CRON="0 $HOUR * * *";   DESC="diariamente às ${HOUR}h" ;;
-  weekly) KIND=calendar; CRON="0 $HOUR * * $WDAY"; DESC="semanalmente (dia $WDAY) às ${HOUR}h"; CAL_WDAY="$WDAY" ;;
-  hourly) KIND=interval; SECS=3600; CRON="0 * * * *"; DESC="a cada hora" ;;
-  *m)     n="${spec%m}"; [ "$n" -gt 0 ] 2>/dev/null || { echo "intervalo inválido: $spec"; exit 2; }
-          KIND=interval; SECS=$((n*60));   CRON="*/$n * * * *"; DESC="a cada ${n} min" ;;
-  *h)     n="${spec%h}"; [ "$n" -gt 0 ] 2>/dev/null || { echo "intervalo inválido: $spec"; exit 2; }
-          KIND=interval; SECS=$((n*3600)); CRON="0 */$n * * *"; DESC="a cada ${n}h" ;;
-  *[!0-9]*) echo "spec inválida: '$spec' (use: daily | weekly | hourly | <N>m | <N>h | off)"; exit 2 ;;
-  *)      n="$spec"; KIND=interval; SECS=$((n*60)); CRON="*/$n * * * *"; DESC="a cada ${n} min (retrocompat)" ;;
+  daily)  KIND=calendar; CRON="0 $HOUR * * *";   DESC="daily at ${HOUR}h" ;;
+  weekly) KIND=calendar; CRON="0 $HOUR * * $WDAY"; DESC="weekly (day $WDAY) at ${HOUR}h"; CAL_WDAY="$WDAY" ;;
+  hourly) KIND=interval; SECS=3600; CRON="0 * * * *"; DESC="every hour" ;;
+  *m)     n="${spec%m}"; [ "$n" -gt 0 ] 2>/dev/null || { echo "invalid interval: $spec"; exit 2; }
+          KIND=interval; SECS=$((n*60));   CRON="*/$n * * * *"; DESC="every ${n} min" ;;
+  *h)     n="${spec%h}"; [ "$n" -gt 0 ] 2>/dev/null || { echo "invalid interval: $spec"; exit 2; }
+          KIND=interval; SECS=$((n*3600)); CRON="0 */$n * * *"; DESC="every ${n}h" ;;
+  *[!0-9]*) echo "invalid spec: '$spec' (use: daily | weekly | hourly | <N>m | <N>h | off)"; exit 2 ;;
+  *)      n="$spec"; KIND=interval; SECS=$((n*60)); CRON="*/$n * * * *"; DESC="every ${n} min (backward compat)" ;;
 esac
 
 install_launchd() {
   local plist="$HOME/Library/LaunchAgents/$LABEL.plist"
   if [ "$KIND" = "off" ]; then
     launchctl unload "$plist" 2>/dev/null || true; rm -f "$plist"
-    echo "agendamento launchd removido."; return 0
+    echo "launchd schedule removed."; return 0
   fi
   mkdir -p "$HOME/Library/LaunchAgents"
   local sched
@@ -59,18 +59,18 @@ $sched
 PLIST
   launchctl unload "$plist" 2>/dev/null || true
   launchctl load "$plist"
-  echo "✓ agendado via launchd: update.sh $DESC"
+  echo "✓ scheduled via launchd: update.sh $DESC"
 }
 
 install_cron() {
-  command -v crontab >/dev/null 2>&1 || { echo "crontab indisponível — agende $AIS_HOME/bin/update.sh manualmente."; return 0; }
+  command -v crontab >/dev/null 2>&1 || { echo "crontab unavailable — schedule $AIS_HOME/bin/update.sh manually."; return 0; }
   local current; current="$(crontab -l 2>/dev/null | grep -vF "$TAG" || true)"
   if [ "$KIND" = "off" ]; then
     printf '%s\n' "$current" | crontab - 2>/dev/null || true
-    echo "agendamento cron removido."; return 0
+    echo "cron schedule removed."; return 0
   fi
   { printf '%s\n' "$current"; echo "$CRON $AIS_HOME/bin/update.sh >> $LOG 2>&1 $TAG"; } | crontab -
-  echo "✓ agendado via cron: update.sh $DESC"
+  echo "✓ scheduled via cron: update.sh $DESC"
 }
 
 case "$(uname -s)" in

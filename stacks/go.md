@@ -1,34 +1,34 @@
 # Stack: Go
 
-Aplica o núcleo ([../core/](~/.config/ai-standards/core)) com ferramentas idiomáticas de Go.
+Applies the core ([../core/](~/.config/ai-standards/core)) with idiomatic Go tools.
 
-## Ferramentas
-| Padrão | Ferramenta |
+## Tools
+| Standard | Tool |
 |---|---|
-| Teste (unit/integração) | `testing` + table-driven tests + `testify` |
-| Cobertura | `go test -cover` / `-coverprofile` |
-| Mutação | **go-mutesting** (ou `gremlins`) |
-| Property-based | **pgregory.net/rapid** (ou `leanovate/gopter`) |
-| Lint/análise estática | **golangci-lint** (+ `go vet`) + Sonar |
-| Segurança deps | `govulncheck` + OWASP dependency-check |
+| Test (unit/integration) | `testing` + table-driven tests + `testify` |
+| Coverage | `go test -cover` / `-coverprofile` |
+| Mutation | **go-mutesting** (or `gremlins`) |
+| Property-based | **pgregory.net/rapid** (or `leanovate/gopter`) |
+| Lint/static analysis | **golangci-lint** (+ `go vet`) + Sonar |
+| Dep security | `govulncheck` + OWASP dependency-check |
 
-## Comandos
+## Commands
 ```bash
-go test ./...                                   # todos os testes
-go test ./... -race                             # detector de data race
-go test ./... -coverprofile=cover.out && go tool cover -func=cover.out   # cobertura
-go-mutesting ./...                              # mutação
-golangci-lint run                               # lint agregado
-govulncheck ./...                               # vulnerabilidades conhecidas
-gremlins run                                    # (alternativa de mutação)
+go test ./...                                   # all tests
+go test ./... -race                             # data race detector
+go test ./... -coverprofile=cover.out && go tool cover -func=cover.out   # coverage
+go-mutesting ./...                              # mutation
+golangci-lint run                               # aggregate lint
+govulncheck ./...                               # known vulnerabilities
+gremlins run                                    # (mutation alternative)
 ```
 
-## Gate de cobertura ≥ 90% (script de CI)
+## Coverage gate ≥ 90% (CI script)
 ```bash
 go test ./... -coverprofile=cover.out
 pct=$(go tool cover -func=cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')
 awk -v p="$pct" -v min="${COVERAGE_MIN:-90}" 'BEGIN{ exit (p+0 < min+0) }' \
-  || { echo "Cobertura ${pct}% < ${COVERAGE_MIN:-90}%"; exit 1; }
+  || { echo "Coverage ${pct}% < ${COVERAGE_MIN:-90}%"; exit 1; }
 ```
 
 ## Property-based (rapid)
@@ -39,41 +39,41 @@ func TestRoundTripJSON(t *testing.T) {
         var out Conta
         b, _ := json.Marshal(in)
         _ = json.Unmarshal(b, &out)
-        if in != out { t.Fatalf("round-trip falhou: %v != %v", in, out) }
+        if in != out { t.Fatalf("round-trip failed: %v != %v", in, out) }
     })
 }
 ```
 
-## Pré-conclusão
+## Pre-completion
 
-Antes de dar o trabalho por pronto, execute na raiz do projeto:
+Before marking the work as done, run at the project root:
 
 ```bash
-go build ./... && go test -race -shuffle=on ./...   # build + testes
-gofmt -l .                                           # formatação (deve sair limpo)
-golangci-lint run --new-from-rev=origin/main ./...   # lint no código novo
-gosec -quiet ./...                                   # segurança
-govulncheck ./...                                    # vulnerabilidades
+go build ./... && go test -race -shuffle=on ./...   # build + tests
+gofmt -l .                                           # formatting (output must be clean)
+golangci-lint run --new-from-rev=origin/main ./...   # lint new code only
+gosec -quiet ./...                                   # security
+govulncheck ./...                                    # vulnerabilities
 ```
 
-Para antecipar o SonarQube localmente:
+To anticipate SonarQube locally:
 
 ```bash
-# Complexidade cognitiva (S3776) — só no código novo
+# Cognitive complexity (S3776) — new code only
 golangci-lint run --new-from-rev=origin/main --enable-only=gocognit
 
-# Parâmetros excessivos (S107)
+# Excessive parameters (S107)
 golangci-lint run --new-from-rev=origin/main --enable-only=revive 2>&1 | grep "argument-limit"
 
-# Cobertura no código novo
+# Coverage on new code
 go test -coverprofile=/tmp/cov.out $(go list ./... | grep -v '/cmd/' | grep -v '/deploy/')
 go tool cover -func=/tmp/cov.out
 
-# Sonar completo (opcional, com token)
+# Full Sonar (optional, with token)
 sonar-scanner -Dsonar.projectKey=<PROJETO>-preview -Dsonar.qualitygate.wait=true
 ```
 
 ## Design
-- Interfaces pequenas, definidas no **consumidor** (ISP idiomático de Go).
-- Erros embrulhados com contexto: `fmt.Errorf("...: %w", err)`; nunca descartar `err`.
-- Sem god packages: um pacote, uma responsabilidade.
+- Small interfaces, defined at the **consumer** (idiomatic Go ISP).
+- Errors wrapped with context: `fmt.Errorf("...: %w", err)`; never discard `err`.
+- No god packages: one package, one responsibility.

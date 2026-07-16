@@ -1,40 +1,40 @@
-# bootstrap.ps1 — instalacao inicial do ai-standards no Windows.
-# Idempotente.  Uso:  pwsh bin/bootstrap.ps1
+# bootstrap.ps1 — initial ai-standards setup on Windows.
+# Idempotent.  Usage:  pwsh bin/bootstrap.ps1
 $ErrorActionPreference = 'Stop'
 $AisHome = if ($env:AI_STANDARDS_HOME) { $env:AI_STANDARDS_HOME } else { Split-Path -Parent $PSScriptRoot }
 
 Write-Host '== ai-standards bootstrap (Windows) =='
-Write-Host "fonte: $AisHome"
+Write-Host "source: $AisHome"
 
-# 1) Hooks git globais. Os hooks sao .sh e rodam via Git Bash (Git for Windows).
-Write-Host '-> configurando git hooks globais (core.hooksPath)'
+# 1) Global git hooks. Hooks are .sh and run via Git Bash (Git for Windows).
+Write-Host '-> setting global git hooks (core.hooksPath)'
 git config --global core.hooksPath (Join-Path $AisHome 'git-hooks')
 git config --global init.defaultBranch main
-Write-Host '   (hooks .sh executam via Git Bash, incluso no Git for Windows)'
+Write-Host '   (.sh hooks run via Git Bash, included in Git for Windows)'
 
-# 2) standards.env a partir do exemplo.
+# 2) standards.env from example.
 $envFile = Join-Path $AisHome 'standards.env'
 $envExample = Join-Path $AisHome 'standards.env.example'
 if ((-not (Test-Path $envFile)) -and (Test-Path $envExample)) {
   Copy-Item $envExample $envFile
-  Write-Host '-> criado standards.env (edite com os hosts reais de Sonar/depcheck)'
+  Write-Host '-> created standards.env (edit with real Sonar/depcheck hosts)'
 }
 
-# 3) Propaga instrucoes.
-Write-Host '-> propagando instrucoes para os agentes'
+# 3) Propagate instructions.
+Write-Host '-> propagating instructions to agents'
 & (Join-Path $AisHome 'bin\sync-agents.ps1')
 
-# 4) Agendamento do pull periodico (a menos que AIS_NO_SCHEDULE=1).
+# 4) Schedule periodic pull (unless AIS_NO_SCHEDULE=1).
 if ($env:AIS_NO_SCHEDULE -ne '1') {
   $when = if ($env:AIS_SCHEDULE) { $env:AIS_SCHEDULE } else { 'daily' }
-  Write-Host "-> agendando pull periodico ($when)"
+  Write-Host "-> scheduling periodic pull ($when)"
   try { & (Join-Path $AisHome 'bin\install-schedule.ps1') $when }
-  catch { Write-Host "  (nao foi possivel agendar: $_)" }
+  catch { Write-Host "  (could not schedule: $_)" }
 }
 
 Write-Host ''
-Write-Host '[ok] bootstrap concluido.' -ForegroundColor Green
-Write-Host 'Proximos passos opcionais:'
-Write-Host "  - Edite $envFile com os hosts reais."
-Write-Host '  - Reagendar/parar: pwsh bin\install-schedule.ps1 <min>  |  -Off'
-Write-Host '  - Ferramentas de tokens (opcionais): veja ref\20-tokens.md'
+Write-Host '[ok] bootstrap complete.' -ForegroundColor Green
+Write-Host 'Next optional steps:'
+Write-Host "  - Edit $envFile with real hosts."
+Write-Host '  - Reschedule/stop: pwsh bin\install-schedule.ps1 <min>  |  -Off'
+Write-Host '  - Token tools (optional): see ref\20-tokens.md'

@@ -1,106 +1,106 @@
-# 80 — Protocolo de Codificação Assistida por IA
+# 80 — AI-Assisted Coding Protocol
 
-## 1. Recursos e APIs Indisponíveis
+## 1. Unavailable Resources and APIs
 
-Ao identificar que uma biblioteca, API ou dependência não está disponível:
+When identifying that a library, API or dependency is not available:
 
-1. **Consulte documentação oficial** e fontes confiáveis para verificar a existência
-   do recurso ou alternativas viáveis.
-2. **Apresente alternativas** — nunca aplique soluções automáticas ou inventadas
-   (alucinações). Descreva o problema e as opções para o usuário decidir.
-3. **Obtenha aprovação prévia** antes de aplicar qualquer solução.
+1. **Consult official documentation** and trusted sources to verify the existence
+   of the resource or viable alternatives.
+2. **Present alternatives** — never apply automatic or invented solutions
+   (hallucinations). Describe the problem and the options for the user to decide.
+3. **Get prior approval** before applying any solution.
 
-## 2. Checklist de Pré-Conclusão
+## 2. Pre-Completion Checklist
 
-Antes de encerrar uma tarefa de codificação, o agente DEVE:
+Before closing a coding task, the agent MUST:
 
-1. **Build + testes**: rode os comandos da stack do projeto
-   ([stacks/](~/.config/ai-standards/stacks)). Zero falhas.
-2. **Lint + formatação**: rode o lint e formatador da stack. Zero issues no código novo.
-3. **Segurança + vulnerabilidades**: rode os scanners da stack. Zero issues.
-4. **⚠️ SonarQube nos arquivos alterados** (ver [60-qualidade.md](~/.config/ai-standards/core/60-qualidade.md)):
-   Análise com project key de preview; **zero novas violações** nos arquivos alterados.
-   **Este é o gate que mais quebra no CI — antecipe-o localmente.**
+1. **Build + tests**: run the project stack commands
+   ([stacks/](~/.config/ai-standards/stacks)). Zero failures.
+2. **Lint + formatting**: run the stack linter and formatter. Zero issues on new code.
+3. **Security + vulnerabilities**: run the stack scanners. Zero issues.
+4. **⚠️ SonarQube on changed files** (see [60-qualidade.md](~/.config/ai-standards/core/60-qualidade.md)):
+   Analysis with preview project key; **zero new violations** on changed files.
+   **This is the gate that breaks most often in CI — anticipate it locally.**
 
-> Se o CI quebrar no gate de `new_violations > 0`, o agente **falhou na pré-conclusão** —
-> nunca deveria ter feito push sem SonarQube local.
+> If CI fails on the `new_violations > 0` gate, the agent **failed pre-completion** —
+> should never have pushed without local SonarQube.
 
-## 2b. Proibido bypass de hooks sem autorização do usuário
+## 2b. Hook bypass prohibited without user authorization
 
-Os git hooks do ai-standards (`pre-commit`, `pre-push`, `commit-msg`) **não** podem ser
-pulados com `AI_STANDARDS_SKIP=1` sozinho. Ver [30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#7-bypass-de-hooks-ai_standards_skip--só-com-autorização-humana).
+The ai-standards git hooks (`pre-commit`, `pre-push`, `commit-msg`) **cannot** be
+skipped with `AI_STANDARDS_SKIP=1` alone. See [30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#7-hook-bypass-ai_standards_skip--only-with-human-authorization).
 
-**Agentes:**
+**Agents:**
 
-1. **NUNCA** exportar `AI_STANDARDS_SKIP`, `AI_STANDARDS_ALLOW_SKIP` ou
-   `AI_STANDARDS_SKIP_REASON` por iniciativa própria.
-2. **NUNCA** editar `standards.env` para ligar `AI_STANDARDS_ALLOW_SKIP` sem o usuário pedir.
-3. Se o hook falhar: **corrigir a falha** (PATH, testes, cobertura, rebase) ou **parar e
-   perguntar** ao usuário. Não “empurrar com skip para a CI validar”.
-4. Só usar o hatch se o usuário **autorizar explicitamente nesta sessão** (ex.: “pode usar
-   skip com motivo X”), e ainda assim o humano precisa ter `AI_STANDARDS_ALLOW_SKIP=1` no
-   `standards.env` local.
-## 3. Separação de papéis: não implementar e revisar o mesmo código
+1. **NEVER** export `AI_STANDARDS_SKIP`, `AI_STANDARDS_ALLOW_SKIP` or
+   `AI_STANDARDS_SKIP_REASON` on your own initiative.
+2. **NEVER** edit `standards.env` to enable `AI_STANDARDS_ALLOW_SKIP` without the user asking.
+3. If a hook fails: **fix the failure** (PATH, tests, coverage, rebase) or **stop and
+   ask** the user. Do not "push with skip and let CI validate".
+4. Only use the **escape hatch** if the user **explicitly authorizes it in this session** (e.g., "you can use
+   skip with reason X"), and even then the human must have `AI_STANDARDS_ALLOW_SKIP=1` in
+   their local `standards.env`.
+## 3. Separation of roles: do not implement and review the same code
 
-Um agente que **escreve** código não pode ser o **único** a revisá-lo. A revisão
-precisa ser feita por outro agente (ou turno, ou humano) que não tenha
-interesse em aprovar.
+An agent that **writes** code cannot be the **only** one to review it. Review
+must be done by another agent (or shift, or human) who has no
+stake in approving it.
 
-Em sessões orquestradas (deepwork), isso é obrigatório — ver
-[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md). Em sessões simples, se o agente implementou,
-ele **declara explicitamente** que a revisão é auto-revisão e quais riscos isso
-tem (ex: "não tive revisão independente; recomendo revisão humana antes do merge").
+In orchestrated sessions (deepwork), this is mandatory — see
+[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md). In simple sessions, if the agent implemented,
+it **explicitly declares** that the review is self-review and what risks that
+entails (e.g., "I had no independent review; I recommend human review before merge").
 
-## 4. Validar E2E antes de declarar pronto
+## 4. Validate E2E before declaring done
 
-Antes de marcar uma mudança como "pronto" ou pedir teste manual ao usuário,
-**valide você mesmo, ponta a ponta**:
+Before marking a change as "done" or asking the user for manual testing,
+**validate it yourself, end to end**:
 
-1. **Build**: compila o projeto (comando da stack)
-2. **Testes**: suíte completa, sem filtros que pulam testes (se usar, justifique quais foram skipados)
-3. **Smoke test real**: rode o binário/CLI/serviço e exercite a feature
-4. Reporte o resultado fielmente — se algo falhou, diga, com a saída
+1. **Build**: compiles the project (stack command)
+2. **Tests**: full suite, no filters that skip tests (if used, justify which were skipped)
+3. **Real smoke test**: run the binary/CLI/service and exercise the feature
+4. Report the result faithfully — if something failed, say it, with the output
 
-"Compila" ≠ "funciona". Teste unitário passa ≠ feature entrega valor. O smoke
-test E2E é a prova de que a mudança faz o que promete.
+"Compiles" ≠ "works". Unit test passes ≠ feature delivers value. The E2E
+smoke test is the proof that the change does what it promises.
 
-## 5. Status honesto vs wishlist
+## 5. Honest status vs wishlist
 
-Ao reportar progresso (em PR body, progress file, ou resposta ao usuário),
-distinguir:
+When reporting progress (in PR body, progress file, or response to the user),
+distinguish:
 
-- **✅ feito e testado**: funciona E2E, tem teste que falha sem a feature
-- **⚡ implementado**: código existe e compila, mas sem validação E2E
-- **📐 esboço / parcial**: stub, no-op, "deferred", plumbing sem ativação
+- **✅ done and tested**: works E2E, has a test that fails without the feature
+- **⚡ implemented**: code exists and compiles, but without E2E validation
+- **📐 sketch / partial**: stub, no-op, "deferred", plumbing without activation
 
-Superestimar escopo quebra a confiança. Se uma feature é parcial, diga parcial.
-Se é stub, diga stub. O usuário decide se aceita o parcial ou exige o completo.
+Overestimating scope breaks trust. If a feature is partial, say partial.
+If it's a stub, say stub. The user decides whether to accept the partial or require the complete.
 
-## 6. Planos e pendências viram issues no Gitea
+## 6. Plans and pending items become issues in Gitea
 
-Sempre que uma sessão de agente produzir um **plano**, **inventário de
-pendências**, **roadmap**, ou **tracking de itens não-entregues**, ele deve
-ser registrado como **issue no Gitea** no repositório correspondente ao
-projeto, para que possa ser retomado em sessões futuras por qualquer agente.
+Whenever an agent session produces a **plan**, **pending inventory**,
+**roadmap**, or **tracking of undelivered items**, it must
+be registered as an **issue in Gitea** in the repository corresponding to the
+project, so it can be resumed in future sessions by any agent.
 
-### Regras:
-1. **Issue única por plano.** Seja conciso no título, coloque o conteúdo
-   completo no body. Use markdown com seções e tabelas.
-2. **Qual agente cria?** O agente que produziu o plano (ou o orquestrador,
-   no caso de deepwork). Não delegar a criação da issue.
-3. **Não armazenar apenas localmente.** `~/.claude/plans/`, `~/.cursor/plans/`
-   e diretórios similares são **cache temporário** de sessão, não
-   armazenamento permanente. Se o conteúdo é útil para continuidade futura,
-   ele vai para o Gitea.
-4. **Issue é o source of truth.** Se uma issue existe, ela substitui
-   qualquer plano local sobre o mesmo tópico. O agente consulta as issues
-   abertas do projeto para saber o que está pendente.
-5. **Link no body.** Se o plano foi gerado por outro agente (ex: Cursor),
-   mencione a origem no body (`Plano original: ~/.cursor/plans/...`).
-6. **Atualizar ao concluir.** Quando uma issue é concluída (itens entregues),
-   fechar a issue no Gitea.
+### Rules:
+1. **Single issue per plan.** Be concise in the title, put the complete
+   content in the body. Use markdown with sections and tables.
+2. **Which agent creates it?** The agent that produced the plan (or the orchestrator,
+   in case of deepwork). Do not delegate issue creation.
+3. **Do not store only locally.** `~/.claude/plans/`, `~/.cursor/plans/`
+   and similar directories are **session temporary cache**, not
+   permanent storage. If the content is useful for future continuity,
+   it goes to Gitea.
+4. **Issue is the source of truth.** If an issue exists, it supersedes
+   any local plan on the same topic. The agent checks the project's open
+   issues to know what is pending.
+5. **Link in the body.** If the plan was generated by another agent (e.g., Cursor),
+   mention the origin in the body (`Original plan: ~/.cursor/plans/...`).
+6. **Update upon completion.** When an issue is concluded (items delivered),
+   close the issue in Gitea.
 
-### API para criar issues
+### API for creating issues
 ```bash
 GT=$(printf "host=gitea.homeserver.lan\n" | git credential-store get | sed -n 's/^password=//p')
 curl -sk -H "Authorization: token $GT" \
@@ -109,17 +109,17 @@ curl -sk -H "Authorization: token $GT" \
   "https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>/issues"
 ```
 
-### Exceções
-- Planos estritamente descartáveis (ex: análise única sem pendências) não
-  precisam de issue.
-- Planos sobre infraestrutura do homelab (que não tem repo dedicado) vão
-  para o repositório `owner/private-infra`.
+### Exceptions
+- Strictly disposable plans (e.g., one-off analysis without pending items) do
+  not need an issue.
+- Plans about homelab infrastructure (which has no dedicated repo) go
+  to the `owner/private-infra` repository.
 
-## 7. Todo bug fix vem com teste de regressão
+## 7. Every bug fix comes with a regression test
 
-Já coberto em [50-testes.md](~/.config/ai-standards/core/50-testes.md#regra-do-bug) — mas reforçado
-aqui: **nunca** corrija um bug sem antes ter um teste que falha (vermelho) que
-evidencie o defeito. O teste fica na suíte como guarda permanente.
+Already covered in [50-testes.md](~/.config/ai-standards/core/50-testes.md#bug-rule) — but reinforced
+here: **never** fix a bug without first having a failing test (red) that
+evidences the defect. The test stays in the suite as a permanent guard.
 
-Aplica-se também a fixes feitos durante auditoria pós-merge: o fix sem teste
-de regressão é dívida — o bug pode voltar silenciosamente.
+This also applies to fixes made during post-merge audit: a fix without a regression
+test is debt — the bug can return silently.

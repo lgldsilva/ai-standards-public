@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # commit-msg — ai-standards
-# Valida Conventional Commits e encadeia o hook local do projeto.
+# Validates Conventional Commits and chains the project's local hook.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
@@ -10,26 +10,26 @@ ais_load_env
 ais_handle_skip "commit-msg"
 
 msg_file="$1"
-# Primeira linha não-comentário (subject).
+# First non-comment line (subject).
 subject="$(grep -v '^#' "$msg_file" | sed '/^[[:space:]]*$/d' | head -n1 || true)"
 
-# Ignora merges/revert/fixup automáticos.
+# Ignores automatic merges/revert/fixup.
 case "$subject" in
   Merge\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
 esac
 
-# <tipo>(escopo opcional)(! opcional): descrição
+# <type>(optional scope)(! optional): description
 pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?(!)?: .+'
 if ! printf '%s' "$subject" | grep -Eq "$pattern"; then
-  ais_error "Mensagem fora do padrão Conventional Commits:"
+  ais_error "Message does not follow Conventional Commits pattern:"
   ais_error "    \"$subject\""
-  ais_error "Formato: <tipo>(<escopo>): <descrição no imperativo>"
-  ais_error "Tipos: feat fix docs style refactor perf test build ci chore revert"
-  ais_error "Ex.:   feat(auth): adicionar refresh token rotativo"
+  ais_error "Format: <type>(<scope>): <description in imperative>"
+  ais_error "Types: feat fix docs style refactor perf test build ci chore revert"
+  ais_error "Ex.:   feat(auth): add rotating refresh token"
   exit 1
 fi
 
-# Subject muito longo? (aviso, não bloqueio)
+# Subject too long? (warning, not blocking)
 if [ "${#subject}" -gt 72 ]; then
   ais_warn "subject com ${#subject} caracteres (>72) — considere encurtar."
 fi

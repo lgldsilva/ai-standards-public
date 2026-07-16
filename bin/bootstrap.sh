@@ -1,46 +1,46 @@
 #!/usr/bin/env bash
-# bootstrap.sh — instalação inicial do ai-standards numa máquina (macOS/Linux/WSL/Git Bash).
-# Idempotente: pode rodar várias vezes.
+# bootstrap.sh — initial ai-standards installation on a machine (macOS/Linux/WSL/Git Bash).
+# Idempotent: can run multiple times.
 set -euo pipefail
 AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 echo "== ai-standards bootstrap =="
-echo "fonte: $AIS_HOME   ($(uname -s))"
+echo "source: $AIS_HOME   ($(uname -s))"
 
-# 1) Hooks git globais.
-echo "→ configurando git hooks globais (core.hooksPath)"
+# 1) Global git hooks.
+echo "→ configuring global git hooks (core.hooksPath)"
 git config --global core.hooksPath "$AIS_HOME/git-hooks"
 git config --global init.defaultBranch main
 chmod +x "$AIS_HOME"/git-hooks/* "$AIS_HOME"/bin/*.sh 2>/dev/null || true
 
-# 2) standards.env a partir do exemplo.
+# 2) standards.env from example.
 if [ ! -f "$AIS_HOME/standards.env" ] && [ -f "$AIS_HOME/standards.env.example" ]; then
   cp "$AIS_HOME/standards.env.example" "$AIS_HOME/standards.env"
-  echo "→ criado standards.env (edite com os hosts reais de Sonar/depcheck)"
+  echo "→ created standards.env (edit with actual Sonar/depcheck hosts)"
 fi
 
-# 3) Propaga instruções para os agentes presentes.
-echo "→ propagando instruções para os agentes"
+# 3) Propagates instructions to the present agents.
+echo "→ propagating instructions to agents"
 "$AIS_HOME/bin/sync-agents.sh"
 
-# 4) Agendamento do pull periódico (a menos que AIS_NO_SCHEDULE=1).
+# 4) Periodic pull scheduling (unless AIS_NO_SCHEDULE=1).
 if [ "${AIS_NO_SCHEDULE:-0}" != "1" ]; then
-  echo "→ agendando pull periódico (${AIS_SCHEDULE:-daily})"
+  echo "→ scheduling periodic pull (${AIS_SCHEDULE:-daily})"
   "$AIS_HOME/bin/install-schedule.sh" "${AIS_SCHEDULE:-daily}" || \
-    echo "  (não foi possível agendar automaticamente; agende update.sh manualmente)"
+    echo "  (could not schedule automatically; schedule update.sh manually)"
 else
-  echo "→ AIS_NO_SCHEDULE=1: pulando agendamento automático"
+  echo "→ AIS_NO_SCHEDULE=1: skipping automatic scheduling"
 fi
 
-# 5) Diagnóstico.
+# 5) Diagnostics.
 echo
 "$AIS_HOME/bin/doctor.sh"
 
 cat <<EOF
 
-✅ bootstrap concluído.
-Próximos passos opcionais:
-  • Edite $AIS_HOME/standards.env com os hosts reais.
-  • Ferramentas opcionais de tokens: veja ref/20-tokens.md (RTK, caveman).
-  • Reagendar/parar o pull:  bin/install-schedule.sh <min>   |   bin/install-schedule.sh off
+✅ bootstrap complete.
+Optional next steps:
+  • Edit $AIS_HOME/standards.env with the actual hosts.
+  • Optional token tools: see ref/20-tokens.md (RTK, caveman).
+  • Reschedule/stop pull:  bin/install-schedule.sh <min>   |   bin/install-schedule.sh off
 EOF

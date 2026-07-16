@@ -1,28 +1,28 @@
 # Stack: Java / Spring Boot
 
-Aplica o núcleo ([../core/](~/.config/ai-standards/core)) com ferramentas concretas. Exemplos com Maven (Gradle análogo).
+Applies the core ([../core/](~/.config/ai-standards/core)) with concrete tools. Examples with Maven (Gradle is analogous).
 
-## Ferramentas
-| Padrão | Ferramenta |
+## Tools
+| Standard | Tool |
 |---|---|
-| Teste unitário/integração | JUnit 5 + AssertJ + Mockito |
-| Integração com infra real | Testcontainers |
-| Cobertura | **JaCoCo** |
-| Mutação | **PIT (PITest)** |
+| Unit/integration test | JUnit 5 + AssertJ + Mockito |
+| Real infrastructure integration | Testcontainers |
+| Coverage | **JaCoCo** |
+| Mutation | **PIT (PITest)** |
 | Property-based | **jqwik** |
-| Análise estática | **SpotBugs** + **Sonar** (sonar-scanner / `sonar-maven-plugin`) |
+| Static analysis | **SpotBugs** + **Sonar** (sonar-scanner / `sonar-maven-plugin`) |
 | Lint/format | Checkstyle / Spotless |
 
-## Comandos
+## Commands
 ```bash
-mvn clean verify                      # compila + testes + JaCoCo (gate de cobertura)
-mvn test -Dtest=MinhaClasseTest       # teste específico
-mvn org.pitest:pitest-maven:mutationCoverage   # mutação (PIT)
-mvn verify sonar:sonar                 # Sonar (usa SONAR_HOST_URL/SONAR_TOKEN)
+mvn clean verify                      # compile + tests + JaCoCo (coverage gate)
+mvn test -Dtest=MyClassTest       # specific test
+mvn org.pitest:pitest-maven:mutationCoverage   # mutation (PIT)
+mvn verify sonar:sonar                 # Sonar (uses SONAR_HOST_URL/SONAR_TOKEN)
 mvn org.owasp:dependency-check-maven:check     # OWASP dependency-check
 ```
 
-## Gate de cobertura no pom (JaCoCo ≥ 90%)
+## Coverage gate in pom (JaCoCo ≥ 90%)
 ```xml
 <plugin>
   <groupId>org.jacoco</groupId>
@@ -46,15 +46,15 @@ mvn org.owasp:dependency-check-maven:check     # OWASP dependency-check
 ## Property-based (jqwik)
 ```java
 @Property
-void saldoNuncaFicaNegativoAposDebitoValido(@ForAll @Positive long inicial,
+void balanceNeverNegativeAfterValidDebit(@ForAll @Positive long inicial,
                                             @ForAll @Positive long debito) {
     Assume.that(debito <= inicial);
-    var conta = new Conta(inicial);
-    conta.debitar(debito);
-    assertThat(conta.saldo()).isGreaterThanOrEqualTo(0);
+    var account = new Account(inicial);
+    account.debitar(debito);
+    assertThat(account.saldo()).isGreaterThanOrEqualTo(0);
 }
 ```
 
 ## Design
-- Injeção de dependência via construtor (não `@Autowired` em campo) — favorece DIP e testabilidade.
-- Camadas: `domain` (puro) ↔ `application` ↔ `infrastructure` (adapters Spring/JPA).
+- Constructor dependency injection (not `@Autowired` on fields) — favors DIP and testability.
+- Layers: `domain` (pure) ↔ `application` ↔ `infrastructure` (Spring/JPA adapters).

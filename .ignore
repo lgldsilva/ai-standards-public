@@ -1,0 +1,3 @@
+# Keep deepwork state OpenCode-readable while git-local.
+!.slim/deepwork/
+!.slim/deepwork/**

@@ -1,29 +1,29 @@
-# 10 — Memória Persistente
+# 10 — Persistent Memory
 
-O servidor MCP `ai-memory` em `https://aimemory.homeserver.lan` captura prompts e tool
-calls automaticamente. **Não escreva notas de rotina à mão** — os hooks já fazem isso.
+The MCP server `ai-memory` at `https://aimemory.homeserver.lan` captures prompts and tool
+calls automatically. **Do not write routine notes by hand** — the hooks already do that.
 
-**Uso:** `memory_query` para buscar conhecimento anterior, `memory_recent` para retomar,
-`memory_write_page` quando o usuário pedir para guardar um fato duradouro,
-`memory_handoff_accept` para "onde paramos" (SessionStart já consome automaticamente).
+**Usage:** `memory_query` to search previous knowledge, `memory_recent` to resume,
+`memory_write_page` when the user asks to save a lasting fact,
+`memory_handoff_accept` for "where we left off" (SessionStart already consumes it automatically).
 
-> Ferramentas se ancoram no projeto do diretório atual. **Não** passe `project`/`workspace`
-> a menos que o usuário cite **outro projeto pelo nome**.
+> Tools anchor to the current directory's project. **Do not** pass `project`/`workspace`
+> unless the user mentions **another project by name**.
 >
-> **Distinção:** ai-memory = conhecimento dinâmico acumulado; ai-standards = padrões
-> normativos estáticos (mudam por commit, não por conversa).
+> **Distinction:** ai-memory = accumulated dynamic knowledge; ai-standards = static
+> normative standards (change by commit, not by conversation).
 
-## Destilar aprendizados em skills reutilizáveis
+## Distill learnings into reusable skills
 
-Memória guarda **fatos**; a skill `self-learning` (Claude Code) guarda **procedimentos**.
-Quando uma sessão descobre um "golden path" não óbvio — um workflow que levou várias
-tentativas, tooling não trivial, ou como alcançar/deployar/migrar algo — **destile-o
-numa skill** (project-local ou global) para que a próxima sessão já comece sabendo.
+Memory stores **facts**; the `self-learning` skill (Claude Code) stores **procedures**.
+When a session discovers a non-obvious "golden path" — a workflow that took several
+attempts, non-trivial tooling, or how to reach/deploy/migrate something — **distill it
+into a skill** (project-local or global) so the next session already starts knowing it.
 
-Faça isso **proativamente**, sem esperar o usuário pedir, quando: (a) a tarefa só
-funcionou após várias tentativas; (b) usou passos operacionais que você não sabia no
-início; ou (c) é provável que recorra. Não destile o que já está no código, no
-histórico git ou num apêndice de [stacks/](~/.config/ai-standards/stacks).
+Do this **proactively**, without waiting for the user to ask, when: (a) the task only
+worked after several attempts; (b) it used operational steps you didn't know at the
+start; or (c) it is likely to recur. Do not distill what is already in the code, in the
+git history, or in an appendix of [stacks/](~/.config/ai-standards/stacks).
 
-> **Regra de três camadas:** fato pontual → **ai-memory**; procedimento repetível →
-> **skill** (self-learning); norma que vale para todo projeto → **ai-standards** (commit).
+> **Three-layer rule:** one-off fact → **ai-memory**; repeatable procedure →
+> **skill** (self-learning); project-wide standard → **ai-standards** (commit).

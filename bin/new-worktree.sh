@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# new-worktree.sh — cria uma worktree SEMPRE a partir da main atualizada.
-#   new-worktree.sh <nome> [prefixo]
+# new-worktree.sh — creates a worktree ALWAYS from the updated base branch.
+#   new-worktree.sh <name> [prefix]
 # Ex.: new-worktree.sh refresh-token feature  →  branch feature/refresh-token
 set -euo pipefail
 
 name="${1:-}"; prefix="${2:-feature}"
 base="${AI_STANDARDS_BASE_BRANCH:-main}"
-[ -n "$name" ] || { echo "uso: new-worktree.sh <nome> [prefixo]" >&2; exit 2; }
+[ -n "$name" ] || { echo "usage: new-worktree.sh <name> [prefix]" >&2; exit 2; }
 
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "não é um repositório git." >&2; exit 1; }
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "not a git repository." >&2; exit 1; }
 root="$(git rev-parse --show-toplevel)"
 repo="$(basename "$root")"
 branch="$prefix/$name"
 dest="$(dirname "$root")/${repo}-${name}"
 
-echo "→ git fetch origin (garantindo $base atualizada)"
+echo "→ git fetch origin (ensuring $base is up to date)"
 git -C "$root" fetch origin "$base"
 
-# Confirma que origin/<base> existe.
+# Confirm that origin/<base> exists.
 git -C "$root" rev-parse --verify --quiet "origin/$base" >/dev/null \
-  || { echo "origin/$base não encontrada." >&2; exit 1; }
+  || { echo "origin/$base not found." >&2; exit 1; }
 
-echo "→ criando worktree '$dest' na branch '$branch' a partir de origin/$base"
+echo "→ creating worktree '$dest' on branch '$branch' from origin/$base"
 git -C "$root" worktree add -b "$branch" "$dest" "origin/$base"
 
-echo "✅ worktree pronta:"
+echo "✅ worktree ready:"
 echo "   cd \"$dest\""
 git -C "$dest" log -1 --oneline

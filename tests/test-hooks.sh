@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-hooks.sh — teste de regressão dos git hooks.
-# Cobre:
-#  (1) ais_load_env sob set -e não aborta o hook
-#  (2) Conventional Commits / main bloqueada
-#  (3) AI_STANDARDS_SKIP sozinho NÃO bypassa (precisa ALLOW + REASON)
-#  (4) skip completo autorizado funciona
+# test-hooks.sh — regression test for git hooks.
+# Covers:
+#  (1) ais_load_env under set -e does not abort the hook
+#  (2) Conventional Commits / main blocked
+#  (3) AI_STANDARDS_SKIP alone does NOT bypass (needs ALLOW + REASON)
+#  (4) full authorized skip works
 set -uo pipefail
 AIS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -14,52 +14,52 @@ git config core.hooksPath "$AIS/git-hooks"
 git config user.name t; git config user.email t@t
 
 pass=0; fail=0
-check() { # descrição  esperado_exit  exit_real
+check() { # description  expected_exit  actual_exit
   if [ "$2" -eq "$3" ]; then echo "  ✓ $1"; pass=$((pass+1))
-  else echo "  ✗ $1 (esperado exit $2, obteve $3)"; fail=$((fail+1)); fi
+  else echo "  ✗ $1 (expected exit $2, got $3)"; fail=$((fail+1)); fi
 }
 
-# Isolar standards.env do host (ALLOW_SKIP do usuário não vaza no teste).
+# Isolate standards.env from host (user ALLOW_SKIP does not leak into test).
 export AI_STANDARDS_HOME="$T/ais-home"
 mkdir -p "$AI_STANDARDS_HOME"
-# standards.env vazio = ALLOW_SKIP desligado
+# empty standards.env = ALLOW_SKIP disabled
 : > "$AI_STANDARDS_HOME/standards.env"
 
-# (1) SKIP sozinho NÃO cria commit na main (sem ALLOW)
+# (1) SKIP alone does NOT create commit on main (no ALLOW)
 echo x>x; git add x
 AI_STANDARDS_SKIP=1 git commit -q -m "chore: init" >/dev/null 2>&1
-check "SKIP sozinho NÃO bypassa (sem ALLOW)" 1 $?
+check "SKIP alone does NOT bypass (no ALLOW)" 1 $?
 
-# (1b) SKIP + REASON mas sem ALLOW ainda recusa
+# (1b) SKIP + REASON without ALLOW still refuses
 AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="motivo longo o suficiente" \
   git commit -q -m "chore: init" >/dev/null 2>&1
-check "SKIP+REASON sem ALLOW ainda recusa" 1 $?
+check "SKIP+REASON without ALLOW still refuses" 1 $?
 
-# (1c) ALLOW + SKIP sem REASON recusa
+# (1c) ALLOW + SKIP without REASON refuses
 echo "AI_STANDARDS_ALLOW_SKIP=1" > "$AI_STANDARDS_HOME/standards.env"
 AI_STANDARDS_SKIP=1 git commit -q -m "chore: init" >/dev/null 2>&1
-check "ALLOW+SKIP sem REASON recusa" 1 $?
+check "ALLOW+SKIP without REASON refuses" 1 $?
 
-# (1d) ALLOW + SKIP + REASON autoriza (base na main)
+# (1d) ALLOW + SKIP + REASON authorizes (base on main)
 AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="teste autorizado: criar base isolada" \
   git commit -q -m "chore: init" >/dev/null 2>&1
-check "ALLOW+SKIP+REASON autoriza base na main" 0 $?
-git rev-parse --verify -q main >/dev/null 2>&1; check "main existe após base" 0 $?
+check "ALLOW+SKIP+REASON authorizes base on main" 0 $?
+git rev-parse --verify -q main >/dev/null 2>&1; check "main exists after base" 0 $?
 
-# Desliga ALLOW de novo para o resto dos testes de bloqueio
+# Disable ALLOW again for the rest of the blocking tests
 : > "$AI_STANDARDS_HOME/standards.env"
 
-# (2) feature + Conventional Commit válido passa
+# (2) feature + valid Conventional Commit passes
 git switch -q -c feature/t; echo a>a; git add a
-git commit -q -m "feat(x): adicionar a" >/dev/null 2>&1; check "commit válido em feature passa" 0 $?
+git commit -q -m "feat(x): add a" >/dev/null 2>&1; check "valid commit on feature passes" 0 $?
 
-# (3) mensagem não-conventional é bloqueada
+# (3) non-conventional message is blocked
 echo a2>>a; git add a
-git commit -q -m "mensagem ruim" >/dev/null 2>&1; check "msg não-conventional bloqueada" 1 $?
+git commit -q -m "mensagem ruim" >/dev/null 2>&1; check "non-conventional msg blocked" 1 $?
 
-# (4) commit direto na main é bloqueado
+# (4) direct commit on main is blocked
 git stash -q -u 2>/dev/null; git switch -q main; echo b>b; git add b
-git commit -q -m "feat(y): b" >/dev/null 2>&1; check "commit direto na main bloqueado" 1 $?
+git commit -q -m "feat(y): b" >/dev/null 2>&1; check "direct commit on main blocked" 1 $?
 
-echo "  --- $pass passou, $fail falhou ---"
+echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]

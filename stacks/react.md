@@ -1,29 +1,29 @@
 # Stack: React / Next.js
 
-Aplica o núcleo ([../core/](~/.config/ai-standards/core)) com o ecossistema JS/TS.
+Applies the core ([../core/](~/.config/ai-standards/core)) with the JS/TS ecosystem.
 
-## Ferramentas
-| Padrão | Ferramenta |
+## Tools
+| Standard | Tool |
 |---|---|
-| Teste unitário/componente | **Vitest** + Testing Library |
+| Unit/component test | **Vitest** + Testing Library |
 | E2E | **Playwright** |
-| Cobertura | Vitest coverage (v8/istanbul) |
-| Mutação | **Stryker Mutator** |
+| Coverage | Vitest coverage (v8/istanbul) |
+| Mutation | **Stryker Mutator** |
 | Property-based | **fast-check** |
 | Lint/format | ESLint + Prettier + `tsc --noEmit` + Sonar |
-| Segurança deps | `npm audit` / OWASP dependency-check |
+| Dep security | `npm audit` / OWASP dependency-check |
 
-## Comandos
+## Commands
 ```bash
-npm run test                 # Vitest (unit/componente)
-npm run test -- --coverage   # cobertura
+npm run test                 # Vitest (unit/component)
+npm run test -- --coverage   # coverage
 npx playwright test          # E2E
-npx stryker run              # mutação
+npx stryker run              # mutation
 npm run lint && npx tsc --noEmit   # lint + type-check
-npm audit --audit-level=high # vulnerabilidades de deps
+npm audit --audit-level=high # dependency vulnerabilities
 ```
 
-## Gate de cobertura ≥ 90% (vitest.config.ts)
+## Coverage gate ≥ 90% (vitest.config.ts)
 ```ts
 import { defineConfig } from 'vitest/config'
 export default defineConfig({
@@ -39,14 +39,14 @@ export default defineConfig({
 ## Property-based (fast-check)
 ```ts
 import fc from 'fast-check'
-test('formatarMoeda é inverso de parsearMoeda', () => {
+test('formatCurrency is inverse of parseCurrency', () => {
   fc.assert(fc.property(fc.integer({ min: 0, max: 1e9 }), (centavos) => {
-    expect(parsearMoeda(formatarMoeda(centavos))).toBe(centavos)
+    expect(parseCurrency(formatCurrency(centavos))).toBe(centavos)
   }))
 })
 ```
 
 ## Design
-- Componentes pequenos e puros; lógica em hooks/serviços testáveis fora do JSX.
-- Sem god components: extraia hooks e subcomponentes. Props ≤ 4 → use objeto de config.
-- Estado de servidor (React Query/SWR) separado de estado de UI.
+- Small, pure components; logic in hooks/testable services outside JSX.
+- No god components: extract hooks and subcomponents. Props ≤ 4 → use config object.
+- Server state (React Query/SWR) separated from UI state.

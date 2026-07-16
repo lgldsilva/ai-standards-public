@@ -1,40 +1,40 @@
 # 30 — Git Workflow
 
-Regras **obrigatórias**. Os hooks em [../git-hooks/](~/.config/ai-standards/git-hooks) fazem cumprir o que for verificável.
+**Mandatory** rules. The hooks in [../git-hooks/](~/.config/ai-standards/git-hooks) enforce whatever is verifiable.
 
-## 1. Worktrees nascem sempre da `main` atualizada
-Nunca crie uma worktree/branch a partir de um estado local desatualizado ou de uma branch arbitrária.
+## 1. Worktrees always originate from updated `main`
+Never create a worktree/branch from a stale local state or from an arbitrary branch.
 
 ```bash
 ai-standards new-worktree minha-feature      # faz fetch + cria a worktree de origin/main
 ```
 
-O script (`bin/new-worktree.sh`):
+The script (`bin/new-worktree.sh`):
 1. `git fetch origin`
-2. cria a worktree em `../<repo>-<nome>` a partir de **`origin/main`**
-3. cria a branch `feature/<nome>` (ou o prefixo apropriado)
+2. creates the worktree at `../<repo>-<nome>` from **`origin/main`**
+3. creates the branch `feature/<nome>` (or the appropriate prefix)
 
-**Por quê:** worktrees partindo de bases velhas acumulam divergência e geram conflitos tardios e caros.
+**Why:** worktrees starting from stale bases accumulate divergence and generate late, costly conflicts.
 
-## 2. Pull-antes-do-commit (e antes do push)
-Antes de qualquer commit, verifique se a base avançou no remoto e **integre antes de prosseguir**.
+## 2. Pull-before-commit (and before push)
+Before any commit, check if the base has advanced on the remote and **integrate before proceeding**.
 
 ```bash
 git fetch origin
 git rebase origin/main        # ou a branch base; resolva conflitos cedo
 ```
 
-O `pre-commit` **bloqueia** se a branch base remota estiver à frente da sua base local
-(há novos commits para puxar). Mensagem orienta o `fetch`/`rebase`.
+The `pre-commit` **blocks** if the remote base branch is ahead of your local base
+(there are new commits to pull). The message guides the `fetch`/`rebase`.
 
-**Por quê:** integrar cedo e em pequenos passos evita o "big bang merge".
+**Why:** integrating early and in small steps avoids the "big bang merge".
 
-## 3. Nunca commit direto na `main`
-Trabalhe sempre em branch. `main` só recebe via merge/PR com gates verdes (testes, Sonar, depcheck).
-`init.defaultBranch = main` em todas as máquinas.
+## 3. Never commit directly to `main`
+Always work on a branch. `main` only receives via merge/PR with green gates (tests, Sonar, depcheck).
+`init.defaultBranch = main` on all machines.
 
-## 4. Conventional Commits (obrigatório)
-Formato validado pelo hook `commit-msg`:
+## 4. Conventional Commits (mandatory)
+Format validated by the `commit-msg` hook:
 
 ```
 <tipo>(<escopo opcional>): <descrição no imperativo>
@@ -43,42 +43,42 @@ Formato validado pelo hook `commit-msg`:
 [rodapé opcional: BREAKING CHANGE / refs]
 ```
 
-Tipos aceitos: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+Accepted types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
 
-Exemplos:
+Examples:
 ```
-feat(auth): adicionar refresh token rotativo
-fix(api): tratar timeout do upstream em /orders
-test(domain): cobrir borda de saldo negativo
+feat(auth): add rotating refresh token
+fix(api): handle upstream timeout on /orders
+test(domain): cover negative balance edge case
 ```
 
 ## 5. Branch naming
-`feature/<slug>`, `fix/<slug>`, `chore/<slug>`, `hotfix/<slug>`. Slug em kebab-case, descritivo.
+`feature/<slug>`, `fix/<slug>`, `chore/<slug>`, `hotfix/<slug>`. Slug in kebab-case, descriptive.
 
-## 6. Encadeamento de hooks
-Como `core.hooksPath` é global, ele substitui o `.git/hooks` do repositório. Por isso os hooks
-deste repositório **encadeiam** hooks locais do projeto, se existirem
-(`.git/hooks/<nome>.local`, `.husky/<nome>`, ou `~/.config/ai-standards/scripts/hooks/<nome>`). Veja [_lib.sh](~/.config/ai-standards/git-hooks/_lib.sh).
+## 6. Hook chaining
+Since `core.hooksPath` is global, it overrides the repository's `.git/hooks`. Therefore the hooks
+in this repository **chain** project-local hooks, if they exist
+(`.git/hooks/<nome>.local`, `.husky/<nome>`, or `~/.config/ai-standards/scripts/hooks/<nome>`). See [_lib.sh](~/.config/ai-standards/git-hooks/_lib.sh).
 
-## 7. Bypass de hooks (`AI_STANDARDS_SKIP`) — só com autorização humana
+## 7. Hook bypass (`AI_STANDARDS_SKIP`) — only with human authorization
 
-`AI_STANDARDS_SKIP=1` **sozinho não pula nada**. O skip só ocorre se **todos** forem verdadeiros:
+`AI_STANDARDS_SKIP=1` **alone does not skip anything**. The skip only occurs if **all** of the following are true:
 
-1. **Opt-in humano** em `~/.config/ai-standards/standards.env` (gitignored):
+1. **Human opt-in** in `~/.config/ai-standards/standards.env` (gitignored):
    ```bash
    AI_STANDARDS_ALLOW_SKIP=1
    ```
-2. No comando: `AI_STANDARDS_SKIP=1`
-3. Motivo auditável: `AI_STANDARDS_SKIP_REASON='…'` com **≥ 15 caracteres**
+2. In the command: `AI_STANDARDS_SKIP=1`
+3. Auditable reason: `AI_STANDARDS_SKIP_REASON='…'` with **≥ 15 characters**
 
 ```bash
-# Exemplo (só depois do opt-in no standards.env):
+# Example (only after opt-in in standards.env):
 AI_STANDARDS_SKIP=1 \
 AI_STANDARDS_SKIP_REASON="emergência: runner sem rede; CI validará o PR #42" \
 git push
 ```
 
-**Agentes de IA:** proibido setar `AI_STANDARDS_ALLOW_SKIP`, `AI_STANDARDS_SKIP` ou
-`AI_STANDARDS_SKIP_REASON` sem **ordem explícita do usuário no prompt da sessão atual**.
-Se o gate falhar: corrigir a causa, ou parar e perguntar — nunca bypass silencioso.
-Veja [80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md).
+**AI agents:** forbidden to set `AI_STANDARDS_ALLOW_SKIP`, `AI_STANDARDS_SKIP` or
+`AI_STANDARDS_SKIP_REASON` without **explicit user order in the current session prompt**.
+If a gate fails: fix the root cause, or stop and ask — never silent bypass.
+See [80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md).

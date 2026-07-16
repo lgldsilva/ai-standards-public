@@ -1,62 +1,62 @@
-# 70 — Padrões de Design e de Nuvem
+# 70 — Design and Cloud Patterns
 
-Padrões são vocabulário, não obrigação. Aplique o que resolve o problema real;
-não force um padrão onde um `if` resolve (over-engineering é um smell — ver
+Patterns are vocabulary, not obligation. Apply what solves the real problem;
+don't force a pattern where an `if` suffices (over-engineering is a smell — see
 [40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md)).
 
-## Padrões de design (GoF) — quando alcançar cada um
+## Design patterns (GoF) — when to reach for each one
 
-| Categoria | Padrão | Use quando… |
+| Category | Pattern | Use when… |
 |---|---|---|
-| **Criacional** | Factory / Abstract Factory | a criação varia por contexto e não deve vazar para o cliente |
-| | Builder | objeto com muitos parâmetros opcionais (evita telescoping constructor) |
-| | Singleton | **cuidado** — quase sempre é DI mal-feita; prefira injetar instância única |
-| **Estrutural** | Adapter | encaixar uma interface incompatível (ports & adapters / hexagonal) |
-| | Decorator | adicionar comportamento sem herança (ex.: middleware, wrappers de I/O) |
-| | Facade | dar uma fachada simples a um subsistema complexo |
-| **Comportamental** | Strategy | trocar algoritmo em runtime (mata o `switch` gigante — cf. Open/Closed) |
-| | Observer | reagir a eventos sem acoplar emissor a consumidor (pub/sub) |
-| | Command | encapsular ação como objeto (fila, undo, retry) |
+| **Creational** | Factory / Abstract Factory | creation varies by context and should not leak to the client |
+| | Builder | object with many optional parameters (avoids telescoping constructor) |
+| | Singleton | **caution** — it's almost always misapplied DI; prefer injecting a single instance |
+| **Structural** | Adapter | fit an incompatible interface (ports & adapters / hexagonal) |
+| | Decorator | add behavior without inheritance (e.g., middleware, I/O wrappers) |
+| | Facade | provide a simple facade to a complex subsystem |
+| **Behavioral** | Strategy | swap algorithm at runtime (kills the giant `switch` — cf. Open/Closed) |
+| | Observer | react to events without coupling emitter to consumer (pub/sub) |
+| | Command | encapsulate action as object (queue, undo, retry) |
 
-**Por quê:** o valor do padrão é comunicar intenção. "Isto é uma Strategy" diz mais
-a quem lê do que 40 linhas de `if/else`.
+**Why:** the value of a pattern is communicating intent. "This is a Strategy" says more
+to the reader than 40 lines of `if/else`.
 
-## Padrões de nuvem (Azure Well-Architected + resiliência)
+## Cloud patterns (Azure Well-Architected + resilience)
 
-Os 5 pilares do **Well-Architected Framework** guiam trade-offs de arquitetura:
+The 5 pillars of the **Well-Architected Framework** guide architecture trade-offs:
 
-| Pilar | Pergunta que ele força |
+| Pillar | Question it forces |
 |---|---|
-| Confiabilidade | O sistema se recupera de falhas parciais sozinho? |
-| Segurança | Defesa em profundidade; least privilege; segredos fora do código |
-| Otimização de custo | Estou pagando por capacidade ociosa? |
-| Excelência operacional | Consigo deployar, observar e reverter com confiança? |
-| Eficiência de desempenho | Escala horizontalmente sob carga? |
+| Reliability | Does the system recover from partial failures on its own? |
+| Security | Defense in depth; least privilege; secrets outside code |
+| Cost Optimization | Am I paying for idle capacity? |
+| Operational Excellence | Can I deploy, observe, and roll back with confidence? |
+| Performance Efficiency | Does it scale horizontally under load? |
 
-Padrões de resiliência recorrentes (aplicáveis a qualquer nuvem/stack):
+Recurring resilience patterns (applicable to any cloud/stack):
 
-| Padrão | Resolve |
+| Pattern | Addresses |
 |---|---|
-| **Retry com backoff + jitter** | falhas transitórias de rede/upstream (nunca retry infinito nem síncrono cego) |
-| **Circuit Breaker** | parar de martelar um dependente que já está caído; falhar rápido |
-| **Timeout via context** | toda chamada de rede/DB tem prazo (ver [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md)) |
-| **Bulkhead** | isolar recursos para que uma falha não afunde o sistema todo |
-| **Idempotência** | reprocessar mensagem/requisição sem efeito colateral duplicado |
+| **Retry with backoff + jitter** | transient network/upstream failures (never infinite retry nor blind synchronous retry) |
+| **Circuit Breaker** | stop hammering a dependency that is already down; fail fast |
+| **Timeout via context** | every network/DB call has a deadline (see [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md)) |
+| **Bulkhead** | isolate resources so a failure doesn't sink the whole system |
+| **Idempotency** | reprocess message/request without duplicate side effects |
 
-## 12-Factor App (essência)
+## 12-Factor App (essence)
 
-Config no **ambiente** (não no código); dependências **declaradas e isoladas**;
-processos **stateless**; logs como **stream** para stdout; **dev/prod paridade**;
-build → release → run **separados**. O objetivo é portabilidade e deploy previsível.
+Config in the **environment** (not in code); dependencies **declared and isolated**;
+processes **stateless**; logs as **stream** to stdout; **dev/prod parity**;
+build → release → run **separated**. The goal is portability and predictable deployment.
 
-## Observabilidade — os 3 pilares
+## Observability — the 3 pillars
 
-| Pilar | Serve para | Regra |
+| Pillar | Purpose | Rule |
 |---|---|---|
-| **Logs** | o que aconteceu (evento discreto) | estruturados (JSON), com nível; nunca `System.out` solto |
-| **Métricas** | tendência agregada (latência, erro, throughput) | RED/USE; alertar sobre sintoma, não causa |
-| **Traces** | o caminho de uma requisição entre serviços | propague **correlation/trace id** ponta a ponta |
+| **Logs** | what happened (discrete event) | structured (JSON), with level; never bare `System.out` |
+| **Metrics** | aggregate trend (latency, error, throughput) | RED/USE; alert on symptom, not cause |
+| **Traces** | the path of a request across services | propagate **correlation/trace id** end to end |
 
-**Por quê:** sem correlation id, um erro em produção que cruza 3 serviços é
-impossível de rastrear — cada serviço loga certo isolado, a jornada some
-(mesmo tipo de bug de integração descrito em [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md#regra-4--cross-cutting-review-antes-do-merge)).
+**Why:** without a correlation id, a production error that crosses 3 services is
+impossible to trace — each service logs correctly in isolation, the journey disappears
+(same kind of integration bug described in [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md#rule-4--cross-cutting-review-before-merge)).

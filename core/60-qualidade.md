@@ -1,61 +1,61 @@
-# 60 — Qualidade & Segurança
+# 60 — Quality & Security
 
-Gates de qualidade que rodam no servidor do the owner. Configuráveis via `standards.env`
-(copie de `standards.env.example`). **Sem as variáveis, os hooks avisam e seguem — não travam.**
+Quality gates that run on the owner's server. Configurable via `standards.env`
+(copy from `standards.env.example`). **Without the variables, the hooks warn and continue — they don't block.**
 
 ## SonarQube
 
-Análise estática + quality gate. Roda via `sonar-scanner` (ou plugin Maven/Gradle/npm)
-apontando para o servidor.
+Static analysis + quality gate. Runs via `sonar-scanner` (or Maven/Gradle/npm plugin)
+pointing to the server.
 
-- **Quality gate "Passed" obrigatório** antes de merge na `main`.
-- Zero **bugs** e **vulnerabilities** novos; **code smells** novos só com justificativa
-  (`NOSONAR`/ADR — ver [40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md#code-smells-tolerância-zero-sem-justificativa)).
-- Cobertura reportada ao Sonar bate com o piso de [50-testes.md](~/.config/ai-standards/core/50-testes.md) (≥90%).
+- **"Passed" quality gate mandatory** before merging to `main`.
+- Zero new **bugs** and **vulnerabilities**; new **code smells** only with justification
+  (`NOSONAR`/ADR — see [40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md#code-smells-zero-tolerance-without-justification)).
+- Coverage reported to Sonar matches the floor from [50-testes.md](~/.config/ai-standards/core/50-testes.md) (≥90%).
 
-### Sonar Community Edition na CI (padrão org)
+### Sonar Community Edition on CI (org standard)
 
-O Sonar do homelab é **CE** (sem branch/PR analysis real). Todo repositório com gate
-Sonar no Gitea Actions **deve** usar o padrão compartilhado:
+The homelab Sonar is **CE** (without real branch/PR analysis). Every repository with a
+Sonar gate in Gitea Actions **must** use the shared standard:
 
-1. Projeto **efêmero** no PR (apaga ao final)
-2. **Export** de issues para `sonar-out/` (JSON/MD/TXT/(PDF)) **antes** do delete
-3. **Artefatos baixáveis** no PR (anexos Gitea) + comment; Actions `upload-artifact@v3` best-effort
-4. **Não** usar `upload-artifact@v4` (quebrado no Gitea/GHES)
+1. **Ephemeral** project on PR (deletes at the end)
+2. **Export** issues to `sonar-out/` (JSON/MD/TXT/(PDF)) **before** deletion
+3. **Downloadable artifacts** on the PR (Gitea attachments) + comment; Actions `upload-artifact@v3` best-effort
+4. **Do not** use `upload-artifact@v4` (broken on Gitea/GHES)
 
-| Item | Caminho |
-|------|---------|
+| Item | Path |
+|------|------|
 | Spec | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
 | Scripts | `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`, `~/.config/ai-standards/scripts/sonar/publish-sonar-pr-artifacts.sh` |
-| Install no repo | `~/.config/ai-standards/scripts/sonar/install-into-repo.sh <repo>` |
-| Snippet CI | `~/.config/ai-standards/templates/gitea/ci-sonar-job.yml.snippet` |
+| Install into repo | `~/.config/ai-standards/scripts/sonar/install-into-repo.sh <repo>` |
+| CI snippet | `~/.config/ai-standards/templates/gitea/ci-sonar-job.yml.snippet` |
 
-Agentes: **não reinventar** o fluxo por projeto — instalar/atualizar a partir do ai-standards.
+Agents: **don't reinvent** the flow per project — install/update from ai-standards.
 ## OWASP Dependency-Check
 
-Varre dependências por CVEs conhecidos. A base NVD é acessada **via proxy do servidor**.
+Scans dependencies for known CVEs. The NVD database is accessed **via the server's proxy**.
 
-- **Falha o build** em vulnerabilidade com **CVSS ≥ 7** (alto/crítico) sem mitigação.
-- Vulnerabilidade aceita conscientemente → registrar em `dependency-check-suppression.xml`
-  **com justificativa e link**.
+- **Fails the build** on vulnerabilities with **CVSS ≥ 7** (high/critical) without mitigation.
+- Knowingly accepted vulnerability → record in `dependency-check-suppression.xml`
+  **with justification and link**.
 
-## Onde os gates rodam
+## Where the gates run
 
 | Gate | pre-commit | pre-push | CI |
 |---|---|---|---|
-| Lint rápido | ✅ | — | ✅ |
-| Testes + cobertura ≥90% | — | ✅ | ✅ |
-| Sonar quality gate | — | ⚠️ opcional¹ | ✅ (bloqueante) |
-| Dependency-check | — | ⚠️ opcional¹ | ✅ (bloqueante) |
+| Fast lint | ✅ | — | ✅ |
+| Tests + coverage ≥90% | — | ✅ | ✅ |
+| Sonar quality gate | — | ⚠️ optional¹ | ✅ (blocking) |
+| Dependency-check | — | ⚠️ optional¹ | ✅ (blocking) |
 
-¹ No `pre-push`, Sonar/depcheck rodam **se** `standards.env` estiver configurado; senão, emitem aviso.
-A barreira definitiva é a **CI** — local é early-feedback.
+¹ On `pre-push`, Sonar/depcheck run **if** `standards.env` is configured; otherwise, they emit a warning.
+The definitive barrier is **CI** — local is early feedback.
 
-> Para antecipar os gates localmente, execute o checklist de pré-conclusão
-> ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md)) com os comandos da stack do projeto
+> To run the gates locally in advance, execute the pre-completion checklist
+> ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md)) with the commands of the project's stack
 > ([stacks/](~/.config/ai-standards/stacks)).
 
-## Princípio
+## Principle
 
-Qualidade não é etapa final: é contínua. O agente que escreve o código também roda os gates
-e corrige o que apontarem **antes** de pedir revisão.
+Quality is not a final stage: it is continuous. The agent that writes the code also runs the gates
+and fixes what they point out **before** asking for review.

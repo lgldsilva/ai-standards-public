@@ -1,46 +1,46 @@
-# 50 — Testes
+# 50 — Tests
 
-Toda lógica de negócio precisa de testes. Os comandos concretos por linguagem estão nos
-apêndices de [stacks/](~/.config/ai-standards/stacks).
+Every business logic needs tests. The concrete commands per language are in the
+[stacks/](~/.config/ai-standards/stacks) appendices.
 
-## Pirâmide de testes
+## Test pyramid
 ```
-        ╱ E2E ╲          poucos, caros, fluxo real ponta a ponta
+        ╱ E2E ╲          few, expensive, real end-to-end flow
       ╱─────────╲
-    ╱ Integração  ╲      módulos reais juntos (DB, HTTP, fila)
+    ╱ Integration  ╲     real modules together (DB, HTTP, queue)
   ╱─────────────────╲
- ╱   Unitários (base) ╲  muitos, rápidos, isolados
+ ╱    Unit (base)    ╲   many, fast, isolated
 ```
-- **Unitários:** rápidos, sem I/O, isolam uma unidade. A maior parte da suíte.
-- **Integração:** componentes reais conversando (banco em container, HTTP real, etc.).
-- **E2E:** o sistema como o usuário o vê. Poucos, cobrindo os caminhos críticos.
+- **Unit:** fast, no I/O, isolate a single unit. The bulk of the suite.
+- **Integration:** real components communicating (database in container, real HTTP, etc.).
+- **E2E:** the system as the user sees it. Few, covering the critical paths.
 
-## Tipos obrigatórios para lógica de negócio
-- **Mutação (mutation testing):** introduz defeitos no código e exige que os testes os peguem.
-  Mede a *qualidade* dos testes, não só a cobertura. Meta de mutation score acordada por projeto.
-- **Property-based (PBT):** valida propriedades sobre entradas geradas aleatoriamente
-  (invariantes, idempotência, round-trip serialização) em vez de só exemplos pontuais.
+## Required types for business logic
+- **Mutation testing:** introduces defects in the code and requires tests to catch them.
+  Measures test *quality*, not just coverage. Mutation score target agreed upon per project.
+- **Property-based (PBT):** validates properties over randomly generated inputs
+  (invariants, idempotence, round-trip serialization) instead of just specific examples.
 
-## Cobertura mínima
-- **≥ 90%** de cobertura de **linha e branch** (configurável via `COVERAGE_MIN`, default 90).
-- Cobertura é piso, não meta — 100% de cobertura com testes fracos ainda falha em mutação.
-- O `pre-push` verifica a cobertura e **bloqueia** abaixo do mínimo (degrada com aviso se a ferramenta não estiver disponível).
+## Minimum coverage
+- **≥ 90%** **line and branch** coverage (configurable via `COVERAGE_MIN`, default 90).
+- Coverage is a floor, not a target — 100% coverage with weak tests still fails mutation.
+- The `pre-push` hook checks coverage and **blocks** below the minimum (degrades with a warning if the tool is not available).
 
-## Regra do bug: teste de regressão **antes** da correção (obrigatória)
-Todo bug encontrado **exige**, nesta ordem:
-1. **Escrever um teste que reproduz o bug** e que **falha** no código atual (vermelho). Isso
-   *prova* que o bug existe e que o teste o detecta.
-2. **Só então** corrigir o código até o teste passar (verde).
-3. Manter o teste na suíte como guarda permanente contra regressão.
+## Bug rule: regression test **before** the fix (mandatory)
+Every bug found **requires**, in this order:
+1. **Write a test that reproduces the bug** and **fails** on the current code (red). This
+   *proves* the bug exists and the test detects it.
+2. **Only then** fix the code until the test passes (green).
+3. Keep the test in the suite as a permanent guard against regression.
 
-Nunca corrija um bug sem antes ter um teste falhando que o evidencie — sem o vermelho inicial,
-não há prova de que o teste pega o defeito nem de que a correção resolve a causa certa.
+Never fix a bug without first having a failing test that proves it — without the initial red,
+there is no proof the test catches the defect nor that the fix addresses the right cause.
 
-## Disciplina de "testar antes de entregar"
-Antes de declarar uma mudança pronta ou pedir teste manual ao usuário, **valide você mesmo, E2E**:
-build, suíte de testes, e quando aplicável `curl`/logs/execução real. Reporte o resultado
-fielmente — se algo falhou, diga, com a saída.
+## "Test before delivering" discipline
+Before declaring a change ready or asking the user for manual testing, **validate it yourself, E2E**:
+build, test suite, and when applicable `curl`/logs/real execution. Report the result
+faithfully — if something failed, say so, with the output.
 
-## O que testar sempre
-- Caminhos felizes **e** de erro.
-- Bordas (vazio, nulo, limites numéricos, concorrência).
+## What to always test
+- Happy paths **and** error paths.
+- Edge cases (empty, null, numeric limits, concurrency).

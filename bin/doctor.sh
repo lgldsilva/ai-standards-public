@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# doctor.sh — diagnóstico do ai-standards nesta máquina.
+# doctor.sh — diagnostics for ai-standards on this machine.
 set -uo pipefail
 AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
@@ -9,31 +9,31 @@ warn() { printf '  %s!%s %s\n' "$c_y" "$c_x" "$*"; }
 bad()  { printf '  %s✗%s %s\n' "$c_r" "$c_x" "$*"; }
 
 echo "== ai-standards doctor ($(uname -s)) =="
-echo "fonte: $AIS_HOME"
+echo "source: $AIS_HOME"
 
-echo; echo "Hooks git globais:"
+echo; echo "Global git hooks:"
 hp="$(git config --global --get core.hooksPath || true)"
 if [ "$hp" = "$AIS_HOME/git-hooks" ]; then ok "core.hooksPath → $hp"
-elif [ -n "$hp" ]; then warn "core.hooksPath aponta para outro lugar: $hp"
-else bad "core.hooksPath não setado (rode bootstrap.sh)"; fi
+elif [ -n "$hp" ]; then warn "core.hooksPath points elsewhere: $hp"
+else bad "core.hooksPath not set (run bootstrap.sh)"; fi
 db="$(git config --global --get init.defaultBranch || true)"
-[ "$db" = "main" ] && ok "init.defaultBranch = main" || warn "init.defaultBranch = '${db:-<vazio>}' (esperado: main)"
+[ "$db" = "main" ] && ok "init.defaultBranch = main" || warn "init.defaultBranch = '${db:-<empty>}' (expected: main)"
 
-echo; echo "Propagação para agentes (sync --check):"
-"$AIS_HOME/bin/sync-agents.sh" --check || warn "há drift — rode sync-agents.sh"
+echo; echo "Agent propagation (sync --check):"
+"$AIS_HOME/bin/sync-agents.sh" --check || warn "drift detected — run sync-agents.sh"
 
-echo; echo "Ferramentas opcionais de tokens:"
-command -v rtk     >/dev/null 2>&1 && ok "rtk presente" || warn "rtk ausente (opcional — github.com/rtk-ai/rtk)"
-command -v caveman >/dev/null 2>&1 && ok "caveman presente" || warn "caveman ausente (opcional — github.com/juliusbrussee/caveman)"
+echo; echo "Optional token tools:"
+command -v rtk     >/dev/null 2>&1 && ok "rtk present" || warn "rtk missing (optional — github.com/rtk-ai/rtk)"
+command -v caveman >/dev/null 2>&1 && ok "caveman present" || warn "caveman missing (optional — github.com/juliusbrussee/caveman)"
 
-echo; echo "Gates de qualidade (standards.env):"
+echo; echo "Quality gates (standards.env):"
 if [ -f "$AIS_HOME/standards.env" ]; then
   # shellcheck disable=SC1091
   . "$AIS_HOME/standards.env"
-  [ -n "${SONAR_HOST_URL:-}" ] && ok "SONAR_HOST_URL=$SONAR_HOST_URL" || warn "SONAR_HOST_URL não definido"
-  [ -n "${DEPCHECK_NVD_PROXY:-}" ] && ok "DEPCHECK_NVD_PROXY=$DEPCHECK_NVD_PROXY" || warn "DEPCHECK_NVD_PROXY não definido"
+  [ -n "${SONAR_HOST_URL:-}" ] && ok "SONAR_HOST_URL=$SONAR_HOST_URL" || warn "SONAR_HOST_URL not set"
+  [ -n "${DEPCHECK_NVD_PROXY:-}" ] && ok "DEPCHECK_NVD_PROXY=$DEPCHECK_NVD_PROXY" || warn "DEPCHECK_NVD_PROXY not set"
   ok "COVERAGE_MIN=${COVERAGE_MIN:-90}"
 else
-  warn "standards.env ausente — gates locais degradam para aviso (CI é a barreira final)"
+  warn "standards.env missing — local gates degrade to warning (CI is the final barrier)"
 fi
-echo; echo "Fim."
+echo; echo "Done."

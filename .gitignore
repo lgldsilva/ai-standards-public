@@ -1,4 +1,7 @@
-# Segredos e estado local — nunca versionar.
+# Secrets and local state — never versioned.
 standards.env
 update.log
 *.local
+
+# Deepwork session state (git-local, tracked via .ignore for OpenCode access)
+.slim/deepwork/

@@ -1,46 +1,46 @@
 # ai-standards
 
-**Fonte única de instruções e padrões de engenharia** para todos os agentes de IA
-e todos os projetos do the owner, compartilhada entre máquinas via Git.
+**Single source of truth for instructions and engineering standards** for all AI agents
+and all of the owner's projects, shared across machines via Git.
 
-## O problema que isto resolve
+## The problem it solves
 
-Cada agente (Claude Code, Codex, Grok CLI, OpenCode, Crush, Gemini CLI, Copilot, Cursor, …)
-guardava suas instruções em local e formato próprios. Resultado: conhecimento duplicado,
-divergência (drift) entre agentes e nenhum lugar único definindo os padrões de engenharia.
+Each agent (Claude Code, Codex, Grok CLI, OpenCode, Crush, Gemini CLI, Copilot, Cursor, …)
+kept its instructions in its own location and format. Result: duplicated knowledge,
+drift between agents and no single place defining the engineering standards.
 
-Aqui, **edita-se em um só lugar** e propaga-se para todos.
+Here, **you edit in one place** and it propagates to all.
 
-## Regra de ouro
+## Golden rule
 
-> ✋ **Edite APENAS os arquivos deste repositório.**
-> As versões em `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`,
-> `~/.gemini/GEMINI.md`, `~/.config/opencode/opencode.json` etc. são
-> **geradas/apontadas/symlink** por `bin/sync-agents.sh`.
-> Editar essas cópias é trabalho perdido — o próximo sync sobrescreve.
+> ✋ **Edit ONLY the files in this repository.**
+> The versions in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`,
+> `~/.gemini/GEMINI.md`, `~/.config/opencode/opencode.json` etc. are
+> **generated/pointed/symlinked** by `bin/sync-agents.sh`.
+> Editing those copies is wasted work — the next sync overwrites them.
 
-### Paths absolutos (obrigatório)
+### Absolute paths (required)
 
-Links markdown e paths de scripts/skills **devem** usar a forma
-`~/.config/ai-standards/...` (a partir do home). **Proibido** `./` / `../` entre
-docs deste repo: o Grok carrega `AGENTS.md` via symlink em `~/.grok/AGENTS.md` e
-paths relativos resolvem sob `~/.grok/` (inexistente).
+Markdown links and script/skill paths **must** use the form
+`~/.config/ai-standards/...` (from home). **Forbidden** `./` / `../` between
+docs in this repo: Grok loads `AGENTS.md` via symlink at `~/.grok/AGENTS.md` and
+relative paths resolve under `~/.grok/` (which does not exist).
 
-## Estrutura
+## Structure
 
 ```
-AGENTS.md            ← ponto de entrada universal (índice)
-core/                ← essencial — carregado por todos os agentes em toda sessão
-ref/                 ← referência — consultado sob demanda (semidx, tokens, sonar-ce-ci)
-stacks/              ← apêndices por linguagem — consultados sob demanda (java, go, react)
-scripts/             ← validate.sh, validate-go.sh, sonar/ (CE efêmero + artefatos PR)
-templates/gitea/     ← snippets de workflow (ci-sonar-job.yml.snippet)
-git-hooks/           ← hooks git que FAZEM CUMPRIR os padrões (core.hooksPath global)
-bin/                 ← automação (sync, bootstrap, update, doctor, new-worktree)
-standards.env.example← variáveis de ambiente (Sonar/depcheck); copie p/ standards.env (gitignored)
+AGENTS.md            ← universal entry point (index)
+core/                ← essential — loaded by all agents in every session
+ref/                 ← reference — consulted on demand (semidx, tokens, sonar-ce-ci)
+stacks/              ← language appendices — consulted on demand (java, go, react)
+scripts/             ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts)
+templates/gitea/     ← workflow snippets (ci-sonar-job.yml.snippet)
+git-hooks/           ← git hooks that ENFORCE standards (global core.hooksPath)
+bin/                 ← automation (sync, bootstrap, update, doctor, new-worktree)
+standards.env.example← environment variables (Sonar/depcheck); copy to standards.env (gitignored)
 ```
 
-### Sonar CE na CI (compartilhado)
+### Sonar CE in CI (shared)
 
 ```bash
 # Vendor scripts into a project (run from any machine with ai-standards):
@@ -49,115 +49,115 @@ standards.env.example← variáveis de ambiente (Sonar/depcheck); copie p/ stand
 # Snippet: templates/gitea/ci-sonar-job.yml.snippet
 ```
 
-## Instalação numa máquina nova
+## Installation on a new machine
 
 ```bash
-# 1. clonar (ajuste a URL do seu Gitea)
+# 1. clone (adjust your Gitea URL)
 git clone https://gitea.homeserver.lan/owner/ai-standards ~/.config/ai-standards
 
-# 2. bootstrap: hooks globais + standards.env + propaga para agentes
+# 2. bootstrap: global hooks + standards.env + propagate to agents
 ~/.config/ai-standards/bin/bootstrap.sh          # macOS/Linux
 # Windows: pwsh %USERPROFILE%\.config\ai-standards\bin\bootstrap.ps1
 
-# 3. (opcional) editar hosts dos gates
+# 3. (optional) edit gate hosts
 $EDITOR ~/.config/ai-standards/standards.env
 
-# O bootstrap agenda o pull automático (default: daily, 3h). Para ajustar:
-~/.config/ai-standards/bin/install-schedule.sh weekly   # semanal
-~/.config/ai-standards/bin/install-schedule.sh off      # remover
-# Escalas: daily | weekly | hourly | <N>m | <N>h | off
+# The bootstrap schedules the automatic pull (default: daily, 3h). To adjust:
+~/.config/ai-standards/bin/install-schedule.sh weekly   # weekly
+~/.config/ai-standards/bin/install-schedule.sh off      # remove
+# Scales: daily | weekly | hourly | <N>m | <N>h | off
 ```
 
-O `bootstrap.sh`:
-1. roda `sync-agents.sh` (propaga instruções para cada agente presente na máquina);
-2. ativa os git hooks globais (`core.hooksPath`);
-3. cria `standards.env` a partir do exemplo (se não existir);
-4. instala cron/launchd/Tarefa Agendada para `update.sh` automático.
+The `bootstrap.sh`:
+1. runs `sync-agents.sh` (propagates instructions to each agent present on the machine);
+2. activates the global git hooks (`core.hooksPath`);
+3. creates `standards.env` from the example (if it does not exist);
+4. installs cron/launchd/Scheduled Task for automatic `update.sh`.
 
-### Verificar instalação
+### Verify installation
 
 ```bash
 ~/.config/ai-standards/bin/doctor.sh
 ```
 
-Confirma: `core.hooksPath` correto, agentes apontando para a fonte (sem drift),
-ferramentas opcionais e gates configurados.
+Confirms: `core.hooksPath` correct, agents pointing to the source (no drift),
+optional tools and gates configured.
 
-### Tabela de caminhos (referência)
+### Paths table (reference)
 
-| Item | macOS / Linux | Windows | Como aponta pra fonte |
+| Item | macOS / Linux | Windows | How it points to the source |
 |---|---|---|---|
-| Fonte | `~/.config/ai-standards` | `%USERPROFILE%\.config\ai-standards` | — |
+| Source | `~/.config/ai-standards` | `%USERPROFILE%\.config\ai-standards` | — |
 | Claude | `~/.claude/CLAUDE.md` | `%USERPROFILE%\.claude\CLAUDE.md` | `@…/AGENTS.md` (import) |
 | Codex | `~/.codex/AGENTS.md` | idem | `@…/AGENTS.md` (import) |
-| **Grok** | `~/.grok/AGENTS.md` | idem | **symlink** → `AGENTS.md` (Grok não expande `@`) |
-| OpenCode | `~/.config/opencode/opencode.json[c]` | idem | `instructions: [fonte]` |
-| Crush | `~/.config/crush/crush.json` | idem | `options.context_paths: [fonte]` |
+| **Grok** | `~/.grok/AGENTS.md` | idem | **symlink** → `AGENTS.md` (Grok does not expand `@`) |
+| OpenCode | `~/.config/opencode/opencode.json[c]` | idem | `instructions: [source]` |
+| Crush | `~/.config/crush/crush.json` | idem | `options.context_paths: [source]` |
 | Gemini | `~/.gemini/GEMINI.md` | idem | `@…/AGENTS.md` (import) |
 | Copilot CLI | `~/.copilot/copilot-instructions.md` | idem | `@…/AGENTS.md` (best-effort) |
-| Hooks git | `core.hooksPath → <fonte>/git-hooks` | idem (Git Bash) | — |
+| Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
 
-### Servidor remoto (homeserver)
+### Remote server (homeserver)
 
 ```bash
 ssh owner@203.0.113.100 'git clone https://gitea.homeserver.lan/owner/ai-standards ~/.config/ai-standards && ~/.config/ai-standards/bin/bootstrap.sh'
 ```
 
-## Fluxo de manutenção (GitOps)
+## Maintenance flow (GitOps)
 
 ```bash
-# 1. editar um arquivo aqui (ex.: core/50-testes.md)
-# 2. versionar
+# 1. edit a file here (e.g.: core/50-testes.md)
+# 2. version it
 git add . && git commit -m "docs(testes): elevar cobertura mínima para 92%"
 git push
-# 3. aplicar nas máquinas
-ai-standards update      # = git pull + sync-agents.sh   (ou via cron)
+# 3. apply on machines
+ai-standards update      # = git pull + sync-agents.sh   (or via cron)
 ```
 
-## Comandos
+## Commands
 
-| Comando | O que faz |
+| Command | What it does |
 |---|---|
-| `bin/sync-agents.sh` | Propaga as instruções para todos os agentes presentes (idempotente) |
-| `bin/sync-agents.sh --check` | Só reporta drift, não altera nada (usado pelo doctor) |
-| `bin/sync-agents.sh --dry-run` | Mostra o que mudaria |
-| `bin/doctor.sh` | Diagnóstico: agentes apontando para a fonte? hooks ativos? |
-| `bin/update.sh` | `git pull` + `sync-agents.sh` (alvo do agendamento) |
-| `bin/install-schedule.sh <quando>` | Agenda o pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. O bootstrap já chama (`daily`) |
-| `bin/new-worktree.sh <nome>` | Cria worktree **sempre a partir da `main` atualizada** |
-| `bin/bootstrap.sh` | Instalação inicial completa (inclui o agendamento) |
-| `bin/provision-remote.sh <user@host> [escala]` | Habilita **GitOps** num ambiente remoto: token de deploy read-only + credencial + clone + bootstrap |
+| `bin/sync-agents.sh` | Propagates instructions to all present agents (idempotent) |
+| `bin/sync-agents.sh --check` | Only reports drift, does not change anything (used by doctor) |
+| `bin/sync-agents.sh --dry-run` | Shows what would change |
+| `bin/doctor.sh` | Diagnosis: agents pointing to the source? hooks active? |
+| `bin/update.sh` | `git pull` + `sync-agents.sh` (scheduling target) |
+| `bin/install-schedule.sh <when>` | Schedules the pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. The bootstrap already calls it (`daily`) |
+| `bin/new-worktree.sh <name>` | Creates worktree **always from an up-to-date `main`** |
+| `bin/bootstrap.sh` | Complete initial installation (includes scheduling) |
+| `bin/provision-remote.sh <user@host> [scale]` | Enables **GitOps** on a remote environment: read-only deploy token + credential + clone + bootstrap |
 
-### GitOps em vários ambientes
-Rode a partir de uma máquina que já tenha credencial do Gitea (ex.: o Mac):
+### GitOps in multiple environments
+Run from a machine that already has Gitea credentials (e.g.: the Mac):
 ```bash
 bin/provision-remote.sh owner@203.0.113.100 daily
 ```
-Cria um token **read-only** dedicado, configura o remoto para puxar do Gitea e agenda o pull.
-Pré-requisitos no remoto: repo em `~/.config/ai-standards`, resolver `gitea.homeserver.lan`
-(`/etc/hosts`) e confiar na CA do Gitea (trust store) — veja a seção do homeserver no INSTALL.
+Creates a dedicated **read-only** token, configures the remote to pull from Gitea, and schedules the pull.
+Prerequisites on the remote: repo at `~/.config/ai-standards`, resolve `gitea.homeserver.lan`
+(`/etc/hosts`) and trust the Gitea CA (trust store) — see the homeserver section in INSTALL.
 
-> O `bootstrap` **agenda o pull automaticamente** em toda máquina — **launchd** no macOS, **cron** no Linux, **Tarefa Agendada** no Windows. Default: **`daily`** (3h da manhã). Configurável:
-> - escala: `daily` · `weekly` · `hourly` · `30m` · `6h` · `off`
-> - exemplo: `bin/install-schedule.sh weekly` · ajuste a hora com `AIS_SCHEDULE_HOUR=4`
-> - no bootstrap: `AIS_SCHEDULE=weekly bin/bootstrap.sh` · desative com `AIS_NO_SCHEDULE=1`
+> The `bootstrap` **schedules the pull automatically** on every machine — **launchd** on macOS, **cron** on Linux, **Scheduled Task** on Windows. Default: **`daily`** (3 AM). Configurable:
+> - scale: `daily` · `weekly` · `hourly` · `30m` · `6h` · `off`
+> - example: `bin/install-schedule.sh weekly` · adjust the hour with `AIS_SCHEDULE_HOUR=4`
+> - in bootstrap: `AIS_SCHEDULE=weekly bin/bootstrap.sh` · disable with `AIS_NO_SCHEDULE=1`
 
-## Agentes cobertos
+## Covered agents
 
-| Agente | Mecanismo | Automático? |
+| Agent | Mechanism | Automatic? |
 |---|---|---|
-| Claude Code | `@import` em `~/.claude/CLAUDE.md` | ✅ |
-| Codex | `@import` em `~/.codex/AGENTS.md` | ✅ |
-| opencode | `instructions[]` em `opencode.jsonc` | ✅ |
-| Gemini CLI | `@import` em `~/.gemini/GEMINI.md` | ✅ |
+| Claude Code | `@import` in `~/.claude/CLAUDE.md` | ✅ |
+| Codex | `@import` in `~/.codex/AGENTS.md` | ✅ |
+| opencode | `instructions[]` in `opencode.jsonc` | ✅ |
+| Gemini CLI | `@import` in `~/.gemini/GEMINI.md` | ✅ |
 | Crush | `context_paths` (best-effort) | ⚠️ |
-| GitHub Copilot CLI | `@import` em `~/.copilot/copilot-instructions.md` | ⚠️ |
-| Cursor | User Rules é só UI; por-projeto via `.cursor/rules/` | 📄 manual |
-| cagent | baseado em store; sem arquivo de instrução simples | 📄 manual |
+| GitHub Copilot CLI | `@import` in `~/.copilot/copilot-instructions.md` | ⚠️ |
+| Cursor | User Rules is UI-only; per-project via `.cursor/rules/` | 📄 manual |
+| cagent | store-based; no simple instruction file | 📄 manual |
 
-## Máquinas
+## Machines
 
-- **macbookpro** (macOS) — máquina principal de desenvolvimento.
-- **homeserver** (`203.0.113.100`, Linux, usuário `owner`) — homeserver com agentes integrados ao ai-memory.
+- **macbookpro** (macOS) — main development machine.
+- **homeserver** (`203.0.113.100`, Linux, user `owner`) — homeserver with agents integrated with ai-memory.
 
-Mesma fonte, mesmo `bootstrap.sh`. Scripts são portáteis (`$HOME`, detecção de SO) e só tocam nos agentes presentes em cada máquina.
+Same source, same `bootstrap.sh`. Scripts are portable (`$HOME`, OS detection) and only touch the agents present on each machine.
