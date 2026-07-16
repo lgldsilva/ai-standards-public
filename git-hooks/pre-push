@@ -12,6 +12,8 @@ ais_handle_skip "pre-push"
 
 root="$(ais_repo_root)" || exit 0
 cd "$root" || exit 0
+# Per-repo COVER_PKGS / COVERAGE_MIN / … (optional committed .ai-standards.env).
+ais_load_repo_env "$root"
 
 # ---- Block direct push to main/master -----------------------------------
 # Every delivery must be via PR. Only bypassed with AIS_ALLOW_MAIN_PUSH=true.
@@ -59,23 +61,43 @@ elif [ -f go.mod ]; then
         ais_ok "gofmt — OK"
       fi
     fi
-    if run go test ./... -race -coverprofile=/tmp/ais_cover.out -p 1; then
-      # The coverage denominator excludes non-testable entry points (main
-      # packages, deploy scaffolding), mirroring Sonar's coverage.exclusions.
-      # Adjust the pattern per-repo via COVERAGE_EXCLUDE (regex on file paths;
-      # COVERAGE_EXCLUDE="" counts everything).
-      cov_exclude="${COVERAGE_EXCLUDE-/(cmd|deploy)/}"
-      cov_profile=/tmp/ais_cover.out
-      if [ -n "$cov_exclude" ]; then
-        grep -vE "$cov_exclude" /tmp/ais_cover.out > /tmp/ais_cover_scoped.out
-        # uses the scoped profile only if there is still data (more than the 'mode:' line).
-        if [ "$(wc -l < /tmp/ais_cover_scoped.out)" -gt 1 ]; then cov_profile=/tmp/ais_cover_scoped.out; fi
+    cover_pkgs="$(ais_go_cover_pkgs)"
+    if [ -n "$cover_pkgs" ]; then
+      # Explicit gate packages (pure logic). Race-test the whole module for
+      # correctness, but apply the ≥COVERAGE_MIN floor ONLY to COVER_PKGS —
+      # matching CI that excludes live I/O (scanner / TUI / shell-outs).
+      # shellcheck disable=SC2086
+      if ! run go test ./... -race -p 1; then
+        fail=1
+      # shellcheck disable=SC2086
+      elif run go test -count=1 -coverprofile=/tmp/ais_cover.out $cover_pkgs; then
+        pct="$(go tool cover -func=/tmp/ais_cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+        if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
+          ais_ok "coverage Go ${pct}% (≥ ${COVERAGE_MIN}%; COVER_PKGS=${cover_pkgs})."
+        else
+          ais_error "coverage Go ${pct}% < ${COVERAGE_MIN}% (COVER_PKGS=${cover_pkgs})."
+          fail=1
+        fi
+      else
+        fail=1
       fi
-      pct="$(go tool cover -func="$cov_profile" | awk '/^total:/ {gsub("%","",$3); print $3}')"
-      if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
-        ais_ok "coverage Go ${pct}% (≥ ${COVERAGE_MIN}%; excl. '${cov_exclude:-none}')."
-      else ais_error "coverage Go ${pct}% < ${COVERAGE_MIN}% (excl. '${cov_exclude:-none}')."; fail=1; fi
-    else fail=1; fi
+    else
+      # Default: cover everything, then drop non-testable paths via COVERAGE_EXCLUDE.
+      if run go test ./... -race -coverprofile=/tmp/ais_cover.out -p 1; then
+        # Mirrors Sonar coverage.exclusions. Override per-repo via COVERAGE_EXCLUDE
+        # (regex on file paths; empty string = count everything).
+        cov_exclude="${COVERAGE_EXCLUDE-/(cmd|deploy)/}"
+        cov_profile=/tmp/ais_cover.out
+        if [ -n "$cov_exclude" ]; then
+          grep -vE "$cov_exclude" /tmp/ais_cover.out > /tmp/ais_cover_scoped.out
+          if [ "$(wc -l < /tmp/ais_cover_scoped.out)" -gt 1 ]; then cov_profile=/tmp/ais_cover_scoped.out; fi
+        fi
+        pct="$(go tool cover -func="$cov_profile" | awk '/^total:/ {gsub("%","",$3); print $3}')"
+        if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
+          ais_ok "coverage Go ${pct}% (≥ ${COVERAGE_MIN}%; excl. '${cov_exclude:-none}')."
+        else ais_error "coverage Go ${pct}% < ${COVERAGE_MIN}% (excl. '${cov_exclude:-none}')."; fail=1; fi
+      else fail=1; fi
+    fi
   else ais_warn "go missing — skipping Go tests."; fi
 
 elif [ -f package.json ]; then

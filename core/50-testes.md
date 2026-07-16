@@ -25,6 +25,7 @@ Every business logic needs tests. The concrete commands per language are in the
 - **≥ 90%** **line and branch** coverage (configurable via `COVERAGE_MIN`, default 90).
 - Coverage is a floor, not a target — 100% coverage with weak tests still fails mutation.
 - The `pre-push` hook checks coverage and **blocks** below the minimum (degrades with a warning if the tool is not available).
+- **Per-repo scope (Go):** commit `.ai-standards.env` with `COVER_PKGS` (or `COVERAGE_PKGS`) listing the pure-logic packages that must meet the floor. The hook still race-tests `./...` for correctness; packages with live I/O (TUI, package managers, shell-outs) can stay race-tested without inflating the denominator. Align with CI / Sonar `coverage.exclusions`. Without `COVER_PKGS`, pre-push measures everything except `COVERAGE_EXCLUDE` (default `/(cmd|deploy)/`).
 
 ## Bug rule: regression test **before** the fix (mandatory)
 Every bug found **requires**, in this order:

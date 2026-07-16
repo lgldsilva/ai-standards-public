@@ -26,6 +26,47 @@ ais_load_env() {
   return 0
 }
 
+# Loads optional per-repo overrides from <repo>/.ai-standards.env (committed).
+# Call after the worktree root is known. Overrides global standards.env for
+# coverage scope (COVER_PKGS / COVERAGE_PKGS / COVERAGE_MIN / COVERAGE_EXCLUDE).
+#
+# Security: AI_STANDARDS_ALLOW_SKIP from the repo file is IGNORED — skip opt-in
+# must stay in the human-owned global standards.env only.
+ais_load_repo_env() {
+  local root="${1:-}"
+  if [ -z "$root" ]; then
+    root="$(ais_repo_root 2>/dev/null)" || return 0
+  fi
+  local cfg="$root/.ai-standards.env"
+  if [ ! -f "$cfg" ]; then
+    return 0
+  fi
+  local saved_allow="${AI_STANDARDS_ALLOW_SKIP:-}"
+  # shellcheck disable=SC1090
+  . "$cfg"
+  # Repo cannot authorize hook skip.
+  if [ "${AI_STANDARDS_ALLOW_SKIP:-}" != "$saved_allow" ]; then
+    ais_warn "ignoring AI_STANDARDS_ALLOW_SKIP from .ai-standards.env (global standards.env only)"
+    AI_STANDARDS_ALLOW_SKIP="$saved_allow"
+  fi
+  ais_info "repo config: $cfg"
+  return 0
+}
+
+# Effective Go coverage package list for the pre-push floor.
+# COVER_PKGS (preferred) or COVERAGE_PKGS — space-separated go test patterns.
+ais_go_cover_pkgs() {
+  if [ -n "${COVER_PKGS:-}" ]; then
+    printf '%s' "$COVER_PKGS"
+    return 0
+  fi
+  if [ -n "${COVERAGE_PKGS:-}" ]; then
+    printf '%s' "$COVERAGE_PKGS"
+    return 0
+  fi
+  return 0
+}
+
 # Root of the current repository (worktree top-level).
 ais_repo_root() { git rev-parse --show-toplevel 2>/dev/null; }
 
