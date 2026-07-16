@@ -1,6 +1,6 @@
 # Stack: Java / Spring Boot
 
-Aplica o núcleo ([../core/](../core/)) com ferramentas concretas. Exemplos com Maven (Gradle análogo).
+Aplica o núcleo ([../core/](~/.config/ai-standards/core)) com ferramentas concretas. Exemplos com Maven (Gradle análogo).
 
 ## Ferramentas
 | Padrão | Ferramenta |

@@ -10,8 +10,8 @@ apontando para o servidor.
 
 - **Quality gate "Passed" obrigatório** antes de merge na `main`.
 - Zero **bugs** e **vulnerabilities** novos; **code smells** novos só com justificativa
-  (`NOSONAR`/ADR — ver [40-engenharia.md](./40-engenharia.md#code-smells-tolerância-zero-sem-justificativa)).
-- Cobertura reportada ao Sonar bate com o piso de [50-testes.md](./50-testes.md) (≥90%).
+  (`NOSONAR`/ADR — ver [40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md#code-smells-tolerância-zero-sem-justificativa)).
+- Cobertura reportada ao Sonar bate com o piso de [50-testes.md](~/.config/ai-standards/core/50-testes.md) (≥90%).
 
 ### Sonar Community Edition na CI (padrão org)
 
@@ -25,10 +25,10 @@ Sonar no Gitea Actions **deve** usar o padrão compartilhado:
 
 | Item | Caminho |
 |------|---------|
-| Spec | [ref/80-sonar-ce-ci.md](../ref/80-sonar-ce-ci.md) |
-| Scripts | `scripts/sonar/sonar-ephemeral.sh`, `publish-sonar-pr-artifacts.sh` |
-| Install no repo | `scripts/sonar/install-into-repo.sh <repo>` |
-| Snippet CI | `templates/gitea/ci-sonar-job.yml.snippet` |
+| Spec | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
+| Scripts | `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`, `~/.config/ai-standards/scripts/sonar/publish-sonar-pr-artifacts.sh` |
+| Install no repo | `~/.config/ai-standards/scripts/sonar/install-into-repo.sh <repo>` |
+| Snippet CI | `~/.config/ai-standards/templates/gitea/ci-sonar-job.yml.snippet` |
 
 Agentes: **não reinventar** o fluxo por projeto — instalar/atualizar a partir do ai-standards.
 ## OWASP Dependency-Check
@@ -52,8 +52,8 @@ Varre dependências por CVEs conhecidos. A base NVD é acessada **via proxy do s
 A barreira definitiva é a **CI** — local é early-feedback.
 
 > Para antecipar os gates localmente, execute o checklist de pré-conclusão
-> ([80-ia-coding.md](./80-ia-coding.md)) com os comandos da stack do projeto
-> ([stacks/](../stacks/)).
+> ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md)) com os comandos da stack do projeto
+> ([stacks/](~/.config/ai-standards/stacks)).
 
 ## Princípio
 

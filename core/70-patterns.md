@@ -2,7 +2,7 @@
 
 Padrões são vocabulário, não obrigação. Aplique o que resolve o problema real;
 não force um padrão onde um `if` resolve (over-engineering é um smell — ver
-[40-engenharia.md](./40-engenharia.md)).
+[40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md)).
 
 ## Padrões de design (GoF) — quando alcançar cada um
 
@@ -39,7 +39,7 @@ Padrões de resiliência recorrentes (aplicáveis a qualquer nuvem/stack):
 |---|---|
 | **Retry com backoff + jitter** | falhas transitórias de rede/upstream (nunca retry infinito nem síncrono cego) |
 | **Circuit Breaker** | parar de martelar um dependente que já está caído; falhar rápido |
-| **Timeout via context** | toda chamada de rede/DB tem prazo (ver [90-deepwork.md](./90-deepwork.md)) |
+| **Timeout via context** | toda chamada de rede/DB tem prazo (ver [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md)) |
 | **Bulkhead** | isolar recursos para que uma falha não afunde o sistema todo |
 | **Idempotência** | reprocessar mensagem/requisição sem efeito colateral duplicado |
 
@@ -59,4 +59,4 @@ build → release → run **separados**. O objetivo é portabilidade e deploy pr
 
 **Por quê:** sem correlation id, um erro em produção que cruza 3 serviços é
 impossível de rastrear — cada serviço loga certo isolado, a jornada some
-(mesmo tipo de bug de integração descrito em [90-deepwork.md](./90-deepwork.md#regra-4--cross-cutting-review-antes-do-merge)).
+(mesmo tipo de bug de integração descrito em [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md#regra-4--cross-cutting-review-antes-do-merge)).

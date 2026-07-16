@@ -1,6 +1,6 @@
 # 00 — Perfil do Usuário
 
-Visão compartilhada por todos os agentes. (A memória dinâmica fica no ai-memory; veja [10-memoria.md](./10-memoria.md).)
+Visão compartilhada por todos os agentes. (A memória dinâmica fica no ai-memory; veja [10-memoria.md](~/.config/ai-standards/core/10-memoria.md).)
 
 ## Identidade
 - **Usuário (macOS):** `tester` · **Usuário (homeserver):** `owner`
@@ -21,5 +21,5 @@ Visão compartilhada por todos os agentes. (A memória dinâmica fica no ai-memo
 
 ## Como trabalhar com o the owner
 - Usa Claude Code em modo auto (confirmações automáticas) — mas ações destrutivas/externas ainda exigem cautela.
-- **Testar antes de entregar**: sempre validar E2E (build, testes, `curl`, logs) antes de declarar pronto ou pedir teste manual. Veja [50-testes.md](./50-testes.md).
+- **Testar antes de entregar**: sempre validar E2E (build, testes, `curl`, logs) antes de declarar pronto ou pedir teste manual. Veja [50-testes.md](~/.config/ai-standards/core/50-testes.md).
 - Prefere soluções auto-hospedadas e versionadas no Gitea próprio.

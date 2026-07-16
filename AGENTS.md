@@ -9,7 +9,12 @@
 > Elas são **geradas/symlink** por `bin/sync-agents.sh`.
 > A fonte da verdade é o repositório `ai-standards` (clonado em `~/.config/ai-standards`).
 > Para alterar qualquer regra: edite aqui → `commit`/`push` → `ai-standards update` em cada máquina.
-> Veja [README.md](./README.md).
+> Veja [README.md](~/.config/ai-standards/README.md).
+>
+> ⚠️ **Links e paths neste conjunto usam sempre forma absoluta a partir do home**
+> (`~/.config/ai-standards/...`). **Não use** `./core/...` ou `../ref/...`:
+> o Grok (e outros) leem este arquivo via **symlink** em `~/.grok/AGENTS.md`, e
+> paths relativos resolvem a partir de `~/.grok/` (quebram).
 
 ## Como usar este conjunto de instruções
 
@@ -45,7 +50,7 @@ exceção explícita registrada.
 
 ## Princípios inegociáveis (resumo executivo)
 
-1. **Git**: worktree sempre nasce da `main` atualizada; antes de commitar, puxe a base. Nunca commit direto na `main`. Conventional Commits. **Proibido** `AI_STANDARDS_SKIP` sem autorização humana explícita (ver [core/30-git-workflow.md](./core/30-git-workflow.md) §7 e [core/80-ia-coding.md](./core/80-ia-coding.md) §2b).
+1. **Git**: worktree sempre nasce da `main` atualizada; antes de commitar, puxe a base. Nunca commit direto na `main`. Conventional Commits. **Proibido** `AI_STANDARDS_SKIP` sem autorização humana explícita (ver [core/30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md) §7 e [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §2b).
 2. **Design**: respeite SOLID; nada de god classes/funções. Toda exceção a um smell precisa de justificativa registrada no código (`NOSONAR: motivo`) ou em ADR.
 3. **Testes**: pirâmide completa (unit → integração → e2e) + **mutação** + **property-based** para lógica de negócio. Cobertura **≥ 90%** (linha e branch).
 4. **Qualidade**: passar no **SonarQube** (quality gate) e no **OWASP dependency-check** antes de merge. Zero vulnerabilidades de severidade alta sem mitigação documentada.
@@ -53,4 +58,4 @@ exceção explícita registrada.
 6. **Economia de tokens**: **use quando instalados** (são *enhancements* opcionais — ver [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md)). **RTK** roda transparente via hook (`rtk hook claude`) quando presente — nada a fazer manualmente. **caveman** (`/caveman` no início da sessão) comprime a saída, se estiver instalado. Se uma máquina não tem a ferramenta, opere normalmente — nenhum script depende delas.
 7. **Busca inteligente**: antes de grep/glob (que leem arquivos e custam tokens), use **semidx** (busca semântica via MCP `semidx_semantic_search`). Só grep se semidx não tiver o projeto indexado ou a busca for por string literal exata.
 
-> Os hooks git em [git-hooks/](./git-hooks/) **fazem cumprir** os itens 1, 3 e 4 automaticamente em todo repositório.
+> Os hooks git em [git-hooks/](~/.config/ai-standards/git-hooks) **fazem cumprir** os itens 1, 3 e 4 automaticamente em todo repositório.

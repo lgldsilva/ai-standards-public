@@ -1,6 +1,6 @@
 # Stack: React / Next.js
 
-Aplica o núcleo ([../core/](../core/)) com o ecossistema JS/TS.
+Aplica o núcleo ([../core/](~/.config/ai-standards/core)) com o ecossistema JS/TS.
 
 ## Ferramentas
 | Padrão | Ferramenta |

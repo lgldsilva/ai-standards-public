@@ -19,6 +19,13 @@ Aqui, **edita-se em um só lugar** e propaga-se para todos.
 > **geradas/apontadas/symlink** por `bin/sync-agents.sh`.
 > Editar essas cópias é trabalho perdido — o próximo sync sobrescreve.
 
+### Paths absolutos (obrigatório)
+
+Links markdown e paths de scripts/skills **devem** usar a forma
+`~/.config/ai-standards/...` (a partir do home). **Proibido** `./` / `../` entre
+docs deste repo: o Grok carrega `AGENTS.md` via symlink em `~/.grok/AGENTS.md` e
+paths relativos resolvem sob `~/.grok/` (inexistente).
+
 ## Estrutura
 
 ```

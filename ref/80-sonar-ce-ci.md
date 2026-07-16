@@ -3,7 +3,7 @@
 Padrão **obrigatório** para repositórios com quality gate Sonar no Gitea Actions,
 enquanto o servidor for **Community Edition** (sem análise real de branch/PR).
 
-Fonte: `ai-standards` → `scripts/sonar/` + `templates/gitea/ci-sonar-job.yml.snippet`.
+Fonte: `ai-standards` → `~/.config/ai-standards/scripts/sonar/` + `~/.config/ai-standards/templates/gitea/ci-sonar-job.yml.snippet`.
 
 ## Problema
 
@@ -51,10 +51,10 @@ cd /path/to/repo
 
 Isso copia:
 
-- `scripts/sonar/sonar-ephemeral.sh`
-- `scripts/sonar/publish-sonar-pr-artifacts.sh`
-- `scripts/sonar/VERSION` (provenance / commit do ai-standards)
-- wrappers de compatibilidade em `scripts/sonar-ephemeral.sh` e `scripts/post-sonar-pr-comment.sh`
+- `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`
+- `~/.config/ai-standards/scripts/sonar/publish-sonar-pr-artifacts.sh`
+- `~/.config/ai-standards/scripts/sonar/VERSION` (provenance / commit do ai-standards)
+- wrappers de compatibilidade em `~/.config/ai-standards/scripts/sonar-ephemeral.sh` e `~/.config/ai-standards/scripts/post-sonar-pr-comment.sh`
 
 Em seguida, incorpore o snippet:
 
@@ -75,7 +75,7 @@ em `.gitea/workflows/ci.yml` (ajuste stack: Python/Go/Node coverage).
 
 ## Env do scanner (resumo)
 
-Ver cabeçalho de `scripts/sonar/sonar-ephemeral.sh`. Mínimo:
+Ver cabeçalho de `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`. Mínimo:
 
 ```bash
 export SONAR_TOKEN=...
@@ -112,7 +112,7 @@ export COVERAGE_FILE=coverage.xml   # ou coverage.out
 
 ## Relação com pre-push local
 
-`scripts/validate.sh` / `validate-go.sh` já fazem preview efêmero local opcional.
+`~/.config/ai-standards/scripts/validate.sh` / `validate-go.sh` já fazem preview efêmero local opcional.
 A CI é a barreira definitiva e a **única** que publica artefatos no PR.
 
 ## Dual gate (fail-closed)
@@ -124,7 +124,7 @@ Sonar CE **ephemeral PR projects** frequently return:
 
 while measures still show bugs, vulnerabilities, code smells, low coverage, bad ratings.
 
-**Runtime source:** `gitea-workflows` → `scripts/sonar/sonar-ephemeral.sh` (also mirrored here).
+**Runtime source:** `gitea-workflows` → `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh` (also mirrored here).
 
 The script:
 
