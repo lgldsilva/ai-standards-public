@@ -23,13 +23,31 @@ govulncheck ./...                               # known vulnerabilities
 gremlins run                                    # (mutation alternative)
 ```
 
-## Coverage gate ≥ 90% (CI script)
+## Coverage gate ≥ 90%
+
+### Default (whole module, minus cmd/deploy)
 ```bash
 go test ./... -coverprofile=cover.out
 pct=$(go tool cover -func=cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')
 awk -v p="$pct" -v min="${COVERAGE_MIN:-90}" 'BEGIN{ exit (p+0 < min+0) }' \
   || { echo "Coverage ${pct}% < ${COVERAGE_MIN:-90}%"; exit 1; }
 ```
+
+### Per-repo gate packages (recommended for tools with heavy I/O)
+
+Commit `.ai-standards.env` at the repo root so pre-push matches CI:
+
+```bash
+# .ai-standards.env — committed, no secrets
+COVER_PKGS="./internal/model/... ./internal/config/... ./internal/sizefmt/... ./internal/cli/... ./internal/retention/..."
+COVERAGE_MIN=90
+```
+
+Effect of the global pre-push hook:
+1. `go test ./... -race` — correctness on the whole module
+2. `go test $COVER_PKGS -coverprofile=…` — floor only on pure logic
+
+I/O packages (scanner, TUI, updater that shell out) stay race-tested without dragging the coverage average. See `templates/ai-standards.env.go.example`.
 
 ## Property-based (rapid)
 ```go

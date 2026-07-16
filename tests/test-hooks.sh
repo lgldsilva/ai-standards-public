@@ -61,5 +61,95 @@ git commit -q -m "mensagem ruim" >/dev/null 2>&1; check "non-conventional msg bl
 git stash -q -u 2>/dev/null; git switch -q main; echo b>b; git add b
 git commit -q -m "feat(y): b" >/dev/null 2>&1; check "direct commit on main blocked" 1 $?
 
+# (5) COVER_PKGS: coverage floor applies only to gate packages
+# Mini Go module: pkg/gate is fully tested; pkg/io has no tests (would drag avg down).
+G="$T/gorepo"
+mkdir -p "$G/pkg/gate" "$G/pkg/io"
+cd "$G" || exit 1
+git init -q -b main
+git config core.hooksPath "$AIS/git-hooks"
+git config user.name t; git config user.email t@t
+cat > go.mod <<'EOF'
+module example.com/gorepo
+
+go 1.22
+EOF
+cat > pkg/gate/gate.go <<'EOF'
+package gate
+
+func Add(a, b int) int { return a + b }
+EOF
+cat > pkg/gate/gate_test.go <<'EOF'
+package gate
+
+import "testing"
+
+func TestAdd(t *testing.T) {
+	if Add(1, 2) != 3 {
+		t.Fatal("Add")
+	}
+}
+EOF
+cat > pkg/io/io.go <<'EOF'
+package io
+
+// Untested shell-out style code — must not fail coverage when COVER_PKGS is set.
+func ShellOut() string { return "live-io" }
+EOF
+printf '%s\n' 'COVER_PKGS="./pkg/gate/..."' 'COVERAGE_MIN=90' > .ai-standards.env
+
+# Base commit on main with skip (ALLOW is global-only; re-create home if needed)
+mkdir -p "$AI_STANDARDS_HOME"
+echo "AI_STANDARDS_ALLOW_SKIP=1" > "$AI_STANDARDS_HOME/standards.env"
+AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="teste autorizado: base do modulo go" \
+  git add -A && git commit -q -m "chore: go module base" >/dev/null 2>&1
+: > "$AI_STANDARDS_HOME/standards.env"
+
+git switch -q -c feature/cover
+echo "// touch" >> pkg/gate/gate.go
+git add pkg/gate/gate.go
+# Simulate pre-push coverage path by invoking the hook script directly would need
+# a remote; instead unit-test ais_load_repo_env + ais_go_cover_pkgs + the go test floor.
+# shellcheck source=/dev/null
+. "$AIS/git-hooks/_lib.sh"
+ais_load_repo_env "$G"
+got_pkgs="$(ais_go_cover_pkgs)"
+if [ "$got_pkgs" = "./pkg/gate/..." ]; then
+  check "ais_go_cover_pkgs reads .ai-standards.env" 0 0
+else
+  check "ais_go_cover_pkgs reads .ai-standards.env" 0 1
+  echo "    got: $got_pkgs" >&2
+fi
+
+# Coverage floor on gate only must be ≥ 90%
+go test -count=1 -coverprofile=/tmp/ais_cover_test.out ./pkg/gate/... >/dev/null 2>&1
+pct="$(go tool cover -func=/tmp/ais_cover_test.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+if awk -v p="${pct:-0}" 'BEGIN{exit (p+0 < 90)}'; then
+  check "COVER_PKGS gate package ≥90% (got ${pct}%)" 0 0
+else
+  check "COVER_PKGS gate package ≥90% (got ${pct}%)" 0 1
+fi
+
+# Whole-module coverage must be BELOW 90% (proves why COVER_PKGS is needed)
+go test -count=1 -coverprofile=/tmp/ais_cover_all.out ./... >/dev/null 2>&1
+pct_all="$(go tool cover -func=/tmp/ais_cover_all.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+if awk -v p="${pct_all:-100}" 'BEGIN{exit (p+0 >= 90)}'; then
+  check "whole-module coverage <90% without COVER_PKGS (got ${pct_all}%)" 0 0
+else
+  check "whole-module coverage <90% without COVER_PKGS (got ${pct_all}%)" 0 1
+fi
+
+# Repo must not authorize ALLOW_SKIP via .ai-standards.env
+mkdir -p "$AI_STANDARDS_HOME"
+: > "$AI_STANDARDS_HOME/standards.env"
+unset AI_STANDARDS_ALLOW_SKIP
+printf '%s\n' 'COVER_PKGS="./pkg/gate/..."' 'AI_STANDARDS_ALLOW_SKIP=1' > .ai-standards.env
+ais_load_repo_env "$G"
+if [ "${AI_STANDARDS_ALLOW_SKIP:-}" = "1" ]; then
+  check "repo .ai-standards.env cannot set ALLOW_SKIP" 0 1
+else
+  check "repo .ai-standards.env cannot set ALLOW_SKIP" 0 0
+fi
+
 echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]
