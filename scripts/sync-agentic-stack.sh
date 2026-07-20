@@ -276,15 +276,39 @@ step_3_sync_configs() {
     fi
   fi
 
-  # 3e: Cursor cli-config.json — rewrite paths in instructions field
+  # 3e: Cursor cli-config.json — MERGE SELETIVO (não sobrescreve cegamente).
+  # cli-config.json carrega estado machine-specific: model/selectedModel/
+  # modelSelectionHistory (picker de modelos), serverConfigCache/authInfo (sessão),
+  # *Cache (feature flags/stats). Propagar esses entre máquinas trava o picker e
+  # invalida a sessão — sintoma: "sumiram os modelos" / troca não gruda. Só
+  # mesclamos chaves seguras de preferência+wiring (paths reescritos), preservando
+  # o estado machine-specific do remote. Modelado no wire_json_statusline.
   if [[ -f "$LOCAL_HOME/.cursor/cli-config.json" ]]; then
-    info "Syncing cursor cli-config.json..."
+    info "Syncing Cursor cli-config.json (selective merge — preserves remote model/auth)…"
     if ! $DRY_RUN; then
-      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.cursor/cli-config.json" | \
-        ssh "$REMOTE_HOST" "cat > $REMOTE_HOME/.cursor/cli-config.json"
-      log "cursor cli-config.json synced"
+      if ! command -v jq >/dev/null 2>&1; then
+        warn "Local jq missing — skipping cli-config.json merge (would clobber remote state)"
+      elif ! ssh "$REMOTE_HOST" "command -v jq >/dev/null 2>&1" 2>/dev/null; then
+        warn "Remote jq missing — skipping cli-config.json merge"
+      else
+        # 1) fetch remote current state (machine-specific blocks we must preserve)
+        local remote_cc remote_tmp local_cc merged
+        remote_cc="$(ssh "$REMOTE_HOST" "cat '$REMOTE_HOME/.cursor/cli-config.json' 2>/dev/null" || true)"
+        # 2) local config with Local→Remote path rewrite
+        local_cc="$(sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.cursor/cli-config.json")"
+        # 3) merge: remote base + SAFE keys only from local (deep merge via jq *)
+        #    NUNCA propagar: model*, serverConfigCache, authInfo, *Cache
+        if merged="$(jq -s '.[0] as $r | .[1] | {statusLine,editor,display,notifications,hints,network,approvalMode,sandbox,showSandboxIntro,modelSlashCommands,rewind} | with_entries(select(.value != null)) as $s | $r * $s' \
+            <(printf '%s' "$remote_cc") <(printf '%s' "$local_cc"))"; then
+          # 4) backup remote + write merged (atomic via .tmp + mv)
+          ssh "$REMOTE_HOST" "cp '$REMOTE_HOME/.cursor/cli-config.json' '$REMOTE_HOME/.cursor/cli-config.json.bak.$(date +%Y%m%d%H%M%S)' 2>/dev/null; cat > '$REMOTE_HOME/.cursor/cli-config.json.tmp' && mv '$REMOTE_HOME/.cursor/cli-config.json.tmp' '$REMOTE_HOME/.cursor/cli-config.json'" <<< "$merged"
+          log "Cursor cli-config.json merged (preferences+wiring only; model/auth preserved)"
+        else
+          err "Cursor cli-config.json merge failed (jq) — remote left untouched"
+        fi
+      fi
     else
-      warn "[DRY-RUN] cursor cli-config.json"
+      warn "[DRY-RUN] Cursor cli-config.json selective merge"
     fi
   fi
 
