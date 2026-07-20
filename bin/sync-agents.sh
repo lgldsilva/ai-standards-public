@@ -101,6 +101,27 @@ ensure_symlink() {
   esac
 }
 
+# Deploys generated content (read from stdin) to DEST, idempotent. Used for files
+# that need a transform from the canonical source (e.g. opencode agent → pi subagent,
+# where the frontmatter differs). Rolling backup .ais-bak on replacement.
+# Args: DEST LABEL   (content arrives on stdin)
+deploy_generated() {
+  local dest="$1" label="$2" content destdir
+  content="$(cat)"
+  destdir="$(dirname "$dest")"
+  [ -d "$destdir" ] || { skip "$label not present (target dir missing)"; return 0; }
+  if [ -f "$dest" ] && [ "$(cat "$dest")" = "$content" ]; then
+    ok "$label up to date"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$label needs regen"; return 0 ;;
+    dry)   chg "$label (dry-run): would write generated content"; return 0 ;;
+    apply)
+      [ -f "$dest" ] && cp "$dest" "$dest.ais-bak"
+      printf '%s\n' "$content" > "$dest" && chg "$label regenerated"; return 0 ;;
+  esac
+}
+
 # Ensures .statusLine in settings.json (Claude/Gemini schema) via jq. Does not clobber
 # a custom foreign statusLine: only (re)wires if absent or if it was already statusline-command.sh.
 # Args: SETTINGS_JSON COMMAND LABEL
@@ -253,6 +274,46 @@ sync_managed_skills() {
   done
 }
 sync_managed_skills
+
+# ── Managed agents (subagents): single source $AIS_HOME/agents/<name>.md ──
+# opencode reads the canonical format directly (symlink, same as skills).
+# pi needs a frontmatter transform via scripts/opencode-to-pi-agent.py because
+# the subagent extension expects name/description/[tools]/[model] and has no
+# inline RBAC equivalent (opencode's permission/variant/color are discarded).
+sync_managed_agents() {
+  local agents_src="$AIS_HOME/agents"
+  [ -d "$agents_src" ] || { skip "agents/ missing from source"; return 0; }
+
+  local opencode_agents="$HOME/.config/opencode/agents"
+  local pi_agents="$HOME/.pi/agent/agents"
+  local transformer="$AIS_HOME/scripts/opencode-to-pi-agent.py"
+  local has_oc=0 has_pi=0 name f
+  [ -d "$HOME/.config/opencode" ] && has_oc=1
+  [ -d "$HOME/.pi/agent" ] && has_pi=1
+  [ $has_oc -eq 0 ] && [ $has_pi -eq 0 ] && { skip "no agent host present (opencode/pi)"; return 0; }
+
+  case "$MODE" in
+    apply)
+      [ $has_oc -eq 1 ] && mkdir -p "$opencode_agents"
+      [ $has_pi -eq 1 ] && mkdir -p "$pi_agents"
+      ;;
+  esac
+
+  for f in "$agents_src"/*.md; do
+    [ -f "$f" ] || continue
+    name="$(basename "$f" .md)"
+    if [ $has_oc -eq 1 ]; then
+      ensure_symlink "$f" "$opencode_agents/$name.md" "agent:$name → opencode"
+    fi
+    if [ $has_pi -eq 1 ]; then
+      if [ ! -f "$transformer" ]; then
+        chg "agent:$name → pi: transformer missing ($transformer)"; continue
+      fi
+      python3 "$transformer" "$f" | deploy_generated "$pi_agents/$name.md" "agent:$name → pi"
+    fi
+  done
+}
+sync_managed_agents
 
 echo
 if [ "$MODE" = "check" ] && [ "$DRIFT" -ne 0 ]; then
