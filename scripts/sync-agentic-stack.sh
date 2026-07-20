@@ -491,10 +491,13 @@ step_6_sync_pi() {
   local transformer_remote="$REMOTE_HOME/.config/ai-standards/scripts/opencode-to-pi-agent.py"
   local agents_src_remote="$REMOTE_HOME/.config/ai-standards/agents"
 
-  # 6a. extensions (subagent, plan-mode, ai-memory) — static TS, rsync from local install.
+  # 6a. extensions (subagent, plan-mode, ai-memory) — static TS, rsync from local
+  # install. -L follows symlinks so managed extensions (ai-memory → ai-standards/
+  # pi-extensions/ai-memory) ship as real content rather than breaking as symlinks
+  # on the remote where the source path doesn't exist.
   info "Syncing pi extensions..."
   if [[ -d "$LOCAL_HOME/.pi/agent/extensions" ]]; then
-    run_cmd rsync $RSYNC_OPTS -e "ssh" --delete \
+    run_cmd rsync $RSYNC_OPTS -L -e "ssh" --delete \
       "$LOCAL_HOME/.pi/agent/extensions/" "$REMOTE_HOST:$remote_pi/extensions/"
   else
     warn "No local ~/.pi/agent/extensions to sync"
