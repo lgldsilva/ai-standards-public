@@ -236,7 +236,7 @@ step_3_sync_configs() {
   # 3a: opencode.json — use cat to preserve JSON exactly
   if [[ -f "$LOCAL_HOME/.config/opencode/opencode.json" ]]; then
     info "Syncing opencode.json..."
-    run_cmd bash -c "'cat \"$LOCAL_HOME/.config/opencode/opencode.json\" | ssh \"$REMOTE_HOST\" \"cat > $REMOTE_HOME/.config/opencode/opencode.json\"'"
+    run_cmd bash -c "cat \"$LOCAL_HOME/.config/opencode/opencode.json\" | ssh \"$REMOTE_HOST\" \"cat > $REMOTE_HOME/.config/opencode/opencode.json\""
   fi
 
   # 3b: kilo.jsonc — has paths + provider keys
@@ -319,7 +319,7 @@ step_3_sync_configs() {
 
 ###############################################################################
 # STEP 4: Distribute API keys from auth.json to all per-CLI configs
-# NEVER echo/log key values — pipes through python on the remote
+# NEVER echo/log key values — pipe auth.json via stdin to distribute-keys.py
 ###############################################################################
 step_4_sync_auth() {
   should_run "4" || return 0
@@ -327,11 +327,37 @@ step_4_sync_auth() {
 
   local auth_src="$LOCAL_HOME/.local/share/opencode/auth.json"
   local auth_dst="$REMOTE_HOME/.local/share/opencode/auth.json"
-  local dist_script="$REMOTE_HOME/.config/ai-standards/scripts/distribute-keys.py"
+  local dist_local="$LOCAL_HOME/.config/ai-standards/scripts/distribute-keys.py"
+  local dist_remote="$REMOTE_HOME/.config/ai-standards/scripts/distribute-keys.py"
 
   if [[ ! -f "$auth_src" ]]; then
     warn "Local auth.json not found at $auth_src — skipping"
     return 0
+  fi
+
+  if [[ ! -f "$dist_local" ]]; then
+    err "distribute-keys.py missing at $dist_local"
+    return 1
+  fi
+
+  # 4a. LOCAL distribution (always — even with --no-remote)
+  info "Distributing keys locally..."
+  if $DRY_RUN; then
+    python3 "$dist_local" --dry-run < "$auth_src" || true
+  else
+    # stdin only — never put key values on argv
+    if ! python3 "$dist_local" < "$auth_src"; then
+      err "Local key distribution failed"
+      return 1
+    fi
+    # Validate codex config loads (name field required)
+    if command -v codex &>/dev/null; then
+      if ! codex features list &>/dev/null; then
+        err "codex config broken after key distribution — check ~/.codex/config.toml"
+        return 1
+      fi
+      log "codex config OK after distribution"
+    fi
   fi
 
   if $NO_REMOTE; then
@@ -339,75 +365,46 @@ step_4_sync_auth() {
     return 0
   fi
 
-  # 4a. Sync auth.json itself (secure pipe via python3 — never echo key)
+  # 4b. Ensure remote has distribute-keys.py (step 1 may not have run)
+  info "Ensuring distribute-keys.py on remote..."
+  if $DRY_RUN; then
+    warn "[DRY-RUN] Would scp distribute-keys.py → remote"
+  else
+    ssh "$REMOTE_HOST" "mkdir -p '$REMOTE_HOME/.config/ai-standards/scripts'"
+    scp -q "$dist_local" "$REMOTE_HOST:$dist_remote"
+    ssh "$REMOTE_HOST" "chmod 700 '$dist_remote'"
+  fi
+
+  # 4c. Sync auth.json (scp over SSH — no key values on argv/logs)
   info "Syncing auth.json to remote..."
   if $DRY_RUN; then
-    warn "[DRY-RUN] Would pipe auth.json to $auth_dst (python3 read-from-stdin)"
+    warn "[DRY-RUN] Would scp auth.json → $auth_dst (mode 600)"
   else
-    python3 -c "
-import json, subprocess, sys
-with open('$auth_src') as f:
-    data = json.load(f)
-proc = subprocess.Popen(
-    ['ssh', '$REMOTE_HOST', 'python3', '-c', '''
-import json,sys,os
-data = json.load(sys.stdin)
-dst = os.path.expanduser(sys.argv[1])
-os.makedirs(os.path.dirname(dst), exist_ok=True)
-tmp = dst + '.tmp.' + str(os.getpid())
-with open(tmp, 'w') as f:
-    json.dump(data, f, indent=2)
-os.chmod(tmp, 0o600)
-os.rename(tmp, dst)
-print(f\"OK: auth.json written to {dst}\")
-''', '$auth_dst'],
-    stdin=subprocess.PIPE, text=True
-)
-json.dump(data, proc.stdin)
-proc.stdin.close()
-ret = proc.wait()
-if ret != 0:
-    print('ERROR: auth.json sync failed (exit %d)' % ret, file=sys.stderr)
-    sys.exit(1)
-print('auth.json synced securely (%d keys)' % len(data))
-"
+    ssh "$REMOTE_HOST" "mkdir -p '$(dirname "$auth_dst")'"
+    scp -q "$auth_src" "$REMOTE_HOST:${auth_dst}.tmp"
+    ssh "$REMOTE_HOST" "chmod 600 '${auth_dst}.tmp' && mv '${auth_dst}.tmp' '$auth_dst'"
+    local n_entries
+    n_entries=$(python3 -c "import json; print(len(json.load(open('$auth_src'))))")
+    log "auth.json synced ($n_entries entries, mode 600)"
   fi
 
-  # 4b. Distribute keys to per-CLI config files via distribute-keys.py
-  info "Distributing keys to per-CLI configs..."
-  if ! ssh "$REMOTE_HOST" "test -f '$dist_script'" 2>/dev/null; then
-    warn "distribute-keys.py not found on remote at $dist_script"
-    warn "Run step 1 first to sync ai-standards, then step 4 again"
-    return 1
-  fi
-
+  # 4d. Remote distribution: read remote auth.json via stdin pipe to distribute-keys.py
+  # Keys never appear in argv — only in the SSH encrypted stream / local stdin
+  info "Distributing keys on remote..."
   if $DRY_RUN; then
-    warn "[DRY-RUN] Would run: cat auth.json | ssh $REMOTE_HOST python3 $dist_script"
-    warn "[DRY-RUN] Would process: opencode.json, kilo.jsonc, crush.json"
+    warn "[DRY-RUN] Would: ssh cat auth.json | python3 distribute-keys.py"
     return 0
   fi
 
-  # Pipe auth.json to remote python3 — keys go over stdin, never in argv
-  python3 -c "
-import json, subprocess, sys
-with open('$auth_src') as f:
-    data = json.load(f)
-proc = subprocess.Popen(
-    ['ssh', '$REMOTE_HOST', 'python3', '$dist_script'],
-    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    text=True
-)
-json.dump(data, proc.stdin)
-proc.stdin.close()
-stdout, stderr = proc.communicate()
-if proc.returncode != 0:
-    print('ERROR: key distribution failed (exit %d)' % proc.returncode,
-          file=sys.stderr)
-    if stdout: print(stdout)
-    if stderr: print(stderr, file=sys.stderr)
-    sys.exit(1)
-print(stdout.strip())
-"
+  # Run distribute-keys.py ON the remote, reading local auth from its own copy
+  local remote_out
+  if ! remote_out=$(ssh "$REMOTE_HOST" "python3 '$dist_remote' < '$auth_dst'" 2>&1); then
+    err "Remote key distribution failed"
+    echo "$remote_out" >&2
+    return 1
+  fi
+  echo "$remote_out"
+  log "Remote key distribution complete"
 }
 
 ###############################################################################
@@ -433,11 +430,82 @@ step_5_sync_mcp() {
 }
 
 ###############################################################################
-# STEP 6: Verify
+# STEP 6: Sync pi (extensions + agents + prompts + settings)
+# Idempotent and conditional: only runs if the remote has ~/.pi/agent/ (i.e. pi
+# is installed there). Skills are handled by step 2 (~/.agents/skills); this
+# step covers pi-specific resources: the subagent/plan-mode extensions, the
+# workflow prompts, the transformed subagent .md files (regenerated on the
+# remote from the ai-standards canonical source via opencode-to-pi-agent.py),
+# and settings.json (with Local→Remote path rewrite like kilo.jsonc).
 ###############################################################################
-step_6_verify() {
+step_6_sync_pi() {
   should_run "6" || return 0
-  info "=== Step 6: Verify ==="
+  info "=== Step 6: Sync pi ==="
+
+  if $NO_REMOTE; then
+    warn "Skipping pi sync (--no-remote)"
+    return 0
+  fi
+
+  # Guard: nothing to do if pi is not installed on the remote.
+  if ! ssh "$REMOTE_HOST" "test -d '$REMOTE_HOME/.pi/agent'" 2>/dev/null; then
+    warn "pi not present on remote ($REMOTE_HOST:~/.pi/agent missing) — skipping pi sync"
+    return 0
+  fi
+
+  local remote_pi="$REMOTE_HOME/.pi/agent"
+  local transformer_remote="$REMOTE_HOME/.config/ai-standards/scripts/opencode-to-pi-agent.py"
+  local agents_src_remote="$REMOTE_HOME/.config/ai-standards/agents"
+
+  # 6a. extensions (subagent, plan-mode) — static TS, rsync from local install.
+  info "Syncing pi extensions..."
+  if [[ -d "$LOCAL_HOME/.pi/agent/extensions" ]]; then
+    run_cmd rsync $RSYNC_OPTS -e "ssh" --delete \
+      "$LOCAL_HOME/.pi/agent/extensions/" "$REMOTE_HOST:$remote_pi/extensions/"
+  else
+    warn "No local ~/.pi/agent/extensions to sync"
+  fi
+
+  # 6b. workflow prompts (implement, scout-and-plan, implement-and-review).
+  info "Syncing pi prompts..."
+  if [[ -d "$LOCAL_HOME/.pi/agent/prompts" ]]; then
+    run_cmd rsync $RSYNC_OPTS -e "ssh" --delete \
+      "$LOCAL_HOME/.pi/agent/prompts/" "$REMOTE_HOST:$remote_pi/prompts/"
+  fi
+
+  # 6c. Regenerate subagent .md files ON the remote from the canonical source,
+  # mirroring what sync-agents.sh does locally. Keeps the transform logic in one
+  # place (opencode-to-pi-agent.py) and avoids shipping pre-generated files that
+  # would drift if edited only on one side.
+  info "Regenerating pi agents on remote..."
+  if ! ssh "$REMOTE_HOST" "test -d '$agents_src_remote'" 2>/dev/null; then
+    warn "Remote ai-standards/agents/ missing — run step 1 first"
+  elif ! ssh "$REMOTE_HOST" "test -f '$transformer_remote'" 2>/dev/null; then
+    warn "Remote transformer missing ($transformer_remote) — run step 1 first"
+  else
+    run_remote bash -c "'mkdir -p \"$remote_pi/agents\" && for f in \"$agents_src_remote\"/*.md; do python3 \"$transformer_remote\" \"\$f\" -o \"$remote_pi/agents/\$(basename \"\$f\")\"; done'"
+    log "Remote pi agents regenerated"
+  fi
+
+  # 6d. settings.json with Local→Remote path rewrite (like kilo.jsonc in step 3b).
+  info "Syncing pi settings.json (with path rewrite)..."
+  if [[ -f "$LOCAL_HOME/.pi/agent/settings.json" ]]; then
+    if ! $DRY_RUN; then
+      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.pi/agent/settings.json" | \
+        ssh "$REMOTE_HOST" "cat > '$remote_pi/settings.json'"
+      log "pi settings.json synced with path rewrite"
+    else
+      warn "[DRY-RUN] pi settings.json with path rewrite"
+    fi
+  fi
+}
+
+###############################################################################
+# STEP 7: Verify
+###############################################################################
+step_7_verify() {
+  should_run "7" || return 0
+  info "=== Step 7: Verify ==="
 
   local exit_code=0
 
@@ -516,7 +584,8 @@ main() {
   step_3_sync_configs
   step_4_sync_auth
   step_5_sync_mcp
-  step_6_verify
+  step_6_sync_pi
+  step_7_verify
 
   echo
   if $DRY_RUN; then

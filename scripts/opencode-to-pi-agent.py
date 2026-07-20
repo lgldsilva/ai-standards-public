@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""
+opencode-to-pi-agent.py — Transform an opencode agent (.md) into a pi subagent (.md).
+
+Source format (opencode ~/.config/opencode/agents/*.md):
+    frontmatter: description, mode, model, variant, temperature, color,
+                 permission.{bash,edit,...}
+    body: markdown system prompt
+
+Target format (pi ~/.pi/agent/agents/*.md, consumed by the `subagent` extension):
+    frontmatter: name, description, [model], [tools]
+    body: same markdown
+
+Field mapping:
+    name        <- filename without .md          (pi requires it; opencode uses the filename)
+    description <- description                   (kept verbatim)
+    model       <- kept only if pi-compatible    (see MODEL_ALLOW) else omitted
+                  → pi falls back to settings defaultModel (glm-5.2)
+    tools       <- omitted                       (pi subagent uses default toolset;
+                  restrict via the permission-gate extension, not inline RBAC)
+    DISCARDED: mode, variant, temperature, color, permission
+               (no pi equivalent; opencode-only or cosmetic/tuning)
+
+YAML parsing is done with a tiny hand-written parser (no PyYAML dependency) that
+understands the opencode agent frontmatter subset: `key: value` pairs, quoted or
+unquoted values, and one level of nesting (the `permission:` block). Multi-line
+plain scalars are NOT supported — descriptions in this repo are single-line.
+
+Exit codes:
+    0  success
+    1  bad usage / missing file / unparseable frontmatter
+
+Usage:
+    opencode-to-pi-agent.py <input.md>                  # write to stdout
+    opencode-to-pi-agent.py <input.md> -o <output.md>   # write to file
+    opencode-to-pi-agent.py <input.md> --check <ref.md> # exit 0 if output == ref
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+# Models that the pi runtime recognises natively. Anything else (e.g. opencode's
+# "deepseek/deepseek-v4-flash" provider/model form) is dropped so the subagent
+# falls back to the pi settings default. Extend this set if you configure more
+# models in ~/.pi/agent/settings.json that you want agents to pin explicitly.
+MODEL_ALLOW: set[str] = set()
+
+
+# --------------------------------------------------------------------------- #
+# Minimal YAML frontmatter parser (opencode-agent subset only)
+# --------------------------------------------------------------------------- #
+def parse_frontmatter(text: str) -> tuple[dict, str]:
+    """Split a markdown file into (frontmatter_dict, body).
+
+    Frontmatter is the block between the first two lines that are exactly ``---``.
+    Returns ({}, full_text) if there is no frontmatter.
+    """
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, text
+    # find closing ---
+    end = None
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            end = i
+            break
+    if end is None:
+        return {}, text
+    fm_lines = lines[1:end]
+    body = "\n".join(lines[end + 1 :])
+    return _parse_yaml_block(fm_lines), body
+
+
+def _strip_quotes(v: str) -> str:
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+        return v[1:-1]
+    return v
+
+
+def _parse_yaml_block(lines: list[str]) -> dict:
+    """Parse a flat-ish YAML block: top-level ``key: value`` and one nesting level.
+
+    Handles the opencode agent shape: ``description``, ``mode``, ``model``, plus
+    the nested ``permission:`` → ``  bash:`` → ``    "cmd": allow`` block (which
+    we read but discard during the pi transform).
+    """
+    out: dict = {}
+    i = 0
+    n = len(lines)
+    while i < n:
+        raw = lines[i]
+        # blank or comment
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            i += 1
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent != 0:
+            # a stray indented line outside a known parent — skip defensively
+            i += 1
+            continue
+        if ":" not in raw:
+            i += 1
+            continue
+        key, _, val = raw.partition(":")
+        key = key.strip()
+        val = val.strip()
+        if val == "":
+            # nested block: consume following more-indented lines
+            sub: dict = {}
+            j = i + 1
+            while j < n:
+                sub_raw = lines[j]
+                if not sub_raw.strip():
+                    j += 1
+                    continue
+                sub_indent = len(sub_raw) - len(sub_raw.lstrip(" "))
+                if sub_indent <= indent:
+                    break
+                # sub-block line; we only need flat key:val under it (e.g. bash:)
+                if ":" in sub_raw:
+                    sk, _, sv = sub_raw.partition(":")
+                    sub[sk.strip()] = _strip_quotes(sv)
+                j += 1
+            out[key] = sub
+            i = j
+        else:
+            out[key] = _strip_quotes(val)
+            i += 1
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Transform
+# --------------------------------------------------------------------------- #
+def transform_agent(src: Path, name: str) -> str:
+    """Read an opencode agent file and return its pi-agent equivalent as text."""
+    text = src.read_text(encoding="utf-8")
+    fm, body = parse_frontmatter(text)
+    if not fm:
+        raise ValueError(f"{src}: no YAML frontmatter found")
+
+    description = fm.get("description", "").strip()
+    if not description:
+        raise ValueError(f"{src}: frontmatter missing 'description'")
+
+    # Build pi frontmatter, preserving insertion order.
+    pi_fm: list[tuple[str, str]] = [("name", name), ("description", description)]
+    model = str(fm.get("model", "")).strip()
+    # Whitelist semantics: keep the model ONLY if it appears in MODEL_ALLOW.
+    # An empty set drops everything so the subagent falls back to the pi
+    # settings defaultModel — safer than forwarding an opencode "provider/model"
+    # string the pi runtime does not recognise.
+    if model and model in MODEL_ALLOW:
+        pi_fm.append(("model", model))
+
+    def _yaml_str(s: str) -> str:
+        # Always double-quote: values contain em dashes, colons, parens, commas.
+        return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    fm_lines = [
+        f"{k}: {_yaml_str(v) if k in ('description', 'model') else v}"
+        for k, v in pi_fm
+    ]
+    frontmatter = "---\n" + "\n".join(fm_lines) + "\n---"
+    # Preserve the body exactly (it is already a complete system prompt).
+    return frontmatter + "\n" + body.lstrip("\n")
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
+    p.add_argument("input", type=Path, help="opencode agent .md")
+    p.add_argument("-o", "--output", type=Path, help="write here (default: stdout)")
+    p.add_argument(
+        "--check",
+        type=Path,
+        help="compare generated output to this reference; exit 0 if equal, 2 if drift",
+    )
+    args = p.parse_args(argv)
+
+    if not args.input.is_file():
+        print(f"input not found: {args.input}", file=sys.stderr)
+        return 1
+
+    name = args.input.stem
+    try:
+        result = transform_agent(args.input, name)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+    if args.check:
+        ref = args.check.read_text(encoding="utf-8") if args.check.is_file() else ""
+        if ref == result:
+            return 0
+        # print unified diff to stderr for visibility
+        import difflib
+
+        for line in difflib.unified_diff(
+            ref.splitlines(keepends=True),
+            result.splitlines(keepends=True),
+            fromfile=str(args.check),
+            tofile="<generated>",
+            n=2,
+        ):
+            sys.stderr.write(line)
+        return 2
+
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(result, encoding="utf-8")
+    else:
+        sys.stdout.write(result)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
