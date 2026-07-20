@@ -4,8 +4,8 @@ set -euo pipefail
 umask 077
 
 REMOTE_USER="owner"
-REMOTE_HOST="homeserver"
-REMOTE_SSH="homeserver"
+REMOTE_HOST="${REMOTE_HOST:-homeserver}"
+REMOTE_SSH="${REMOTE_SSH:-homeserver}"
 REMOTE_HOME="/home/owner"
 LOCAL_HOME="$HOME"
 SCRIPT_NAME=$(basename "$0")
@@ -21,6 +21,7 @@ RSYNC_OPTS="-rlptD --no-group"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=true; RSYNC_OPTS="$RSYNC_OPTS --dry-run"; shift ;;
+    --host) REMOTE_HOST="$2"; REMOTE_SSH="$2"; SSH_CMD="ssh $2"; shift 2 ;;
     --no-remote) NO_REMOTE=true; shift ;;
     --only-step|--only) ONLY_STEP="$2"; shift 2 ;;
     --skip-step|--skip) SKIP_STEPS="$SKIP_STEPS $2"; shift 2 ;;

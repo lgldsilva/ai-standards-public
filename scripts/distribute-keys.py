@@ -1,261 +1,480 @@
 #!/usr/bin/env python3
 """
 distribute-keys.py — Read auth.json from stdin and distribute API keys
-to per-CLI config files (opencode.json, kilo.jsonc, crush.json).
+to per-CLI configs (opencode, kilo, crush, codex, env file).
 
-Usage: cat auth.json | python3 distribute-keys.py [--dry-run]
+Usage:
+  cat ~/.local/share/opencode/auth.json | python3 distribute-keys.py
+  cat auth.json | python3 distribute-keys.py --dry-run
 
-Never prints/logs actual key values. Only reports count of keys patched per file.
+Security:
+  - Never prints/logs actual key values
+  - Only reports counts per file
+  - Writes configs with mode 0600
+  - OAuth entries (openai, xai, github-copilot) are skipped
 """
+from __future__ import annotations
+
 import json
 import os
 import re
 import sys
 import tempfile
+from pathlib import Path
+from typing import Any
 
 DRY_RUN = "--dry-run" in sys.argv
-HOME = os.environ.get("HOME", "/home/owner")
+HOME = Path(os.environ.get("HOME", "/home/owner")).expanduser()
+
+# OAuth-only — never distribute
+EXCLUDED = frozenset({"github-copilot", "openai", "xai"})
+
+BASE_URLS: dict[str, str] = {
+    "google": "https://generativelanguage.googleapis.com/v1beta",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "ollama-cloud": "https://ollama.com/v1",
+    "deepseek": "https://api.deepseek.com/v1",
+    "zai": "https://api.z.ai/api/coding/paas/v4",
+    "opencode": "https://opencode.ai/zen/v1",
+    "opencode-go": "https://opencode.ai/zen/go/v1",
+    "fireworks-ai": "https://api.fireworks.ai/inference/v1",
+    "nvidia": "https://integrate.api.nvidia.com/v1",
+    "deepinfra": "https://api.deepinfra.com/v1/openai",
+    "neuralwatt": "https://api.neuralwatt.com/v1",
+    "xiaomi": "https://api.xiaomimimo.com/v1",
+}
+
+# OpenCode provider id may differ from auth.json key
+OC_PROVIDER_ID: dict[str, str] = {
+    "zai": "zai-coding-plan",
+}
+
+# crush provider id may differ
+CRUSH_PROVIDER_ID: dict[str, str] = {
+    "fireworks-ai": "fireworks-ai",
+}
+
+CRUSH_MODELS: dict[str, tuple[str, int]] = {
+    "google": ("gemini-2.5-pro", 1_000_000),
+    "openrouter": ("openrouter/auto", 200_000),
+    "ollama-cloud": ("llama3.3", 128_000),
+    "deepseek": ("deepseek-chat", 128_000),
+    "zai": ("glm-4.5", 200_000),
+    "opencode": ("opencode-default", 128_000),
+    "opencode-go": ("opencode-go-default", 128_000),
+    "fireworks-ai": ("accounts/fireworks/models/llama-v3p3-70b-instruct", 128_000),
+    "nvidia": ("meta/llama-3.1-70b-instruct", 128_000),
+    "deepinfra": ("meta-llama/Meta-Llama-3.1-70B-Instruct", 128_000),
+    "neuralwatt": ("neuralwatt-default", 128_000),
+    "xiaomi": ("xiaomi-default", 128_000),
+}
 
 
-def atomic_write(path, data, mode=0o600):
+def env_name(auth_key: str) -> str:
+    return auth_key.upper().replace("-", "_") + "_API_KEY"
+
+
+def atomic_write(path: Path, data: str, mode: int = 0o600) -> None:
     if DRY_RUN:
-        return True
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.")
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(data)
+            if not data.endswith("\n"):
+                f.write("\n")
         os.chmod(tmp, mode)
-        os.rename(tmp, path)
+        os.replace(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)
         except OSError:
             pass
         raise
-    return True
 
 
-def deep_set(d, keys, value):
+def load_api_keys(auth: dict[str, Any]) -> dict[str, str]:
+    """Return {auth_key: api_key} for type=api entries only."""
+    out: dict[str, str] = {}
+    for name, entry in auth.items():
+        if name in EXCLUDED:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("type") != "api":
+            continue
+        key = entry.get("key") or entry.get("apiKey")
+        if key and isinstance(key, str):
+            out[name] = key
+    return out
+
+
+def deep_set(d: dict, keys: list[str], value: Any) -> None:
+    cur = d
     for k in keys[:-1]:
-        if k not in d or not isinstance(d.get(k), dict):
-            d[k] = {}
-        d = d[k]
-    d[keys[-1]] = value
+        nxt = cur.get(k)
+        if not isinstance(nxt, dict):
+            nxt = {}
+            cur[k] = nxt
+        cur = nxt
+    cur[keys[-1]] = value
 
 
 # ---------------------------------------------------------------------------
 # opencode.json
 # ---------------------------------------------------------------------------
-OC_MAP = {
-    "google":       ("google",          ["options", "apiKey"],                    False),
-    "openrouter":   ("openrouter",      ["options", "headers", "Authorization"],  True),
-    "ollama-cloud": ("ollama-cloud",    ["options", "headers", "Authorization"],  True),
-    "deepseek":     ("deepseek",        ["options", "apiKey"],                    False),
-    "zai":          ("zai-coding-plan",  ["options", "apiKey"],                    False),
-}
-
-
-def patch_opencode(auth, path):
-    if not os.path.exists(path):
+def patch_opencode(keys: dict[str, str], path: Path) -> int:
+    if not path.exists():
         return 0
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    provs = data.get("provider", {})
+    provs: dict[str, Any] = data.setdefault("provider", {})
     count = 0
-    for auth_key, (prov_name, key_path, needs_bearer) in OC_MAP.items():
-        entry = auth.get(auth_key)
-        if entry is None:
-            continue
-        raw_key = entry.get("key") or entry.get("apiKey")
-        if not raw_key:
-            continue
-        if prov_name not in provs:
-            continue
-        value = f"Bearer {raw_key}" if needs_bearer else raw_key
-        deep_set(provs[prov_name], key_path, value)
-        count += 1
-    data["provider"] = provs
-    atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False))
-    return count
-
-
-# ---------------------------------------------------------------------------
-# kilo.jsonc
-# Strategy: Phase 1 locates the "provider" section via top-level brace tracking.
-# Phase 2 scans within that section for known providers and patches apiKey.
-# ---------------------------------------------------------------------------
-KILO_MAP = {
-    "google":       "google",
-    "openrouter":   "openrouter",
-    "ollama-cloud": "ollama-cloud",
-    "deepseek":     "deepseek",
-    "zai":          "zai",
-    "fireworks-ai": "fireworks",
-    "deepinfra":    "deepinfra",
-}
-
-
-def patch_kilo(auth, path):
-    if not os.path.exists(path):
-        return 0
-
-    with open(path) as f:
-        lines = f.readlines()
-
-    expected = {}
-    for auth_key, prov_name in KILO_MAP.items():
-        entry = auth.get(auth_key)
-        if entry is None:
-            continue
-        raw_key = entry.get("key") or entry.get("apiKey")
-        if raw_key:
-            expected[prov_name] = raw_key
-
-    new_lines = list(lines)
-
-    # ---- Phase 1: locate provider section ----
-    brace_depth = 0
-    in_prov_key = False
-    prov_start = None
-    prov_end = None
-
-    for idx, line in enumerate(new_lines):
-        stripped = line.strip()
-
-        if prov_start is not None and prov_end is None:
-            brace_depth += stripped.count("{") - stripped.count("}")
-            if brace_depth <= 0:
-                prov_end = idx + 1   # exclusive
-            continue
-
-        # Still seeking the provider section
-        if re.match(r'^\s*"provider"\s*:', stripped):
-            in_prov_key = True
-        if in_prov_key and "{" in stripped:
-            prov_start = idx + 1  # start AFTER this line
-            brace_depth = 1       # the opening { is already consumed
-            in_prov_key = False
-
-    if prov_start is None or prov_end is None:
-        return 0
-
-    # ---- Phase 2: patch apiKey inside each known provider ----
-    current_provider = None
-    in_options = 0
-    count = 0
-
-    for idx in range(prov_start, prov_end):
-        line = new_lines[idx]
-        stripped = line.strip()
-        line_net = stripped.count("{") - stripped.count("}")
-
-        if current_provider is None:
-            m = re.match(r'^\s*"([\w][\w-]*)"\s*:\s*\{?\s*$', stripped)
-            if m:
-                pname = m.group(1)
-                if pname in expected:
-                    current_provider = pname
-                    in_options = 0
-            continue
-
-        if in_options == 0 and re.match(r'^\s*"options"\s*:\s*\{?\s*$', stripped):
-            in_options = 1
-            continue
-
-        if in_options > 0:
-            in_options += line_net
-
-        if in_options == 1 and '"apiKey"' in stripped:
-            idx_apos = line.index('"apiKey"') + len('"apiKey": "')
-            rest = line[idx_apos:]
-            if '"' in rest:
-                close = rest.index('"')
-                new_val = expected.get(current_provider)
-                if new_val:
-                    new_lines[idx] = line[:idx_apos] + new_val + rest[close:]
-                    count += 1
-
-        if in_options <= 0 and re.match(r'^\s*\}\s*,?\s*$', stripped):
-            current_provider = None
-
-    atomic_write(path, "".join(new_lines))
-    return count
-
-
-# ---------------------------------------------------------------------------
-# crush.json — plain JSON, flat providers.api_key
-# ---------------------------------------------------------------------------
-CRUSH_MAP = {
-    "google":       "google",
-    "openrouter":   "openrouter",
-    "ollama-cloud": "ollama-cloud",
-    "deepseek":     "deepseek",
-    "zai":          "zai",
-    "fireworks-ai": "fireworks-ai",
-    "deepinfra":    "deepinfra",
-    "nvidia":       "nvidia",
-    "neuralwatt":   "neuralwatt",
-}
-
-
-def patch_crush(auth, path):
-    if not os.path.exists(path):
-        return 0
-    with open(path) as f:
-        data = json.load(f)
-    provs = data.get("providers", data)
-    count = 0
-    for auth_key, crush_name in CRUSH_MAP.items():
-        entry = auth.get(auth_key)
-        if entry is None:
-            continue
-        raw_key = entry.get("key") or entry.get("apiKey")
-        if not raw_key:
-            continue
-        if crush_name not in provs:
-            continue
-        if not isinstance(provs[crush_name], dict):
-            continue
-        provs[crush_name]["api_key"] = raw_key
+    for auth_key, api_key in keys.items():
+        prov_id = OC_PROVIDER_ID.get(auth_key, auth_key)
+        base = BASE_URLS.get(auth_key, "")
+        # openrouter/ollama-cloud historically use Authorization header in this setup
+        if auth_key in ("openrouter", "ollama-cloud"):
+            if prov_id not in provs:
+                provs[prov_id] = {
+                    "npm": "@ai-sdk/openai-compatible",
+                    "name": auth_key,
+                    "options": {
+                        "baseURL": base,
+                        "headers": {"Authorization": f"Bearer {api_key}"},
+                    },
+                }
+            else:
+                deep_set(provs[prov_id], ["options", "headers", "Authorization"], f"Bearer {api_key}")
+                if base:
+                    deep_set(provs[prov_id], ["options", "baseURL"], base)
+        else:
+            if prov_id not in provs:
+                provs[prov_id] = {
+                    "npm": "@ai-sdk/openai-compatible" if auth_key != "google" else "@ai-sdk/google",
+                    "name": auth_key,
+                    "options": {"apiKey": api_key, "baseURL": base} if base else {"apiKey": api_key},
+                }
+                if auth_key == "google":
+                    provs[prov_id]["options"] = {"apiKey": api_key}
+            else:
+                deep_set(provs[prov_id], ["options", "apiKey"], api_key)
+                if base and auth_key != "google":
+                    deep_set(provs[prov_id], ["options", "baseURL"], base)
         count += 1
     atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False))
     return count
 
 
 # ---------------------------------------------------------------------------
-# Main
+# kilo.jsonc — strip // comments then JSON
 # ---------------------------------------------------------------------------
-def main():
+def _strip_jsonc_comments(text: str) -> str:
+    # Remove // line comments not inside strings (simple heuristic)
+    out_lines = []
+    for line in text.splitlines(keepends=True):
+        in_str = False
+        esc = False
+        i = 0
+        cut = len(line)
+        while i < len(line):
+            ch = line[i]
+            if esc:
+                esc = False
+            elif ch == "\\" and in_str:
+                esc = True
+            elif ch == '"':
+                in_str = not in_str
+            elif not in_str and ch == "/" and i + 1 < len(line) and line[i + 1] == "/":
+                cut = i
+                break
+            i += 1
+        out_lines.append(line[:cut] + ("\n" if line.endswith("\n") and cut < len(line) else ""))
+    return "".join(out_lines)
+
+
+def patch_kilo(keys: dict[str, str], path: Path) -> int:
+    if not path.exists():
+        return 0
+    raw = path.read_text(encoding="utf-8")
+    try:
+        data = json.loads(_strip_jsonc_comments(raw))
+    except json.JSONDecodeError:
+        # fallback: try plain json
+        data = json.loads(raw)
+    provs: dict[str, Any] = data.setdefault("provider", {})
+    count = 0
+    for auth_key, api_key in keys.items():
+        # kilo uses same ids as auth for most; map fireworks-ai → fireworks if present
+        candidates = [auth_key]
+        if auth_key == "fireworks-ai":
+            candidates = ["fireworks", "fireworks-ai"]
+        if auth_key == "zai":
+            candidates = ["zai", "zai-coding-plan"]
+
+        target = None
+        for c in candidates:
+            if c in provs:
+                target = c
+                break
+        if target is None:
+            target = candidates[0]
+            base = BASE_URLS.get(auth_key, "")
+            if auth_key == "google":
+                provs[target] = {
+                    "npm": "@ai-sdk/google",
+                    "options": {"apiKey": api_key},
+                }
+            else:
+                provs[target] = {
+                    "npm": "@ai-sdk/openai-compatible",
+                    "options": {"apiKey": api_key, "baseURL": base} if base else {"apiKey": api_key},
+                }
+        else:
+            deep_set(provs[target], ["options", "apiKey"], api_key)
+            base = BASE_URLS.get(auth_key, "")
+            if base and auth_key != "google":
+                deep_set(provs[target], ["options", "baseURL"], base)
+        count += 1
+    # Write as JSON (jsonc accepts JSON). Preserve is hard; valid JSON is safer.
+    atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False))
+    return count
+
+
+# ---------------------------------------------------------------------------
+# crush.json
+# ---------------------------------------------------------------------------
+def patch_crush(keys: dict[str, str], path: Path) -> int:
+    if not path.exists():
+        return 0
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+
+    # crush may store providers at top-level or under "providers"
+    nested = "providers" in data and isinstance(data["providers"], dict)
+    provs: dict[str, Any] = data["providers"] if nested else data
+
+    # Don't overwrite non-provider top-level keys when flat
+    reserved = {"mcp", "options", "lsp", "permissions", "models", "providers", "debug", "data"}
+
+    count = 0
+    for auth_key, api_key in keys.items():
+        crush_id = CRUSH_PROVIDER_ID.get(auth_key, auth_key)
+        base = BASE_URLS.get(auth_key, "")
+        model_id, ctx = CRUSH_MODELS.get(auth_key, (f"{auth_key}-default", 128_000))
+
+        if crush_id in reserved and not nested:
+            # avoid clobbering reserved keys — force nested providers
+            if "providers" not in data or not isinstance(data["providers"], dict):
+                data["providers"] = {}
+            nested = True
+            provs = data["providers"]
+
+        entry = provs.get(crush_id)
+        if not isinstance(entry, dict):
+            entry = {
+                "type": "openai-compat",
+                "base_url": base,
+                "api_key": api_key,
+                "models": [
+                    {"id": model_id, "name": auth_key, "context_window": ctx}
+                ],
+            }
+            provs[crush_id] = entry
+        else:
+            entry["api_key"] = api_key
+            if base:
+                entry["base_url"] = base
+            if "type" not in entry:
+                entry["type"] = "openai-compat"
+            if "models" not in entry or not entry["models"]:
+                entry["models"] = [
+                    {"id": model_id, "name": auth_key, "context_window": ctx}
+                ]
+        count += 1
+
+    atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False))
+    return count
+
+
+# ---------------------------------------------------------------------------
+# Codex config.toml — TOML-safe model_providers.* with required `name`
+# ---------------------------------------------------------------------------
+def patch_codex(keys: dict[str, str], path: Path) -> int:
+    """Rewrite only [model_providers.*] blocks. Requires `name` field."""
+    if not path.exists():
+        return 0
+
+    text = path.read_text(encoding="utf-8")
+
+    # Remove existing [model_providers.*] sections (not nested tables under them)
+    # Match from [model_providers.X] until next [section] at BOL
+    pattern = re.compile(
+        r"(?ms)^\[model_providers\.[^\]]+\]\s*\n(?:(?!^\[).*\n?)*"
+    )
+    cleaned = pattern.sub("", text).rstrip() + "\n"
+
+    blocks: list[str] = []
+    count = 0
+    for auth_key, _api_key in sorted(keys.items()):
+        base = BASE_URLS.get(auth_key, "")
+        if not base:
+            # Codex custom providers need a base_url
+            continue
+        en = env_name(auth_key)
+        # `name` is REQUIRED by codex — empty name causes:
+        #   Error loading config.toml: model_providers.X: provider name must not be empty
+        blocks.append(
+            f"\n[model_providers.{auth_key}]\n"
+            f'name = "{auth_key}"\n'
+            f'base_url = "{base}"\n'
+            f'env_key = "{en}"\n'
+            f'wire_api = "responses"\n'
+        )
+        count += 1
+
+    if not blocks:
+        return 0
+
+    new_text = cleaned.rstrip() + "\n" + "".join(blocks)
+    atomic_write(path, new_text)
+    return count
+
+
+# ---------------------------------------------------------------------------
+# Env file for shell + codex env_key resolution
+# ---------------------------------------------------------------------------
+def patch_env_file(keys: dict[str, str], path: Path) -> int:
+    lines = [
+        "# Auto-generated by distribute-keys.py — DO NOT COMMIT",
+        "# Sourced by shell rc. Mode 0600.",
+        "",
+    ]
+    count = 0
+    for auth_key, api_key in sorted(keys.items()):
+        # Escape double-quotes in key values for shell
+        safe = api_key.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+        lines.append(f'export {env_name(auth_key)}="{safe}"')
+        count += 1
+    lines.append("")
+    atomic_write(path, "\n".join(lines))
+    return count
+
+
+def ensure_rc_sources(env_path: Path) -> list[str]:
+    """Ensure shell rc files source the env file. Returns list of rc files touched."""
+    source_line = f'[ -f "{env_path}" ] && . "{env_path}"'
+    marker = "# agentic-api-keys (sync-agentic-stack)"
+    touched: list[str] = []
+    for rc_name in (".zshrc", ".bashrc", ".profile"):
+        rc = HOME / rc_name
+        if not rc.exists():
+            continue
+        content = rc.read_text(encoding="utf-8")
+        if marker in content or str(env_path) in content:
+            continue
+        if DRY_RUN:
+            touched.append(rc_name)
+            continue
+        addition = f"\n{marker}\n{source_line}\n"
+        # Don't chmod 600 the whole rc — keep original mode, just append
+        mode = rc.stat().st_mode & 0o777
+        new_content = content.rstrip() + addition
+        fd, tmp = tempfile.mkstemp(dir=str(rc.parent), prefix=f".{rc.name}.")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(new_content)
+            os.chmod(tmp, mode)
+            os.replace(tmp, rc)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        touched.append(rc_name)
+    return touched
+
+
+# ---------------------------------------------------------------------------
+# ZCode (optional, Mac)
+# ---------------------------------------------------------------------------
+def patch_zcode(keys: dict[str, str], path: Path) -> int:
+    if not path.exists():
+        return 0
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    provs: dict[str, Any] = data.setdefault("provider", {})
+    count = 0
+    for auth_key, api_key in keys.items():
+        base = BASE_URLS.get(auth_key, "")
+        pid = f"builtin:{auth_key}"
+        if pid in provs and isinstance(provs[pid], dict):
+            deep_set(provs[pid], ["options", "apiKey"], api_key)
+            if base:
+                deep_set(provs[pid], ["options", "baseURL"], base)
+        else:
+            provs[pid] = {
+                "name": auth_key,
+                "kind": "openai" if auth_key != "google" else "google",
+                "options": {"apiKey": api_key, "baseURL": base} if base else {"apiKey": api_key},
+                "enabled": True,
+                "source": "custom",
+            }
+        count += 1
+    atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False))
+    return count
+
+
+def main() -> int:
     try:
         auth = json.load(sys.stdin)
     except json.JSONDecodeError as e:
         print(f"ERROR: invalid auth.json from stdin: {e}", file=sys.stderr)
-        sys.exit(1)
+        return 1
+
+    keys = load_api_keys(auth)
+    if not keys:
+        print("No API keys found (after excluding OAuth)")
+        return 0
+
+    if DRY_RUN:
+        print(f"[dry-run] Would distribute {len(keys)} API key(s): {', '.join(sorted(keys))}")
+
+    results: list[tuple[str, int]] = []
+
+    n = patch_opencode(keys, HOME / ".config/opencode/opencode.json")
+    results.append(("opencode.json", n))
+
+    n = patch_kilo(keys, HOME / ".config/kilo/kilo.jsonc")
+    results.append(("kilo.jsonc", n))
+
+    n = patch_crush(keys, HOME / ".config/crush/crush.json")
+    results.append(("crush.json", n))
+
+    n = patch_codex(keys, HOME / ".codex/config.toml")
+    results.append(("codex/config.toml", n))
+
+    env_path = HOME / ".config/agentic-api-keys.env"
+    n = patch_env_file(keys, env_path)
+    results.append(("agentic-api-keys.env", n))
+
+    rc_touched = ensure_rc_sources(env_path)
+    if rc_touched:
+        print(f"  shell rc sourced: {', '.join(rc_touched)}")
+
+    n = patch_zcode(keys, HOME / ".zcode/v2/config.json")
+    results.append(("zcode/v2/config.json", n))
 
     total = 0
-    results = []
-
-    oc_path = os.path.join(HOME, ".config/opencode/opencode.json")
-    c = patch_opencode(auth, oc_path)
-    results.append(("opencode.json", c))
-    total += c
-
-    kilo_path = os.path.join(HOME, ".config/kilo/kilo.jsonc")
-    c = patch_kilo(auth, kilo_path)
-    results.append(("kilo.jsonc", c))
-    total += c
-
-    crush_path = os.path.join(HOME, ".config/crush/crush.json")
-    c = patch_crush(auth, crush_path)
-    results.append(("crush.json", c))
-    total += c
-
     for name, count in results:
-        print(f"  {name}: {count} key(s) patched")
-    touched = len([r for r in results if r[1] > 0])
-    print(f"Total: {total} keys distributed across {touched} file(s)")
+        print(f"  {name}: {count} key(s) {'would be ' if DRY_RUN else ''}patched")
+        total += count
+    touched = sum(1 for _, c in results if c > 0)
+    print(f"Total: {total} key writes across {touched} target(s) ({len(keys)} unique API keys)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
