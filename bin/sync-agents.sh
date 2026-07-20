@@ -315,6 +315,24 @@ sync_managed_agents() {
 }
 sync_managed_agents
 
+# ── pi extensions (single source: pi-extensions/<name>/ under this repo) ──
+# Symlink each managed pi extension so edits happen ONLY here. Non-managed
+# extensions (subagent, plan-mode — copied from pi's examples/) are left alone.
+sync_pi_extensions() {
+  local ext_src="$AIS_HOME/pi-extensions"
+  [ -d "$ext_src" ] || { skip "pi-extensions/ missing from source"; return 0; }
+  local pi_ext="$HOME/.pi/agent/extensions"
+  [ -d "$HOME/.pi/agent" ] || { skip "pi not present"; return 0; }
+  case "$MODE" in apply) mkdir -p "$pi_ext" ;; esac
+  local name d
+  for d in "$ext_src"/*/; do
+    [ -d "$d" ] || continue
+    name="$(basename "$d")"
+    ensure_symlink "${d%/}" "$pi_ext/$name" "pi-ext:$name → pi"
+  done
+}
+sync_pi_extensions
+
 echo
 if [ "$MODE" = "check" ] && [ "$DRIFT" -ne 0 ]; then
   echo "${c_y}drift detected — run 'sync-agents.sh' to apply.${c_r}"; exit 1
