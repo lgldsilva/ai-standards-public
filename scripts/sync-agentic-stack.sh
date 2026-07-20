@@ -481,13 +481,45 @@ step_6_sync_pi() {
   local transformer_remote="$REMOTE_HOME/.config/ai-standards/scripts/opencode-to-pi-agent.py"
   local agents_src_remote="$REMOTE_HOME/.config/ai-standards/agents"
 
-  # 6a. extensions (subagent, plan-mode) — static TS, rsync from local install.
+  # 6a. extensions (subagent, plan-mode, ai-memory) — static TS, rsync from local install.
   info "Syncing pi extensions..."
   if [[ -d "$LOCAL_HOME/.pi/agent/extensions" ]]; then
     run_cmd rsync $RSYNC_OPTS -e "ssh" --delete \
       "$LOCAL_HOME/.pi/agent/extensions/" "$REMOTE_HOST:$remote_pi/extensions/"
   else
     warn "No local ~/.pi/agent/extensions to sync"
+  fi
+
+  # 6a-bis. ai-memory pi hooks (~/.local/share/ai-memory/hooks/pi/*.sh) — derived
+  # from the opencode hooks with agent=pi. The ai-memory install itself is not
+  # synced (it's a third-party package), but the pi/ hooks folder is ours and the
+  # ai-memory extension can't fire without it. Conditional: only if present locally.
+  if [[ -d "$LOCAL_HOME/.local/share/ai-memory/hooks/pi" ]]; then
+    info "Syncing ai-memory pi hooks..."
+    run_cmd rsync $RSYNC_OPTS -e "ssh" --delete \
+      "$LOCAL_HOME/.local/share/ai-memory/hooks/pi/" \
+      "$REMOTE_HOST:$REMOTE_HOME/.local/share/ai-memory/hooks/pi/"
+    # Shared _lib.sh (one level up) — sourced by every harness hook via ../_lib.sh.
+    # Some remotes only ship the lib/ PowerShell folder, not the POSIX _lib.sh.
+    if [[ -f "$LOCAL_HOME/.local/share/ai-memory/hooks/_lib.sh" ]]; then
+      run_cmd rsync $RSYNC_OPTS -e "ssh" \
+        "$LOCAL_HOME/.local/share/ai-memory/hooks/_lib.sh" \
+        "$REMOTE_HOST:$REMOTE_HOME/.local/share/ai-memory/hooks/_lib.sh"
+    fi
+    # hook.env (URL + AUTH_TOKEN, mode 600) — the pi extension reads it via
+    # loadHookEnv(); without it the hooks POST unauthenticated and the server
+    # rejects. Deploy like auth.json (step 4): scp over SSH, never on argv/logs.
+    if [[ -f "$LOCAL_HOME/.local/share/ai-memory/hook.env" ]]; then
+      info "Deploying ai-memory hook.env (mode 600)..."
+      if ! $DRY_RUN; then
+        ssh "$REMOTE_HOST" "mkdir -p '$REMOTE_HOME/.local/share/ai-memory'"
+        scp -q "$LOCAL_HOME/.local/share/ai-memory/hook.env" "$REMOTE_HOST:$REMOTE_HOME/.local/share/ai-memory/hook.env.tmp"
+        ssh "$REMOTE_HOST" "chmod 600 '$REMOTE_HOME/.local/share/ai-memory/hook.env.tmp' && mv '$REMOTE_HOME/.local/share/ai-memory/hook.env.tmp' '$REMOTE_HOME/.local/share/ai-memory/hook.env'"
+        log "ai-memory hook.env deployed (mode 600)"
+      else
+        warn "[DRY-RUN] ai-memory hook.env"
+      fi
+    fi
   fi
 
   # 6b. workflow prompts (implement, scout-and-plan, implement-and-review).
