@@ -135,9 +135,16 @@ step_1_sync_standards() {
   local remote_standards="$REMOTE_HOME/.config/ai-standards"
   local local_standards="$LOCAL_HOME/.config/ai-standards"
 
-  # Ensure remote has the repo (or git pull)
-  info "Ensuring ai-standards repo on remote..."
-  run_remote bash -c "'if [[ -d $remote_standards/.git ]]; then cd $remote_standards && git pull --rebase 2>&1 | tail -3; else echo \"NOT A GIT REPO — will rsync\"; fi'"
+  # Ensure remote mirrors origin/main cleanly. The rsync below is the source of
+  # truth for file content; git here only needs to mirror origin/main so future
+  # `git status`/pulls stay consistent. Use fetch + reset --hard instead of
+  # pull --rebase: pull FAILS when a prior rsync left unstaged changes (e.g. a
+  # locally-modified file not yet committed), silently desyncing the remote git
+  # state behind the rsync'd files. reset --hard discards those (they get
+  # re-created by rsync) and aligns cleanly. Untracked files (ref/...) are NOT
+  # touched by reset --hard, so they survive.
+  info "Ensuring ai-standards repo on remote (fetch + reset --hard origin/main)..."
+  run_remote bash -c "'if [[ -d $remote_standards/.git ]]; then cd $remote_standards && git fetch origin 2>&1 | tail -2; git reset --hard origin/main 2>&1 | tail -2; else echo \"NOT A GIT REPO — will rsync\"; fi'"
 
   # Rsync local ai-standards to remote (keep .git in sync)
   info "Rsyncing ai-standards..."
