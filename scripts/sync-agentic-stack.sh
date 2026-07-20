@@ -57,7 +57,7 @@ run_cmd() {
     return 0
   fi
   cmd "$*"
-  "$@"
+  "$@" </dev/null
 }
 
 run_remote() {
@@ -66,7 +66,10 @@ run_remote() {
     return 0
   fi
   cmd "ssh $REMOTE_HOST: $*"
-  ssh "$REMOTE_HOST" "$@"
+  # -n redirects ssh stdin from /dev/null so it does NOT drain the enclosing
+  # while-read loop's stream (classic bug: loops over `read` that run ssh inside
+  # exit after the first item because ssh consumed the rest of stdin).
+  ssh -n "$REMOTE_HOST" "$@"
 }
 
 rewrite_path() {
