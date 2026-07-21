@@ -568,6 +568,32 @@ step_6_sync_pi() {
       warn "[DRY-RUN] pi settings.json with path rewrite"
     fi
   fi
+
+  # 6e. auth.json (provider credentials: OAuth tokens + apiKeys) — the file pi
+  # reads to show providers as "linked" and to authenticate requests. WITHOUT it
+  # the remote shows 0-1 providers linked even though settings.json is correct.
+  # Contains secrets (apiKeys) — deploy like hook.env: scp over SSH, mode 600,
+  # never expose on argv/logs.
+  info "Deploying pi auth.json (provider credentials, mode 600)..."
+  if [[ -f "$LOCAL_HOME/.pi/agent/auth.json" ]]; then
+    if ! $DRY_RUN; then
+      scp -q "$LOCAL_HOME/.pi/agent/auth.json" "$REMOTE_HOST:$remote_pi/auth.json.tmp"
+      ssh "$REMOTE_HOST" "chmod 600 '$remote_pi/auth.json.tmp' && mv '$remote_pi/auth.json.tmp' '$remote_pi/auth.json'"
+      log "pi auth.json deployed (mode 600)"
+    else
+      warn "[DRY-RUN] pi auth.json"
+    fi
+  else
+    warn "No local ~/.pi/agent/auth.json to sync"
+  fi
+
+  # 6f. models-store.json (cached model catalog) — keeps the provider/model list
+  # consistent across machines; without it the remote shows a stale/partial list.
+  info "Syncing pi models-store.json..."
+  if [[ -f "$LOCAL_HOME/.pi/agent/models-store.json" ]]; then
+    run_cmd rsync $RSYNC_OPTS -e "ssh" \
+      "$LOCAL_HOME/.pi/agent/models-store.json" "$REMOTE_HOST:$remote_pi/models-store.json"
+  fi
 }
 
 ###############################################################################
