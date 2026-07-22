@@ -719,6 +719,34 @@ step_7_verify() {
     fi
   done
 
+  # Check pi agent config on remote
+  info "Checking pi agent config..."
+  for f in \
+    ".pi/agent/settings.json" \
+    ".pi/agent/models.json" \
+    ".pi/agent/presets.json" \
+    ".pi/agent/mcp.json" \
+    ".pi/agent/auth.json" \
+    ".pi/agent/npm/package.json"
+  do
+    if ssh "$REMOTE_HOST" "test -f '$REMOTE_HOME/$f'" 2>/dev/null; then
+      log "  PI OK: $f"
+    else
+      warn "  PI MISSING: $f"
+      ((exit_code++))
+    fi
+  done
+
+  # Check pi agents dir
+  if ssh "$REMOTE_HOST" "test -d '$REMOTE_HOME/.pi/agent/agents'" 2>/dev/null; then
+    local pi_agents
+    pi_agents=$(ssh "$REMOTE_HOST" "ls -1 '$REMOTE_HOME/.pi/agent/agents' 2>/dev/null | wc -l | tr -d ' '" 2>/dev/null || echo "0")
+    log "  PI agents: $pi_agents"
+  else
+    warn "  PI DIR MISSING: .pi/agent/agents"
+    ((exit_code++))
+  fi
+
   if [[ $exit_code -gt 0 ]]; then
     err "$exit_code verification check(s) failed"
   else
