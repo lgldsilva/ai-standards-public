@@ -46,6 +46,7 @@ an explicit exception is registered.
 |---|---|---|
 | Semantic search (semidx) | [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md) |
 | Sonar CE in CI (ephemeral + artifacts) | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
+| ai-memory ops (CLI, hooks, markers, LLM) | [ref/86-ai-memory-ops.md](~/.config/ai-standards/ref/86-ai-memory-ops.md) |
 | RTK and caveman (token economy) | [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md) |
 
 ### Agent Skills (source of truth — synced into agent homes)
