@@ -594,6 +594,72 @@ step_6_sync_pi() {
     run_cmd rsync $RSYNC_OPTS -e "ssh" \
       "$LOCAL_HOME/.pi/agent/models-store.json" "$REMOTE_HOST:$remote_pi/models-store.json"
   fi
+
+  # 6g. models.json (custom providers: kilo-gateway, alibaba, ollama, etc.) —
+  # declares OpenAI/Anthropic-compatible backends not shipped as built-in.
+  # Without it the remote loses every custom provider and its models.
+  # NOTE: provider apiKey fields may reference LOCAL paths (e.g. kilo-gateway
+  # reads ~/.local/share/kilo/auth.json via a python one-liner). Those commands
+  # silently no-op on remotes where the source file is absent — pi just marks the
+  # provider unavailable, no crash. Safe to sync verbatim.
+  info "Syncing pi models.json (custom providers)..."
+  if [[ -f "$LOCAL_HOME/.pi/agent/models.json" ]]; then
+    run_cmd rsync $RSYNC_OPTS -e "ssh" \
+      "$LOCAL_HOME/.pi/agent/models.json" "$REMOTE_HOST:$remote_pi/models.json"
+  else
+    warn "No local ~/.pi/agent/models.json to sync"
+  fi
+
+  # 6h. presets.json (named model+thinking+tools bundles: plan/implement/fast/
+  # explore/…). Without it /preset and Ctrl+P cycling lose every preset.
+  info "Syncing pi presets.json..."
+  if [[ -f "$LOCAL_HOME/.pi/agent/presets.json" ]]; then
+    run_cmd rsync $RSYNC_OPTS -e "ssh" \
+      "$LOCAL_HOME/.pi/agent/presets.json" "$REMOTE_HOST:$remote_pi/presets.json"
+  else
+    warn "No local ~/.pi/agent/presets.json to sync"
+  fi
+
+  # 6i. mcp.json (MCP servers: ai-memory, semidx, zai-mcp-server, …) — pi's own
+  # MCP config. Local semidx command paths are under $LOCAL_HOME (e.g.
+  # /Users/tester/.local/bin/semidx), so apply the same Local→Remote path rewrite
+  # as settings.json (6d). Contains the ai-memory bearer token — deploy over SSH
+  # like auth.json (mode 600), never on argv/logs.
+  info "Deploying pi mcp.json (MCP servers, with path rewrite, mode 600)..."
+  if [[ -f "$LOCAL_HOME/.pi/agent/mcp.json" ]]; then
+    if ! $DRY_RUN; then
+      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.pi/agent/mcp.json" | \
+        ssh "$REMOTE_HOST" "cat > '$remote_pi/mcp.json' && chmod 600 '$remote_pi/mcp.json'"
+      log "pi mcp.json deployed with path rewrite (mode 600)"
+    else
+      warn "[DRY-RUN] pi mcp.json with path rewrite"
+    fi
+  else
+    warn "No local ~/.pi/agent/mcp.json to sync"
+  fi
+
+  # 6j. npm packages (the settings.json `packages` array: pi-subagent-workflows,
+  # @vigolium/piolium, pi-mcp-adapter, pi-web-access, context-mode). Without
+  # these installed under ~/.pi/agent/npm/, the extensions/skills they ship are
+  # invisible and pi logs missing-package warnings on startup.
+  # Idempotent: writes package.json then runs `npm install` (npm skips unchanged
+  # deps). Slow on first run (~60s); quiet on subsequent runs.
+  info "Installing pi npm packages on remote..."
+  if [[ -f "$LOCAL_HOME/.pi/agent/npm/package.json" ]]; then
+    if ! $DRY_RUN; then
+      ssh "$REMOTE_HOST" "mkdir -p '$remote_pi/npm'"
+      scp -q "$LOCAL_HOME/.pi/agent/npm/package.json" "$REMOTE_HOST:$remote_pi/npm/package.json"
+      # --legacy-peer-deps: context-mode pulls better-sqlite3 which has peer-dep
+      # conflicts on some node versions; the flag is harmless when not needed.
+      run_remote bash -c "'cd \"$remote_pi/npm\" && npm install --no-audit --no-fund --legacy-peer-deps'" \
+        && log "pi npm packages installed" \
+        || warn "pi npm install had errors (check remote $remote_pi/npm)"
+    else
+      warn "[DRY-RUN] pi npm install"
+    fi
+  else
+    warn "No local ~/.pi/agent/npm/package.json to sync"
+  fi
 }
 
 ###############################################################################
@@ -652,6 +718,34 @@ step_7_verify() {
       ((exit_code++))
     fi
   done
+
+  # Check pi agent config on remote
+  info "Checking pi agent config..."
+  for f in \
+    ".pi/agent/settings.json" \
+    ".pi/agent/models.json" \
+    ".pi/agent/presets.json" \
+    ".pi/agent/mcp.json" \
+    ".pi/agent/auth.json" \
+    ".pi/agent/npm/package.json"
+  do
+    if ssh "$REMOTE_HOST" "test -f '$REMOTE_HOME/$f'" 2>/dev/null; then
+      log "  PI OK: $f"
+    else
+      warn "  PI MISSING: $f"
+      ((exit_code++))
+    fi
+  done
+
+  # Check pi agents dir
+  if ssh "$REMOTE_HOST" "test -d '$REMOTE_HOME/.pi/agent/agents'" 2>/dev/null; then
+    local pi_agents
+    pi_agents=$(ssh "$REMOTE_HOST" "ls -1 '$REMOTE_HOME/.pi/agent/agents' 2>/dev/null | wc -l | tr -d ' '" 2>/dev/null || echo "0")
+    log "  PI agents: $pi_agents"
+  else
+    warn "  PI DIR MISSING: .pi/agent/agents"
+    ((exit_code++))
+  fi
 
   if [[ $exit_code -gt 0 ]]; then
     err "$exit_code verification check(s) failed"
