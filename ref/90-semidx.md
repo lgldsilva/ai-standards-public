@@ -138,7 +138,69 @@ semidx search --project myapp --query "HTTP routing" --graph --graph-depth 3
 
 ---
 
-## 5. AI Usage Guidelines and Routing (Auto-Index)
+## 5. Code Intelligence (structural queries via dependency graph)
+
+Beyond semantic search (meaning) and grep (literal text), semidx answers
+**relationship** questions — who depends on this, what breaks if I change it,
+what's unused, what symbols changed between refs. These tools read the indexed
+dependency graph (`file_dependencies`) + tree-sitter symbols, surfacing
+cross-file structure no text search can.
+
+> [!IMPORTANT]
+> **Standalone / local mode only.** The code-intelligence tools run against a
+> **local index** (`semidx index --local --project .`). Against the remote
+> server they return an in-band "standalone/local mode only" message (remote
+> HTTP endpoints are pending). To use them in an agent, point the MCP server at
+> a local index.
+
+### The five tools (MCP) / commands (CLI)
+
+| Tool (MCP) | CLI | Answers |
+|---|---|---|
+| `semantic_callers` | `semidx callers <file:line>` | who imports/depends on this symbol's package |
+| `semantic_explain` | `semidx explain <file:line>` | symbol kind/location, deps, importers, related tests |
+| `semantic_impact` | *(MCP-only)* | **blast radius** — transitive reverse deps up to `depth` (default 5, max 10) |
+| `semantic_deadcode` | `semidx dead-code` | unused symbols (`confirmed` safe / `public-api` review) |
+| `semantic_diff` | `semidx diff <ref1>..<ref2>` | new/removed/changed-signature symbols between git refs |
+
+Args (MCP): `project?`, `file`, `line`, plus `depth?` for impact and `ref_range` for diff. `project` defaults to the project enclosing the current directory.
+
+### The impact-before-refactor reflex (do this every time)
+
+Before changing, renaming, deleting, or altering the signature of **any**
+function/type/method — especially one you didn't write — run `semantic_impact`
+on it first. One tool call prevents most refactor regressions:
+
+1. `semantic_impact file=<path> line=<n> depth=5` → see the blast radius.
+2. If many depth-1 files → narrow the change, or plan to update/test each.
+3. After editing: `semantic_diff ref_range=main..HEAD` → confirm you touched
+   exactly the intended symbols.
+
+| Depth-1 callers | Risk |
+|---|---|
+| 0 | safe to change |
+| 1–3 | update each caller in the same change |
+| many | high risk — prefer additive change or a deprecation path |
+
+For exported symbols, even 0 internal callers may have **external** consumers —
+never delete blindly; deprecate instead.
+
+### vs grep and semantic search
+
+- **grep** finds literal call sites only in files you name; use it to pinpoint
+  the call expression *after* `callers`/`impact` point you at the files.
+- **semantic_search** locates a symbol by behavior when you don't know the name;
+  then switch to `callers`/`impact` for the relationships around it.
+
+### Stale search previews
+
+`semantic_search` hits now carry a best-effort `stale` flag (on-disk content
+hash ≠ indexed hash). A `[stale]` hit means the preview may be outdated —
+**re-read the file** before editing. Re-index after large changes.
+
+---
+
+## 6. AI Usage Guidelines and Routing (Auto-Index)
 
 When starting a development session or entering a project, the AI should follow this decision flow:
 
@@ -149,11 +211,12 @@ When starting a development session or entering a project, the AI should follow 
 3. **If the project is not found ("not found" or files = 0):**
    - For small projects (≤ 500 files): Ask the user if they want to index now (takes ~30s). If yes, run `semidx index --project .`.
    - For large projects (> 500 files): Start indexing in the background (`semidx index --project . &`) and use `grep`/`rg` in the meantime.
-4. **Staleness Check:** Before refactorings or critical searches, verify that the indexed file count matches reality and re-index (`semidx index` or `semidx push`) if outdated.
+4. **Relationship / refactor questions:** Before changing, renaming, deleting, or altering the signature of any function/type/method, run the code-intelligence tools (§5): `semantic_impact` first to see the blast radius, `semantic_callers`/`semantic_explain` to confirm deps and tests, and `semantic_diff main..HEAD` after editing to verify the intended symbols changed. Prefer these over blind edits and over grep when the caller set is not obvious.
+5. **Staleness Check:** Before refactorings or critical searches, verify that the indexed file count matches reality and re-index (`semidx index` or `semidx push`) if outdated. Treat any `semantic_search` hit flagged `[stale]` as a signal to re-read the file from disk before editing.
 
 ---
 
-## 6. Configuration, MCP and semidx Administration
+## 7. Configuration, MCP and semidx Administration
 
 The `semidx` tool has infrastructure features that can be orchestrated:
 
@@ -164,10 +227,15 @@ Persists API keys for embedding providers and the chosen backend in `~/.config/s
 ### B. MCP Integration (`semidx mcp`)
 The `semidx` tool can act as a Model Context Protocol server.
 - Start the MCP server (communication via stdio): `semidx serve` (starts the web API and exposes MCP) or run `semidx mcp serve`.
-- Automatic MCP installation in AI editors/clients (Claude Code, Cursor, Windsurf, VS Code, etc.):
+- Automatic MCP installation in AI editors/clients (Claude Code, Cursor, Windsurf, VS Code, pi, OpenCode, Crush, Copilot, Gemini CLI, etc.):
   ```bash
   semidx mcp install
   ```
+- **Tool surface:** `semantic_search`, `semantic_status`, `semantic_projects`,
+  `semantic_reindex`, `semantic_ask` (RAG), plus the five code-intelligence tools
+  `semantic_callers`, `semantic_explain`, `semantic_impact`, `semantic_deadcode`,
+  `semantic_diff` (see §5 — standalone/local only). Search results carry a
+  best-effort `stale`/`indexed_at` freshness signal.
 
 ### C. Skill Installation (`semidx skills`)
 semidx comes with built-in skills that teach agents how to use it.
