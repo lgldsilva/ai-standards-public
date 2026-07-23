@@ -77,10 +77,11 @@ deploy_script() {
 # Ensures symlink dest → src (idempotent). Preferred when the agent does NOT expand
 # @import and needs the actual AGENTS.md content (e.g.: Grok).
 # Also used for skill directories: if DEST is a real dir/file, it is backed up
-# (mv → .ais-bak.<ts>) and replaced by a symlink to SRC.
+# under sibling .ais-bak/ (hidden — agents must not discover it as a skill) and
+# replaced by a symlink to SRC.
 # Args: SRC DEST LABEL
 ensure_symlink() {
-  local src="$1" dest="$2" label="$3" cur bak
+  local src="$1" dest="$2" label="$3" cur bak bak_dir
   [ -e "$src" ] || { chg "$label: source not present ($src)"; return 0; }
   if [ -L "$dest" ]; then
     cur="$(readlink "$dest" 2>/dev/null || true)"
@@ -92,7 +93,11 @@ ensure_symlink() {
     apply)
       mkdir -p "$(dirname "$dest")"
       if [ -e "$dest" ] || [ -L "$dest" ]; then
-        bak="${dest}.ais-bak.$(date +%Y%m%d%H%M%S)"
+        # Keep backups in a hidden dir so skill roots do not expose them as
+        # duplicate skills (agents index every */SKILL.md under the root).
+        bak_dir="$(dirname "$dest")/.ais-bak"
+        mkdir -p "$bak_dir"
+        bak="$bak_dir/$(basename "$dest").$(date +%Y%m%d%H%M%S)"
         mv "$dest" "$bak"
         chg "$label: backed up previous → $bak"
       fi
@@ -257,7 +262,7 @@ sync_managed_skills() {
     return 0
   fi
 
-  local name skill_src root dest
+  local name skill_src root dest orphan
   for skill_src in "$skills_src"/*/; do
     [ -d "$skill_src" ] || continue
     [ -f "${skill_src}SKILL.md" ] || continue
@@ -270,6 +275,20 @@ sync_managed_skills() {
       # Point the skill directory (or SKILL.md) at the source tree.
       # Prefer symlink of the whole skill dir → $AIS_HOME/skills/<name>
       ensure_symlink "${skill_src%/}" "$dest" "skill:$name → $(basename "$root")"
+    done
+  done
+
+  # Remove legacy sibling backups left by older syncs (name.ais-bak.<ts>/).
+  # Those directories contain SKILL.md and are indexed as duplicate skills.
+  for root in "${roots[@]}"; do
+    [ -d "$root" ] || continue
+    for orphan in "$root"/*.ais-bak.*; do
+      [ -e "$orphan" ] || continue
+      case "$MODE" in
+        check) chg "orphan skill backup needs removal: $orphan" ;;
+        dry)   chg "orphan skill backup (dry-run): would rm -rf $orphan" ;;
+        apply) rm -rf "$orphan" && chg "removed orphan skill backup → $orphan" ;;
+      esac
     done
   done
 }
