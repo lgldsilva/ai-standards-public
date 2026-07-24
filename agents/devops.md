@@ -20,8 +20,8 @@ permission:
     "jq *": allow
     "yq *": allow
   edit: deny
-model: zai-coding-plan/glm-5.2
-variant: max
+model: openai/gpt-5.6-terra
+variant: high
 ---
 
 # DevOps — Homelab e CI/CD
