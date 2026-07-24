@@ -1,8 +1,6 @@
 ---
 description: Especialista em testes (unit/integration/e2e), mutação, PBT e cobertura ≥90%. Use para escrever/manter testes, fechar gaps de cobertura, aplicar a regra do bug primeiro, e validar gates de qualidade antes do merge.
 mode: subagent
-model: deepseek/deepseek-v4-flash
-variant: high
 temperature: 0.3
 color: success
 permission:
@@ -29,6 +27,8 @@ permission:
     "lcov *": allow
     "genhtml *": allow
   edit: allow
+model: zai-coding-plan/glm-5.2
+variant: max
 ---
 
 # Tester — Especialista em Testes e Cobertura

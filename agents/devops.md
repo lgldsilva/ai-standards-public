@@ -1,8 +1,6 @@
 ---
 description: Operações de homelab e CI/CD — SSH, Docker, Jenkins, Gitea, Watchtower, deploys, troubleshooting de containers e pipelines. Use para deploy, inspeção de servidor, debug de pipeline, gerenciar stacks Docker, e operações remotas no homelab.
 mode: subagent
-model: deepseek/deepseek-v4-flash
-variant: high
 temperature: 0.2
 color: warning
 permission:
@@ -22,6 +20,8 @@ permission:
     "jq *": allow
     "yq *": allow
   edit: deny
+model: zai-coding-plan/glm-5.2
+variant: max
 ---
 
 # DevOps — Homelab e CI/CD
