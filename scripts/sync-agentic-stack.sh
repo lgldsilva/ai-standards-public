@@ -156,6 +156,15 @@ step_1_sync_standards() {
     --filter "exclude .git" \
     --filter "exclude .gitignore" \
     "$local_standards/" "$REMOTE_HOST:$remote_standards/"
+
+  # 1b. Mirror do repo opencode-config (matriz/presets/testes) no remote.
+  # Sem isso, model-matrix.py/generate-presets.py/tests ficavam presos na
+  # versao antiga em cada maquina (so opencode.json/skills/keys sincronizavam).
+  # reset --hard alinha com origin/main; arquivos gitignored (opencode.json,
+  # .provider-status.json, caches) nao sao tocados.
+  local remote_oc="$REMOTE_HOME/.config/opencode"
+  info "Ensuring opencode-config repo on remote (fetch + reset --hard origin/main)..."
+  run_remote bash -c "'if [[ -d $remote_oc/.git ]]; then cd $remote_oc && git fetch origin 2>&1 | tail -2; git reset --hard origin/main 2>&1 | tail -2; else echo \"NOT A GIT REPO — pulando mirror opencode-config\"; fi'"
 }
 
 ###############################################################################
