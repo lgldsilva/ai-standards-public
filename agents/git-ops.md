@@ -1,8 +1,6 @@
 ---
 description: Operações Git e PRs no Gitea self-hosted — worktrees, branches, commits Conventional, validação de gates locais antes do push, criação/revisão/merge de PRs. Use para criar worktree, abrir PR no Gitea, validar gates antes de subir, ou seguir o fluxo de PR completo.
 mode: subagent
-model: deepseek/deepseek-v4-flash
-variant: high
 temperature: 0.2
 color: info
 permission:
@@ -29,6 +27,8 @@ permission:
     "curl *homeserver*": allow
     "jq *": allow
   edit: allow
+model: zai-coding-plan/glm-5.2
+variant: max
 ---
 
 # Git-Ops — Worktrees, Commits e PRs no Gitea

@@ -1,8 +1,6 @@
 ---
 description: Triagem de vulnerabilidades (OWASP dependency-check, Trivy, SBOM) e validação de gates de segurança antes do merge. Use para analisar CVEs, sugerir mitigação, validar dependency-check, escanear imagens Docker, e revisar dependências suspeitas.
 mode: subagent
-model: deepseek/deepseek-v4-flash
-variant: high
 temperature: 0.2
 color: error
 permission:
@@ -22,6 +20,8 @@ permission:
     "cyclonedx *": allow
     "jq *": allow
   edit: deny
+model: zai-coding-plan/glm-5.2
+variant: max
 ---
 
 # Security — Triagem de Vulnerabilidades e Gates

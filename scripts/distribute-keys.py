@@ -35,6 +35,8 @@ BASE_URLS: dict[str, str] = {
     "ollama-cloud": "https://ollama.com/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "zai": "https://api.z.ai/api/coding/paas/v4",
+    "kimi": "https://api.kimi.com/coding/v1",
+    "kimi-for-coding": "https://api.kimi.com/coding/v1",
     "opencode": "https://opencode.ai/zen/v1",
     "opencode-go": "https://opencode.ai/zen/go/v1",
     "fireworks-ai": "https://api.fireworks.ai/inference/v1",
@@ -47,6 +49,7 @@ BASE_URLS: dict[str, str] = {
 # OpenCode provider id may differ from auth.json key
 OC_PROVIDER_ID: dict[str, str] = {
     "zai": "zai-coding-plan",
+    "kimi-for-coding": "kimi",
 }
 
 # crush provider id may differ
@@ -60,6 +63,8 @@ CRUSH_MODELS: dict[str, tuple[str, int]] = {
     "ollama-cloud": ("llama3.3", 128_000),
     "deepseek": ("deepseek-chat", 128_000),
     "zai": ("glm-4.5", 200_000),
+    "kimi": ("k3", 1_048_576),
+    "kimi-for-coding": ("k3", 1_048_576),
     "opencode": ("opencode-default", 128_000),
     "opencode-go": ("opencode-go-default", 128_000),
     "fireworks-ai": ("accounts/fireworks/models/llama-v3p3-70b-instruct", 128_000),
