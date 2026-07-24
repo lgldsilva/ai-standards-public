@@ -211,7 +211,7 @@ step_2_sync_skills() {
         log "Directory: $skill"
       fi
     fi
-    ((count++))
+    ((++count))
   done < <(ls -1 "$local_agents" | grep -v '^\.')
 
   info "Processed $count skills"
