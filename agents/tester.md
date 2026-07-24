@@ -27,8 +27,8 @@ permission:
     "lcov *": allow
     "genhtml *": allow
   edit: allow
-model: zai-coding-plan/glm-5.2
-variant: max
+model: openai/gpt-5.6-terra
+variant: high
 ---
 
 # Tester — Especialista em Testes e Cobertura

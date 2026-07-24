@@ -27,8 +27,8 @@ permission:
     "curl *homeserver*": allow
     "jq *": allow
   edit: allow
-model: zai-coding-plan/glm-5.2
-variant: max
+model: openai/gpt-5.6-terra
+variant: high
 ---
 
 # Git-Ops — Worktrees, Commits e PRs no Gitea
