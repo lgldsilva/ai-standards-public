@@ -6,7 +6,7 @@ umask 077
 REMOTE_USER="owner"
 REMOTE_HOST="${REMOTE_HOST:-homeserver}"
 REMOTE_SSH="${REMOTE_SSH:-homeserver}"
-REMOTE_HOME="/home/owner"
+REMOTE_HOME="${REMOTE_HOME:-/home/owner}"
 LOCAL_HOME="$HOME"
 SCRIPT_NAME=$(basename "$0")
 DRY_RUN=false
@@ -244,10 +244,18 @@ step_3_sync_configs() {
     return 0
   fi
 
-  # 3a: opencode.json — use cat to preserve JSON exactly
+  # 3a: opencode.json — path rewrite (mesmo padrao do kilo/crush) p/ suportar
+  # alvos com home diferente (ex.: Mac /Users/tester). JSON preservado: a
+  # substituicao so troca o prefixo $LOCAL_HOME -> $REMOTE_HOME.
   if [[ -f "$LOCAL_HOME/.config/opencode/opencode.json" ]]; then
-    info "Syncing opencode.json..."
-    run_cmd bash -c "cat \"$LOCAL_HOME/.config/opencode/opencode.json\" | ssh \"$REMOTE_HOST\" \"cat > $REMOTE_HOME/.config/opencode/opencode.json\""
+    info "Syncing opencode.json (with path rewrite)..."
+    if ! $DRY_RUN; then
+      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.config/opencode/opencode.json" | \
+        ssh "$REMOTE_HOST" "cat > $REMOTE_HOME/.config/opencode/opencode.json"
+      log "opencode.json synced with path rewrite"
+    else
+      warn "[DRY-RUN] opencode.json with path rewrite"
+    fi
   fi
 
   # 3b: kilo.jsonc — has paths + provider keys
