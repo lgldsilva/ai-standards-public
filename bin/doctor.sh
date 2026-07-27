@@ -19,6 +19,28 @@ else bad "core.hooksPath not set (run bootstrap.sh)"; fi
 db="$(git config --global --get init.defaultBranch || true)"
 [ "$db" = "main" ] && ok "init.defaultBranch = main" || warn "init.defaultBranch = '${db:-<empty>}' (expected: main)"
 
+# Third-party hook installers (lefthook, husky, pre-commit) write into the
+# directory core.hooksPath points at — which is OURS. When that happens the
+# ai-standards hooks are silently replaced and 'no direct commit to main' /
+# 'pull-before-commit' stop working, with no error anywhere.
+if git -C "$AIS_HOME" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if git -C "$AIS_HOME" diff --quiet HEAD -- git-hooks/ 2>/dev/null; then
+    ok "git-hooks/ match HEAD (not clobbered)"
+  else
+    bad "git-hooks/ differ from HEAD — the ai-standards hooks were overwritten."
+    git -C "$AIS_HOME" diff --name-only HEAD -- git-hooks/ | sed 's/^/      /'
+    bad "Likely cause: 'lefthook install' / 'husky install' in another repo."
+    bad "Fix: git -C $AIS_HOME restore --source=HEAD -- git-hooks/"
+    bad "Then use a chained local hook instead (see core/30-git-workflow.md §6)."
+  fi
+  # Stray files a hook installer may have dropped next to ours.
+  for stray in "$AIS_HOME"/git-hooks/*.old "$AIS_HOME"/git-hooks/prepare-commit-msg; do
+    [ -e "$stray" ] || continue
+    git -C "$AIS_HOME" ls-files --error-unmatch "${stray#"$AIS_HOME/"}" >/dev/null 2>&1 \
+      || warn "untracked file in git-hooks/: ${stray#"$AIS_HOME/"} (left by a hook installer?)"
+  done
+fi
+
 echo; echo "Agent propagation (sync --check):"
 "$AIS_HOME/bin/sync-agents.sh" --check || warn "drift detected — run sync-agents.sh"
 

@@ -1,6 +1,6 @@
 # 10 — Persistent Memory (ai-memory)
 
-The MCP server **ai-memory** at `https://aimemory.homeserver.lan` is the long-term
+The MCP server **ai-memory** at `https://aimemory.example.com` is the long-term
 memory for every agent CLI on the owner's machines. Lifecycle hooks capture prompts and
 tool events automatically — **do not write routine notes by hand**.
 

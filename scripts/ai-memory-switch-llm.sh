@@ -90,7 +90,8 @@ if not auth:
 
 allowed = old.get(
     "AI_MEMORY_ALLOWED_HOSTS",
-    "homeserver,homeserver,203.0.113.100,localhost,127.0.0.1,aimemory.homeserver.lan",
+    "homeserver,homeserver,203.0.113.100,localhost,127.0.0.1,"
+    "aimemory.example.com,aimemory.homeserver.lan",
 )
 
 ollama_cloud_key = (

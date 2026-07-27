@@ -60,6 +60,19 @@ Since `core.hooksPath` is global, it overrides the repository's `.git/hooks`. Th
 in this repository **chain** project-local hooks, if they exist
 (`.git/hooks/<nome>.local`, `.husky/<nome>`, or `~/.config/ai-standards/scripts/hooks/<nome>`). See [_lib.sh](~/.config/ai-standards/git-hooks/_lib.sh).
 
+> ⚠️ **Never run `lefthook install` / `husky install` / `pre-commit install` on a machine
+> using these standards.** Those installers write into whatever directory `core.hooksPath`
+> points at — which is `~/.config/ai-standards/git-hooks/`. They **overwrite** the
+> ai-standards hooks with their own shim (keeping a `.old` backup), silently disabling
+> "no direct commit to `main`" and pull-before-commit **in every repository at once**, with
+> no error message. This happened on `homeserver` on 2026-07-24.
+>
+> Use the chaining mechanism above instead: put the project's checks in
+> `.git/hooks/<name>.local` or `.husky/<name>` and let the ai-standards hook call them.
+> `bin/doctor.sh` compares `git-hooks/` against `HEAD` and reports the clobber; if it
+> already happened, restore with
+> `git -C ~/.config/ai-standards restore --source=HEAD -- git-hooks/`.
+
 ## 7. Hook bypass (`AI_STANDARDS_SKIP`) — only with human authorization
 
 `AI_STANDARDS_SKIP=1` **alone does not skip anything**. The skip only occurs if **all** of the following are true:

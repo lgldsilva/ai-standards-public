@@ -37,7 +37,7 @@ no ZCode fica pendente de (a) atualização do servidor para Streamable HTTP, ou
 
 ```
 Settings → MCP (ZCode):
-  ai-memory   http · https://aimemory.homeserver.lan/mcp   fetch failed
+  ai-memory   http · https://aimemory.example.com/mcp   fetch failed
 
 Log (~/.zcode/cli/log/zcode-2026-07-16.jsonl):
   event=mcp.server.failed  error="fetch failed"  transport=http  durationMs≈15
@@ -62,7 +62,7 @@ Comprovado por `curl` e por `node` fetch do sistema, do mesmo host:
 
 ```bash
 # POST que FUNCIONA (HTTP 200) — curl e Node fetch idênticos:
-curl -X POST "https://aimemory.homeserver.lan/mcp" \
+curl -X POST "https://aimemory.example.com/mcp" \
   -H "Authorization: Bearer $TG_TOKEN" \
   -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" \
@@ -79,7 +79,7 @@ content-type: text/event-stream          ← SSE (antes: application/json)
 cache-control: no-cache
 mcp-session-id: <uuid>                   ← presente (antes: ausente)
 strict-transport-security: ...
-x-served-by: aimemory.homeserver.lan
+x-served-by: aimemory.example.com
 ```
 
 O corpo vem como SSE (`data: {"jsonrpc":...}`) e o `protocolVersion` negociado
@@ -106,7 +106,7 @@ nunca responde, o client bloqueia até o timeout.
 
 ```bash
 # 1. initialize → captura session-id
-SID=$(curl -sD - -o /dev/null -X POST "https://aimemory.homeserver.lan/mcp" \
+SID=$(curl -sD - -o /dev/null -X POST "https://aimemory.example.com/mcp" \
   -H "Authorization: Bearer $TOKEN" -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" -H "MCP-Protocol-Version: 2025-06-18" \
   --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"d","version":"0"}}}' \
@@ -114,7 +114,7 @@ SID=$(curl -sD - -o /dev/null -X POST "https://aimemory.homeserver.lan/mcp" \
 
 # 2. GET com session-id → HANG (atinge timeout, imprime 0 bytes)
 timeout 8 curl -s --max-time 8 -w "[%{http_code}]" \
-  -X GET "https://aimemory.homeserver.lan/mcp" \
+  -X GET "https://aimemory.example.com/mcp" \
   -H "Authorization: Bearer $TOKEN" -H "Accept: application/json, text/event-stream" \
   -H "MCP-Protocol-Version: 2025-06-18" -H "mcp-session-id: $SID"
 # → sem saída nenhuma (curl morto pelo timeout)
@@ -161,7 +161,7 @@ stream. Por isso o mesmo servidor conecta normalmente lá.
 // ~/.config/opencode/opencode.json — declaração que FUNCIONA:
 "ai-memory": {
   "type": "remote",
-  "url": "https://aimemory.homeserver.lan/mcp",
+  "url": "https://aimemory.example.com/mcp",
   "enabled": true,
   "headers": { "Authorization": "Bearer ..." }
 }
@@ -193,14 +193,14 @@ O TLS está 100% funcional.
 ```bash
 # 1. TLS/CA OK? (deve dar ssl_verify_result=0)
 curl -sI --max-time 8 -o /dev/null -w "HTTP %{http_code} | ssl=%{ssl_verify_result}\n" \
-  "https://aimemory.homeserver.lan/mcp"
+  "https://aimemory.example.com/mcp"
 
 # 2. Auth OK? (401 sem bearer, 200 com)
-curl -s -o /dev/null -w "%{http_code}\n" "https://aimemory.homeserver.lan/mcp"                 # 401
+curl -s -o /dev/null -w "%{http_code}\n" "https://aimemory.example.com/mcp"                 # 401
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $TOKEN" -X POST ... /mcp      # 200
 
 # 3. Há mcp-session-id na resposta do initialize? (pós-redeploy: SIM)
-curl -sD - -o /dev/null -X POST "https://aimemory.homeserver.lan/mcp" \
+curl -sD - -o /dev/null -X POST "https://aimemory.example.com/mcp" \
   -H "Authorization: Bearer $TOKEN" -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" -H "MCP-Protocol-Version: 2025-06-18" \
   --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"d","version":"0"}}}'
@@ -209,7 +209,7 @@ curl -sD - -o /dev/null -X POST "https://aimemory.homeserver.lan/mcp" \
 # 4. CHAVE: GET de stream trava? (o bug do servidor)
 SID=<pego no passo 3>
 timeout 8 curl -s --max-time 8 -w "[%{http_code}]" \
-  -X GET "https://aimemory.homeserver.lan/mcp" \
+  -X GET "https://aimemory.example.com/mcp" \
   -H "Authorization: Bearer $TOKEN" -H "mcp-session-id: $SID"
 # → sem saída (hang) = bug confirmado. Se respondesse 200+event-stream = ok.
 ```

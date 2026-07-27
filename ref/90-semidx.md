@@ -38,7 +38,7 @@ For the remote server to manage, clone, and keep the Git repository automaticall
 
 ```bash
 # Registers and clones the repository directly on the remote server
-semidx repo add https://gitea.homeserver.lan/owner/repo-name.git
+semidx repo add https://git.example.com/owner/repo-name.git
 ```
 
 ---

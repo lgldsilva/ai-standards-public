@@ -9,8 +9,8 @@ this page is for install, health, and hygiene.
 | Piece | Value |
 |---|---|
 | Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory` |
-| Public MCP / web | `https://aimemory.homeserver.lan` (TLS via reverse proxy) |
-| Direct HTTP API | `http://aimemory.homeserver.lan:49374` (bearer auth) |
+| Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy) |
+| Direct HTTP API | `http://aimemory.example.com:49374` (bearer auth) |
 | Data volume | Docker volume `ai-memory-data` → `/data` |
 | Deploy dir (host) | `~/deploy/ai-memory` as user `owner` |
 | LLM | Ollama on the same host (`AI_MEMORY_LLM_PROVIDER=openai-compat`) |
@@ -18,8 +18,8 @@ this page is for install, health, and hygiene.
 | Auth | Bearer token in `~/.local/share/ai-memory/hook.env` (Mac) and container env |
 
 **CLI vs MCP URL:** the Rust CLI does not use the macOS keychain for TLS. Prefer
-`AI_MEMORY_SERVER_URL=http://aimemory.homeserver.lan:49374` for CLI ops. MCP
-clients keep `https://aimemory.homeserver.lan/mcp` (they trust the
+`AI_MEMORY_SERVER_URL=http://aimemory.example.com:49374` for CLI ops. MCP
+clients keep `https://aimemory.example.com/mcp` (they trust the
 Development CA via system / `NODE_EXTRA_CA_CERTS`).
 
 Development CA on the Mac: `/usr/local/share/ca-certificates/development-ca.crt`
@@ -40,9 +40,9 @@ if [ -f "$HOME/.local/share/ai-memory/hook.env" ]; then
   # shellcheck disable=SC1091
   . "$HOME/.local/share/ai-memory/hook.env"
 fi
-export AI_MEMORY_SERVER_URL="${AI_MEMORY_SERVER_URL:-http://aimemory.homeserver.lan:49374}"
+export AI_MEMORY_SERVER_URL="${AI_MEMORY_SERVER_URL:-http://aimemory.example.com:49374}"
 # AI_MEMORY_AUTH_TOKEN comes from hook.env
-# AI_MEMORY_HOOK_URL stays https://aimemory.homeserver.lan for lifecycle hooks
+# AI_MEMORY_HOOK_URL stays https://aimemory.example.com for lifecycle hooks
 ```
 
 Sanity check:
@@ -62,26 +62,26 @@ Run on the **Mac** (client of the homelab server), with env vars set:
 ```bash
 # MCP (per client)
 ai-memory install-mcp --client claude-code --apply \
-  --server-url "https://aimemory.homeserver.lan/mcp" \
+  --server-url "https://aimemory.example.com/mcp" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN"
 ai-memory install-mcp --client grok --apply \
-  --server-url "https://aimemory.homeserver.lan/mcp" \
+  --server-url "https://aimemory.example.com/mcp" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN"
 ai-memory install-mcp --client opencode --apply \
-  --server-url "https://aimemory.homeserver.lan/mcp" \
+  --server-url "https://aimemory.example.com/mcp" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN"
 
 # Lifecycle hooks — prefer first-party agent names; bake repo-root project strategy
 ai-memory install-hooks --agent claude-code --apply \
-  --server-url "https://aimemory.homeserver.lan" \
+  --server-url "https://aimemory.example.com" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN" \
   --project-strategy repo-root
 ai-memory install-hooks --agent grok --apply \
-  --server-url "https://aimemory.homeserver.lan" \
+  --server-url "https://aimemory.example.com" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN" \
   --project-strategy repo-root
 ai-memory install-hooks --agent opencode --apply \
-  --server-url "https://aimemory.homeserver.lan" \
+  --server-url "https://aimemory.example.com" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN" \
   --project-strategy repo-root
 
@@ -209,7 +209,7 @@ Keys stay in `~/deploy/ai-memory/.env` (`OLLAMA_CLOUD_API_KEY`, `GEMINI_API_KEY`
 
 | Cadence | Action |
 |---|---|
-| Weekly | Open `https://aimemory.homeserver.lan/web` (Basic auth: empty user, token as password) |
+| Weekly | Open `https://aimemory.example.com/web` (Basic auth: empty user, token as password) |
 | Weekly | `ai-memory auto-improve-report --days 14` |
 | Weekly | `ai-memory pending-writes list` (if `require_approval` or failed applies) |
 | Weekly | `ai-memory curator` (report-only) |

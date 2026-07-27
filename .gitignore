@@ -8,3 +8,12 @@ update.log
 
 # Deepwork session state (git-local, tracked via .ignore for OpenCode access)
 .slim/deepwork/
+
+# Backups left behind by sync scripts, migrations and third-party hook
+# installers. The README tells you to run `git add .` — these must never
+# ride along with it.
+*.bak
+*.bak.*
+*.bak-*
+*.old
+.DS_Store

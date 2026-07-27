@@ -102,11 +102,11 @@ project, so it can be resumed in future sessions by any agent.
 
 ### API for creating issues
 ```bash
-GT=$(printf "host=gitea.homeserver.lan\n" | git credential-store get | sed -n 's/^password=//p')
+GT=$(printf "host=git.example.com\n" | git credential-store get | sed -n 's/^password=//p')
 curl -sk -H "Authorization: token $GT" \
   -H "Content-Type: application/json" \
   -d "$PAYLOAD" \
-  "https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>/issues"
+  "https://git.example.com/api/v1/repos/owner/<REPO>/issues"
 ```
 
 ### Exceptions

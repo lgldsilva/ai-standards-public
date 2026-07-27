@@ -1,11 +1,11 @@
 ---
 name: gitea-pr
-description: Create, review, approve, and merge Pull Requests on the self-hosted Gitea (homeserver.lan). CI is Gitea Actions only (Jenkins is decommissioned). Covers pre-push gates (COVER_PKGS / .ai-standards.env), local validate, push with token, PR via Python JSON API, CI status polling, merge authorization, and post-merge deploy gotchas. Multi-language (Go, Node, Java, Rust). Use when the user asks to open/approve/merge a PR, review open PRs, validate gates before pushing, or follow the PR workflow on a project hosted on their Gitea.
+description: Create, review, approve, and merge Pull Requests on the self-hosted Gitea (example.com). CI is Gitea Actions only (Jenkins is decommissioned). Covers pre-push gates (COVER_PKGS / .ai-standards.env), local validate, push with token, PR via Python JSON API, CI status polling, merge authorization, and post-merge deploy gotchas. Multi-language (Go, Node, Java, Rust). Use when the user asks to open/approve/merge a PR, review open PRs, validate gates before pushing, or follow the PR workflow on a project hosted on their Gitea.
 ---
 
 # Gitea PR — homelab playbook
 
-Projects live on **self-hosted Gitea** (`gitea.homeserver.lan`). No `gh`. Everything via **REST API** (+ git). **Never commit/push to `main`** — always a feature branch + PR.
+Projects live on **self-hosted Gitea** (`git.example.com`). No `gh`. Everything via **REST API** (+ git). **Never commit/push to `main`** — always a feature branch + PR.
 
 **CI = Gitea Actions** (`.gitea/workflows/`). **Jenkins is deactivated** — do not trigger `jenkins.homeserver.lan`, do not scaffold new Jenkinsfiles, do not wait on Jenkins webhooks. Older docs/skills that mention Jenkins are historical only.
 
@@ -29,14 +29,14 @@ Projects live on **self-hosted Gitea** (`gitea.homeserver.lan`). No `gh`. Everyt
 ```bash
 GT=$(grep -m1 'Gitea API token:' /Volumes/owner/private-infra/credentials.md \
   | sed 's/.*token: *//' | tr -d ' `')
-API=https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>
+API=https://git.example.com/api/v1/repos/owner/<REPO>
 # curl always: -sk  (self-signed)
 # Auth header: Authorization: token $GT
 ```
 
 | Context | API base |
 |---|---|
-| Mac / LAN | `https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>` |
+| Mac / LAN | `https://git.example.com/api/v1/repos/owner/<REPO>` |
 | Inside homelab (no DNS) | `http://203.0.113.10:3000/api/v1/repos/owner/<REPO>` (WireGuard IP of Gitea) |
 
 ### macOS git auth gotcha
@@ -44,10 +44,10 @@ API=https://gitea.homeserver.lan/api/v1/repos/owner/<REPO>
 `fatal: failed to store: -25308` is keychain noise — push may still work if the remote URL embeds the token once:
 
 ```bash
-git remote set-url origin "https://owner:${GT}@gitea.homeserver.lan/owner/<REPO>.git"
+git remote set-url origin "https://owner:${GT}@git.example.com/owner/<REPO>.git"
 git push -u origin <branch>
 # scrub token from remote after:
-git remote set-url origin "https://gitea.homeserver.lan/owner/<REPO>.git"
+git remote set-url origin "https://git.example.com/owner/<REPO>.git"
 ```
 
 Do **not** leave the token in `git remote -v` long-term.
@@ -158,7 +158,7 @@ def token():
 def api(repo, method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(
-        f"https://gitea.homeserver.lan/api/v1/repos/owner/{repo}{path}",
+        f"https://git.example.com/api/v1/repos/owner/{repo}{path}",
         data=data,
         headers={"Authorization": f"token {token()}", "Content-Type": "application/json"},
         method=method,

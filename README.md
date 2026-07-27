@@ -58,7 +58,7 @@ standards.env.example← environment variables (Sonar/depcheck); copy to standar
 
 ```bash
 # 1. clone (adjust your Gitea URL)
-git clone https://gitea.homeserver.lan/owner/ai-standards ~/.config/ai-standards
+git clone https://git.example.com/owner/ai-standards ~/.config/ai-standards
 
 # 2. bootstrap: global hooks + standards.env + propagate to agents
 ~/.config/ai-standards/bin/bootstrap.sh          # macOS/Linux
@@ -105,7 +105,7 @@ optional tools and gates configured.
 ### Remote server (homeserver)
 
 ```bash
-ssh owner@203.0.113.100 'git clone https://gitea.homeserver.lan/owner/ai-standards ~/.config/ai-standards && ~/.config/ai-standards/bin/bootstrap.sh'
+ssh owner@203.0.113.100 'git clone https://git.example.com/owner/ai-standards ~/.config/ai-standards && ~/.config/ai-standards/bin/bootstrap.sh'
 ```
 
 ## Maintenance flow (GitOps)
@@ -139,7 +139,7 @@ Run from a machine that already has Gitea credentials (e.g.: the Mac):
 bin/provision-remote.sh owner@203.0.113.100 daily
 ```
 Creates a dedicated **read-only** token, configures the remote to pull from Gitea, and schedules the pull.
-Prerequisites on the remote: repo at `~/.config/ai-standards`, resolve `gitea.homeserver.lan`
+Prerequisites on the remote: repo at `~/.config/ai-standards`, resolve `git.example.com`
 (`/etc/hosts`) and trust the Gitea CA (trust store) — see the homeserver section in INSTALL.
 
 > The `bootstrap` **schedules the pull automatically** on every machine — **launchd** on macOS, **cron** on Linux, **Scheduled Task** on Windows. Default: **`daily`** (3 AM). Configurable:
