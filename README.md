@@ -130,6 +130,7 @@ ai-standards update      # = git pull + sync-agents.sh   (or via cron)
 | `bin/update.sh` | `git pull` + `sync-agents.sh` (scheduling target) |
 | `bin/install-schedule.sh <when>` | Schedules the pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. The bootstrap already calls it (`daily`) |
 | `bin/new-worktree.sh <name>` | Creates worktree **always from an up-to-date `main`** |
+| `bin/spec-init.sh [--check] [path]` | Wires **spec-kit** (Spec-Driven Development) into a project: scaffold, constitution seeded from ai-standards, gate hooks. See [core/85-spec-driven.md](core/85-spec-driven.md) |
 | `bin/bootstrap.sh` | Complete initial installation (includes scheduling) |
 | `bin/provision-remote.sh <user@host> [scale]` | Enables **GitOps** on a remote environment: read-only deploy token + credential + clone + bootstrap |
 
