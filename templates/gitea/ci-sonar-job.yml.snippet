@@ -52,7 +52,7 @@
         run: |
           set -eu
           [ -n "${SONAR_HOSTS_ENTRY:-}" ] && echo "$SONAR_HOSTS_ENTRY" | sudo tee -a /etc/hosts >/dev/null || true
-          : "${SONAR_HOST_URL:=https://sonar.homeserver.lan}"
+          : "${SONAR_HOST_URL:=https://sonar.example.com}"
           export SONAR_HOST_URL
           chmod +x scripts/sonar/sonar-ephemeral.sh scripts/sonar/publish-sonar-pr-artifacts.sh
 
