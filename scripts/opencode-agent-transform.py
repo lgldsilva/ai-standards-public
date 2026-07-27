@@ -1,25 +1,39 @@
 #!/usr/bin/env python3
 """
-opencode-to-pi-agent.py — Transform an opencode agent (.md) into a pi subagent (.md).
+opencode-agent-transform.py — Transform an opencode agent (.md) into another
+harness's subagent format.
 
-Source format (opencode ~/.config/opencode/agents/*.md):
+The canonical source is ai-standards/agents/*.md, written in the opencode shape:
     frontmatter: description, mode, model, variant, temperature, color,
                  permission.{bash,edit,...}
     body: markdown system prompt
 
-Target format (pi ~/.pi/agent/agents/*.md, consumed by the `subagent` extension):
-    frontmatter: name, description, [model], [tools]
-    body: same markdown
+Targets
+-------
+``--target pi``  → ~/.pi/agent/agents/*.md (consumed by the `subagent` extension)
+    frontmatter: name, description, [model]
+    model       kept only if in MODEL_ALLOW (empty ⇒ always dropped), so the
+                subagent falls back to the pi settings defaultModel
+    tools       omitted — pi uses its default toolset; restrict via the
+                permission-gate extension, not inline RBAC
+    DISCARDED:  mode, variant, temperature, color, permission
 
-Field mapping:
-    name        <- filename without .md          (pi requires it; opencode uses the filename)
-    description <- description                   (kept verbatim)
-    model       <- kept only if pi-compatible    (see MODEL_ALLOW) else omitted
-                  → pi falls back to settings defaultModel (glm-5.2)
-    tools       <- omitted                       (pi subagent uses default toolset;
-                  restrict via the permission-gate extension, not inline RBAC)
-    DISCARDED: mode, variant, temperature, color, permission
-               (no pi equivalent; opencode-only or cosmetic/tuning)
+``--target claude`` → ~/.claude/agents/*.md
+    frontmatter: name, description, tools, [color]
+    tools       derived from ``permission.edit``: every agent gets the read/exec
+                base set, and only ``edit: allow`` additionally gets Edit+Write.
+                This is the closest honest mapping — Claude's ``tools`` is a list
+                of tool NAMES, while opencode's ``permission.bash`` is a glob
+                allow-list of shell COMMANDS. That per-command RBAC has no Claude
+                equivalent and is deliberately not faked.
+    color       opencode's semantic names mapped onto Claude's palette
+    model       omitted on purpose: the pinned opencode model
+                (``openai/gpt-5.6-terra``) is not a Claude model id, so the
+                subagent inherits the session model instead of failing to load.
+    DISCARDED:  mode, variant, temperature, permission.bash
+
+In both cases the body is preserved byte for byte — it is already a complete
+system prompt.
 
 YAML parsing is done with a tiny hand-written parser (no PyYAML dependency) that
 understands the opencode agent frontmatter subset: `key: value` pairs, quoted or
@@ -29,11 +43,12 @@ plain scalars are NOT supported — descriptions in this repo are single-line.
 Exit codes:
     0  success
     1  bad usage / missing file / unparseable frontmatter
+    2  --check drift
 
 Usage:
-    opencode-to-pi-agent.py <input.md>                  # write to stdout
-    opencode-to-pi-agent.py <input.md> -o <output.md>   # write to file
-    opencode-to-pi-agent.py <input.md> --check <ref.md> # exit 0 if output == ref
+    opencode-agent-transform.py --target pi <input.md>                  # stdout
+    opencode-agent-transform.py --target claude <input.md> -o <out.md>
+    opencode-agent-transform.py --target pi <input.md> --check <ref.md>
 """
 from __future__ import annotations
 
@@ -47,6 +62,23 @@ from pathlib import Path
 # falls back to the pi settings default. Extend this set if you configure more
 # models in ~/.pi/agent/settings.json that you want agents to pin explicitly.
 MODEL_ALLOW: set[str] = set()
+
+# Claude subagent tool sets. Base = read + execute, which every managed agent
+# needs. Only agents whose opencode frontmatter says ``edit: allow`` also get
+# the mutating tools.
+CLAUDE_TOOLS_BASE = ["Glob", "Grep", "Read", "Bash"]
+CLAUDE_TOOLS_EDIT = ["Edit", "Write"]
+
+# opencode uses semantic colour names; Claude expects palette names.
+# Anything unmapped is dropped rather than guessed.
+CLAUDE_COLOR_MAP = {
+    "info": "blue",
+    "warning": "yellow",
+    "error": "red",
+    "success": "green",
+    "primary": "purple",
+    "secondary": "cyan",
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -136,8 +168,61 @@ def _parse_yaml_block(lines: list[str]) -> dict:
 # --------------------------------------------------------------------------- #
 # Transform
 # --------------------------------------------------------------------------- #
-def transform_agent(src: Path, name: str) -> str:
-    """Read an opencode agent file and return its pi-agent equivalent as text."""
+def _yaml_str(s: str) -> str:
+    # Always double-quote: values contain em dashes, colons, parens, commas.
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+QUOTED_KEYS = ("description", "model")
+
+
+def _render(fields: list[tuple[str, str]], body: str) -> str:
+    lines = [f"{k}: {_yaml_str(v) if k in QUOTED_KEYS else v}" for k, v in fields]
+    # Preserve the body exactly (it is already a complete system prompt).
+    return "---\n" + "\n".join(lines) + "\n---\n" + body.lstrip("\n")
+
+
+def _to_pi(fm: dict, name: str, description: str, body: str) -> str:
+    fields: list[tuple[str, str]] = [("name", name), ("description", description)]
+    model = str(fm.get("model", "")).strip()
+    # Whitelist semantics: keep the model ONLY if it appears in MODEL_ALLOW.
+    # An empty set drops everything so the subagent falls back to the pi
+    # settings defaultModel — safer than forwarding an opencode "provider/model"
+    # string the pi runtime does not recognise.
+    if model and model in MODEL_ALLOW:
+        fields.append(("model", model))
+    return _render(fields, body)
+
+
+def _to_claude(fm: dict, name: str, description: str, body: str) -> str:
+    permission = fm.get("permission")
+    edit = ""
+    if isinstance(permission, dict):
+        edit = str(permission.get("edit", "")).strip().lower()
+
+    tools = list(CLAUDE_TOOLS_BASE)
+    if edit == "allow":
+        tools += CLAUDE_TOOLS_EDIT
+
+    fields: list[tuple[str, str]] = [
+        ("name", name),
+        ("description", description),
+        ("tools", ", ".join(tools)),
+    ]
+    color = CLAUDE_COLOR_MAP.get(str(fm.get("color", "")).strip().lower())
+    if color:
+        fields.append(("color", color))
+    return _render(fields, body)
+
+
+TARGETS = {"pi": _to_pi, "claude": _to_claude}
+
+
+def transform_agent(src: Path, name: str, target: str = "pi") -> str:
+    """Read an opencode agent file and return the <target> equivalent as text."""
+    if target not in TARGETS:
+        raise ValueError(f"unknown target {target!r}; expected one of {sorted(TARGETS)}")
+
     text = src.read_text(encoding="utf-8")
     fm, body = parse_frontmatter(text)
     if not fm:
@@ -147,27 +232,7 @@ def transform_agent(src: Path, name: str) -> str:
     if not description:
         raise ValueError(f"{src}: frontmatter missing 'description'")
 
-    # Build pi frontmatter, preserving insertion order.
-    pi_fm: list[tuple[str, str]] = [("name", name), ("description", description)]
-    model = str(fm.get("model", "")).strip()
-    # Whitelist semantics: keep the model ONLY if it appears in MODEL_ALLOW.
-    # An empty set drops everything so the subagent falls back to the pi
-    # settings defaultModel — safer than forwarding an opencode "provider/model"
-    # string the pi runtime does not recognise.
-    if model and model in MODEL_ALLOW:
-        pi_fm.append(("model", model))
-
-    def _yaml_str(s: str) -> str:
-        # Always double-quote: values contain em dashes, colons, parens, commas.
-        return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-    fm_lines = [
-        f"{k}: {_yaml_str(v) if k in ('description', 'model') else v}"
-        for k, v in pi_fm
-    ]
-    frontmatter = "---\n" + "\n".join(fm_lines) + "\n---"
-    # Preserve the body exactly (it is already a complete system prompt).
-    return frontmatter + "\n" + body.lstrip("\n")
+    return TARGETS[target](fm, name, description, body)
 
 
 # --------------------------------------------------------------------------- #
@@ -176,6 +241,12 @@ def transform_agent(src: Path, name: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
     p.add_argument("input", type=Path, help="opencode agent .md")
+    p.add_argument(
+        "--target",
+        choices=sorted(TARGETS),
+        default="pi",
+        help="output format (default: pi, for backwards compatibility)",
+    )
     p.add_argument("-o", "--output", type=Path, help="write here (default: stdout)")
     p.add_argument(
         "--check",
@@ -190,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
 
     name = args.input.stem
     try:
-        result = transform_agent(args.input, name)
+        result = transform_agent(args.input, name, args.target)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

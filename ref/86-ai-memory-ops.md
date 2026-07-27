@@ -1,5 +1,7 @@
 # 86 — ai-memory operations (homelab)
 
+<!-- ais:blob=exclude — operator runbook: linked from AGENTS.md, not inlined into the instruction blob -->
+
 Operator and setup reference for the owner's ai-memory deployment. Agent **behavior**
 rules live in [core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md);
 this page is for install, health, and hygiene.
