@@ -24,19 +24,42 @@ ok()   { printf '  %s✓%s %s\n' "$c_g" "$c_r" "$*"; }
 skip() { printf '  %s·%s %s\n' "$c_d" "$c_r" "$*"; }
 chg()  { printf '  %s~%s %s\n' "$c_y" "$c_r" "$*"; DRIFT=1; }
 
-# Builds the instruction "blob": AGENTS.md + core/*.md (essential).
-# Stacks/ref are consulted on demand. Written to $AGENTS_EXPANDED so every
-# agent (including those that do not expand @import / follow markdown links)
-# receives the full normative context from a single file.
+# Builds the instruction "blob": AGENTS.md + core/*.md + ref/*.md + stacks/*.md.
+# Written to $AGENTS_EXPANDED so every agent — including the ones that neither
+# expand @import (Grok, Crush) nor follow markdown links — receives the full
+# normative context from a single file.
+#
+# ref/ and stacks/ used to be "on demand via markdown link", which meant they
+# reached nobody outside Claude: principle 7 of AGENTS.md orders semidx before
+# grep, but ref/90-semidx.md never actually arrived. Inlining costs tokens and
+# buys the rules actually being followed.
+#
+# Opt-out: a document whose first lines carry the marker below is linked from
+# AGENTS.md but NOT inlined. Use it for pure operator/runbook material that no
+# session needs up front — not for anything a rule depends on.
+BLOB_EXCLUDE_MARKER='ais:blob=exclude'
+
+append_group() {
+  local title="$1" pattern="$2" f found=0
+  for f in $pattern; do
+    [ -f "$f" ] || continue
+    if head -10 "$f" | grep -qF "$BLOB_EXCLUDE_MARKER"; then continue; fi
+    if [ $found -eq 0 ]; then
+      printf '\n\n---\n\n# %s\n' "$title"
+      found=1
+    fi
+    printf '\n\n---\n\n'
+    cat "$f"
+  done
+}
+
 build_expanded_agents() {
   mkdir -p "$DIST_DIR"
   {
     cat "$AGENTS_FILE"
-    for f in "$AIS_HOME"/core/*.md; do
-      [ -f "$f" ] || continue
-      printf '\n\n---\n\n'
-      cat "$f"
-    done
+    append_group "Core — always applicable" "$AIS_HOME/core/*.md"
+    append_group "References — tools and specific topics" "$AIS_HOME/ref/*.md"
+    append_group "Stack appendices — apply the one matching the project" "$AIS_HOME/stacks/*.md"
   } > "$AGENTS_EXPANDED"
 }
 
@@ -167,6 +190,37 @@ wire_json_statusline() {
   esac
 }
 
+# Points a JSON config at the expanded blob, idempotently, via jq.
+# SET_FILTER receives the blob path as $p and returns the whole new document.
+# Drift is detected by applying the filter and comparing key-sorted documents,
+# so any deviation the filter would correct is caught — not just the one key.
+# The file is written with the UNSORTED result, preserving the user's key order.
+# Args: FILE SET_FILTER LABEL
+wire_json_blob() {
+  local file="$1" set_filter="$2" label="$3" cur new tmp
+  [ -f "$file" ] || { skip "$label not present"; return 0; }
+  if ! command -v jq >/dev/null 2>&1; then
+    chg "$label: jq missing — cannot edit JSON safely"; return 0
+  fi
+  if ! jq -e . "$file" >/dev/null 2>&1; then
+    chg "$label: $file is not plain JSON (comments/jsonc?) — set it manually to $AGENTS_EXPANDED"
+    return 0
+  fi
+  cur="$(jq -S . "$file" 2>/dev/null)"
+  new="$(jq -S --arg p "$AGENTS_EXPANDED" "$set_filter" "$file" 2>/dev/null)" || {
+    chg "$label: jq filter failed"; return 0
+  }
+  [ "$cur" = "$new" ] && { ok "$label already points to the expanded blob"; return 0; }
+  case "$MODE" in
+    check|dry) chg "$label: would point at $AGENTS_EXPANDED" ;;
+    apply)
+      tmp="$(jq --arg p "$AGENTS_EXPANDED" "$set_filter" "$file")" \
+        && printf '%s\n' "$tmp" > "$file" \
+        && chg "$label → expanded blob" ;;
+  esac
+  return 0
+}
+
 # Ensure the expanded instruction blob exists before any agent references it.
 build_expanded_agents
 
@@ -201,38 +255,23 @@ for cand in "$HOME/.config/opencode/opencode.jsonc" "$HOME/.config/opencode/open
   [ -f "$cand" ] && OPENCODE_CFG="$cand" && break
 done
 if [ -n "$OPENCODE_CFG" ]; then
-  if command -v jq >/dev/null 2>&1; then
-    if jq -e . "$OPENCODE_CFG" >/dev/null 2>&1; then
-      cur="$(jq -c '(.instructions // [])' "$OPENCODE_CFG" 2>/dev/null)"
-      want="$(jq -nc --arg p "$AGENTS_EXPANDED" '[$p]')"
-      if [ "$cur" = "$want" ]; then ok "opencode instructions already points to expanded blob"
-      else
-        case "$MODE" in
-          check|dry) chg "opencode.json: would fix instructions[] → $AGENTS_EXPANDED" ;;
-          apply) tmp="$(jq --arg p "$AGENTS_EXPANDED" '.instructions = [$p]' "$OPENCODE_CFG")" \
-                   && printf '%s\n' "$tmp" > "$OPENCODE_CFG" && chg "opencode instructions[] → expanded blob" ;;
-        esac
-      fi
-    else chg "opencode: $OPENCODE_CFG has comments (jsonc) — add manually: \"instructions\":[\"$AGENTS_EXPANDED\"]"; fi
-  else chg "jq missing — cannot safely edit opencode.json"; fi
+  wire_json_blob "$OPENCODE_CFG" '.instructions = [$p]' "opencode instructions[]"
 else skip "opencode not present"; fi
 
 # ── Crush (best-effort: context_paths) ───────────────────────────────────────
 CRUSH_CFG="$HOME/.config/crush/crush.json"
-if [ -f "$CRUSH_CFG" ] && command -v jq >/dev/null 2>&1 && jq -e . "$CRUSH_CFG" >/dev/null 2>&1; then
-  cur="$(jq -c '(.options.context_paths // [])' "$CRUSH_CFG" 2>/dev/null)"
-  want="$(jq -nc --arg p "$AGENTS_EXPANDED" '[$p]')"
-  if [ "$cur" = "$want" ]; then ok "Crush context_paths already points to expanded blob"
-  else
-    case "$MODE" in
-      check|dry) chg "Crush: would fix options.context_paths → $AGENTS_EXPANDED" ;;
-      apply) tmp="$(jq --arg p "$AGENTS_EXPANDED" '.options = ((.options // {}) + {context_paths: [$p]})' "$CRUSH_CFG")" \
-               && printf '%s\n' "$tmp" > "$CRUSH_CFG" && chg "Crush context_paths → expanded blob" ;;
-    esac
-  fi
+if [ -f "$CRUSH_CFG" ]; then
+  wire_json_blob "$CRUSH_CFG" '.options = ((.options // {}) + {context_paths: [$p]})' "Crush context_paths"
 elif [ -d "$HOME/.crush" ] || [ -d "$HOME/.config/crush" ]; then
   skip "Crush present but no editable crush.json — see INSTALL.md (best-effort)"
 else skip "Crush not present"; fi
+
+# ── pi (settings.json: instructions) ─────────────────────────────────────────
+# pi used to point at the raw AGENTS.md (5.9 KB index), so it received the
+# skills, subagents and extensions but none of the core/* rules.
+if [ -d "$HOME/.pi/agent" ]; then
+  wire_json_blob "$HOME/.pi/agent/settings.json" '.instructions = "@\($p)"' "pi instructions"
+else skip "pi not present"; fi
 
 # ── GitHub Copilot CLI (best-effort: instruction copy) ────────────────────
 if [ -d "$HOME/.copilot" ]; then
@@ -241,8 +280,31 @@ if [ -d "$HOME/.copilot" ]; then
   skip "Copilot: generated file at ~/.copilot/copilot-instructions.md (check if CLI reads it — best-effort)"
 else skip "Copilot not present"; fi
 
-# ── Cursor / cagent: manual (see INSTALL.md) ────────────────────────────────
-[ -d "$HOME/.cursor" ] && skip "Cursor: User Rules is UI; per-project via .cursor/rules/ (manual). Grok compat also reads ~/.cursor if enabled."
+# ── Cursor (always-apply rule) ───────────────────────────────────────────────
+# "User Rules" is UI-only, but ~/.cursor/rules/*.mdc with alwaysApply is read on
+# every session. This file used to be hand-written and rsync'd Mac↔Pi, which left
+# a hardcoded /home/owner path on macOS — generating it per machine fixes that.
+if [ -d "$HOME/.cursor" ]; then
+  case "$MODE" in apply) mkdir -p "$HOME/.cursor/rules" ;; esac
+  printf '%s\n' \
+    '---' \
+    'description: ai-standards global instructions — normative engineering standards for every project on this machine' \
+    'alwaysApply: true' \
+    '---' \
+    '' \
+    '# AI Standards (global)' \
+    '' \
+    "Read \`$AGENTS_EXPANDED\` in full before starting any work." \
+    '' \
+    'It is generated by ai-standards and contains AGENTS.md + core/ + ref/ + stacks/:' \
+    'git workflow and Conventional Commits, SOLID and code smells, the test pyramid' \
+    'with coverage >= 90%, SonarQube/OWASP quality gates, homelab CI/CD, and the' \
+    'AI-assisted coding protocol.' \
+    '' \
+    '**Do not edit this file** — it is regenerated by `bin/sync-agents.sh`.' \
+    | deploy_generated "$HOME/.cursor/rules/ai-standards.mdc" "cursor/rules"
+else skip "Cursor not present"; fi
+
 [ -d "$HOME/.cagent" ] && skip "cagent: store-based (manual)"
 
 # ── Statusline (managed scripts) ─────────────────────────────────────────
@@ -261,81 +323,108 @@ else skip "statusline/statusline-command.sh missing from source"; fi
 # Cursor: wiring is in cli-config.json (manual/UI) — here only the script.
 [ -f "$SL_CURSOR" ] && deploy_script "$SL_CURSOR" "$HOME/.cursor/statusline.sh" "cursor/statusline"
 
+# Removes sibling backups left by older syncs (name.ais-bak.<ts>). Agents index
+# every */SKILL.md (or *.md) under these roots, so a leftover backup shows up as
+# a duplicate skill/subagent.
+# Args: DIR
+prune_ais_backups() {
+  local dir="$1" orphan
+  [ -d "$dir" ] || return 0
+  for orphan in "$dir"/*.ais-bak "$dir"/*.ais-bak.*; do
+    [ -e "$orphan" ] || continue
+    case "$MODE" in
+      check) chg "orphan backup needs removal: $orphan" ;;
+      dry)   chg "orphan backup (dry-run): would rm -rf $orphan" ;;
+      apply) rm -rf "$orphan" && chg "removed orphan backup → $orphan" ;;
+    esac
+  done
+}
+
 # ── Agent Skills (single source: skills/<name>/ under this repo) ─────────
-# Claude Code / Grok / generic agents load skills from ~/.claude/skills or
-# ~/.agents/skills. We symlink each managed skill so edits happen ONLY here.
-# Third-party skills (e.g. find-skills, self-learning) are left alone if they
-# are not present under $AIS_HOME/skills/.
+# Every harness that reads a skills root gets the same symlinks, so editing
+# happens ONLY here. Third-party skills (e.g. find-skills, self-learning) are
+# left alone if they are not present under $AIS_HOME/skills/.
 sync_managed_skills() {
   local skills_src="$AIS_HOME/skills"
   [ -d "$skills_src" ] || { skip "skills/ missing from source"; return 0; }
 
-  local roots=()
-  [ -d "$HOME/.claude" ] && roots+=("$HOME/.claude/skills")
-  [ -d "$HOME/.agents" ] && roots+=("$HOME/.agents/skills")
-  # Grok: skills dir if the agent layout exists
-  [ -d "$HOME/.grok" ] && roots+=("$HOME/.grok/skills")
+  # "<harness label>|<root path>". A root is only used when the harness home
+  # exists — we never create a skills dir for a CLI that is not installed.
+  local candidates=(
+    "claude|$HOME/.claude|$HOME/.claude/skills"
+    "agents|$HOME/.agents|$HOME/.agents/skills"
+    "grok|$HOME/.grok|$HOME/.grok/skills"
+    "codex|$HOME/.codex|$HOME/.codex/skills"
+    "copilot|$HOME/.copilot|$HOME/.copilot/skills"
+    "crush|$HOME/.config/crush|$HOME/.config/crush/skills"
+    "opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills"
+  )
+  local labels=() roots=() entry label home root
+  for entry in "${candidates[@]}"; do
+    IFS='|' read -r label home root <<<"$entry"
+    [ -d "$home" ] || continue
+    labels+=("$label"); roots+=("$root")
+  done
 
   if [ "${#roots[@]}" -eq 0 ]; then
-    skip "no agent skill roots present (~/.claude, ~/.agents, ~/.grok)"
+    skip "no agent skill roots present"
     return 0
   fi
 
-  local name skill_src root dest orphan
+  local name skill_src i
   for skill_src in "$skills_src"/*/; do
     [ -d "$skill_src" ] || continue
     [ -f "${skill_src}SKILL.md" ] || continue
     name="$(basename "$skill_src")"
-    for root in "${roots[@]}"; do
-      dest="$root/$name"
+    for i in "${!roots[@]}"; do
       case "$MODE" in
-        apply) mkdir -p "$root" ;;
+        apply) mkdir -p "${roots[$i]}" ;;
       esac
-      # Point the skill directory (or SKILL.md) at the source tree.
-      # Prefer symlink of the whole skill dir → $AIS_HOME/skills/<name>
-      ensure_symlink "${skill_src%/}" "$dest" "skill:$name → $(basename "$root")"
+      # Symlink the whole skill dir → $AIS_HOME/skills/<name>
+      ensure_symlink "${skill_src%/}" "${roots[$i]}/$name" "skill:$name → ${labels[$i]}"
     done
   done
 
-  # Remove legacy sibling backups left by older syncs (name.ais-bak.<ts>/).
-  # Those directories contain SKILL.md and are indexed as duplicate skills.
-  for root in "${roots[@]}"; do
-    [ -d "$root" ] || continue
-    for orphan in "$root"/*.ais-bak.*; do
-      [ -e "$orphan" ] || continue
-      case "$MODE" in
-        check) chg "orphan skill backup needs removal: $orphan" ;;
-        dry)   chg "orphan skill backup (dry-run): would rm -rf $orphan" ;;
-        apply) rm -rf "$orphan" && chg "removed orphan skill backup → $orphan" ;;
-      esac
-    done
-  done
+  for root in "${roots[@]}"; do prune_ais_backups "$root"; done
 }
 sync_managed_skills
 
 # ── Managed agents (subagents): single source $AIS_HOME/agents/<name>.md ──
 # opencode reads the canonical format directly (symlink, same as skills).
-# pi needs a frontmatter transform via scripts/opencode-to-pi-agent.py because
-# the subagent extension expects name/description/[tools]/[model] and has no
-# inline RBAC equivalent (opencode's permission/variant/color are discarded).
+# pi and Claude Code need a frontmatter transform (scripts/opencode-agent-transform.py):
+# each expects a different key set and neither has an inline RBAC equivalent for
+# opencode's permission.bash glob allow-list. See the script's docstring.
 sync_managed_agents() {
   local agents_src="$AIS_HOME/agents"
   [ -d "$agents_src" ] || { skip "agents/ missing from source"; return 0; }
 
   local opencode_agents="$HOME/.config/opencode/agents"
   local pi_agents="$HOME/.pi/agent/agents"
-  local transformer="$AIS_HOME/scripts/opencode-to-pi-agent.py"
-  local has_oc=0 has_pi=0 name f
+  local claude_agents="$HOME/.claude/agents"
+  local transformer="$AIS_HOME/scripts/opencode-agent-transform.py"
+  local has_oc=0 has_pi=0 has_cl=0 name f
   [ -d "$HOME/.config/opencode" ] && has_oc=1
   [ -d "$HOME/.pi/agent" ] && has_pi=1
-  [ $has_oc -eq 0 ] && [ $has_pi -eq 0 ] && { skip "no agent host present (opencode/pi)"; return 0; }
+  [ -d "$HOME/.claude" ] && has_cl=1
+  if [ $has_oc -eq 0 ] && [ $has_pi -eq 0 ] && [ $has_cl -eq 0 ]; then
+    skip "no agent host present (opencode/pi/claude)"; return 0
+  fi
 
   case "$MODE" in
     apply)
       [ $has_oc -eq 1 ] && mkdir -p "$opencode_agents"
       [ $has_pi -eq 1 ] && mkdir -p "$pi_agents"
+      [ $has_cl -eq 1 ] && mkdir -p "$claude_agents"
       ;;
   esac
+
+  # Both transformed targets need python3 + the transformer script.
+  local can_transform=1
+  if [ ! -f "$transformer" ]; then
+    chg "agent transform unavailable: transformer missing ($transformer)"; can_transform=0
+  elif ! command -v python3 >/dev/null 2>&1; then
+    chg "agent transform unavailable: python3 not in PATH"; can_transform=0
+  fi
 
   for f in "$agents_src"/*.md; do
     [ -f "$f" ] || continue
@@ -343,13 +432,23 @@ sync_managed_agents() {
     if [ $has_oc -eq 1 ]; then
       ensure_symlink "$f" "$opencode_agents/$name.md" "agent:$name → opencode"
     fi
+    [ $can_transform -eq 1 ] || continue
     if [ $has_pi -eq 1 ]; then
-      if [ ! -f "$transformer" ]; then
-        chg "agent:$name → pi: transformer missing ($transformer)"; continue
-      fi
-      python3 "$transformer" "$f" | deploy_generated "$pi_agents/$name.md" "agent:$name → pi"
+      python3 "$transformer" --target pi "$f" \
+        | deploy_generated "$pi_agents/$name.md" "agent:$name → pi"
+    fi
+    if [ $has_cl -eq 1 ]; then
+      python3 "$transformer" --target claude "$f" \
+        | deploy_generated "$claude_agents/$name.md" "agent:$name → claude"
     fi
   done
+
+  # Backups from previous syncs sit next to the agents and get indexed as
+  # duplicate subagents (homeserver had 4 visible .ais-bak.<ts> files).
+  [ $has_oc -eq 1 ] && prune_ais_backups "$opencode_agents"
+  [ $has_pi -eq 1 ] && prune_ais_backups "$pi_agents"
+  [ $has_cl -eq 1 ] && prune_ais_backups "$claude_agents"
+  return 0
 }
 sync_managed_agents
 

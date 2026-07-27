@@ -1,0 +1,65 @@
+# .specify/extensions.yml — managed by ai-standards (bin/spec-init.sh).
+#
+# Wires the ai-standards gates into spec-kit's own hook points, so the rules fire
+# INSIDE the SDD flow instead of depending on the agent remembering them. Every
+# speckit-* skill reads this file before running.
+#
+# Each hook resolves to the `spec-kit-gates` skill, distributed to every harness
+# by ai-standards' bin/sync-agents.sh.
+#
+# The command id carries NO dot on purpose. Two code paths render it and they
+# disagree about dots: spec-kit's own HookExecutor only rewrites `.` → `-` for ids
+# starting with `speckit.`, while the agent-facing instructions in every
+# speckit-*/SKILL.md rewrite dots unconditionally. `spec-kit.gates` would resolve
+# to `/spec-kit.gates` in one path and `/spec-kit-gates` in the other; the
+# dotless id gives `/spec-kit-gates` in both.
+#
+# `condition` is deliberately absent from every hook: agents are instructed to
+# SKIP any hook that declares one, leaving evaluation to the HookExecutor.
+#
+# Regenerate/refresh with:  ~/.config/ai-standards/bin/spec-init.sh
+installed: []
+
+settings:
+  auto_execute_hooks: true
+
+hooks:
+  before_plan:
+    - extension: ai-standards
+      command: spec-kit-gates
+      description: Consult ai-memory and semidx before proposing architecture
+      prompt: >-
+        Before designing: query ai-memory (memory_query) for prior decisions,
+        gotchas and rules on this topic, and use semidx semantic search instead of
+        grep to find how the codebase already solves it. Proposing architecture
+        without checking what was already decided is an anti-pattern
+        (core/10-memoria.md; AGENTS.md principle 7).
+      optional: true
+      enabled: true
+      priority: 100
+
+  before_tasks:
+    - extension: ai-standards
+      command: spec-kit-gates
+      description: Register the task breakdown as a Gitea issue
+      prompt: >-
+        The task list about to be generated is a plan. Per core/80-ia-coding.md
+        section 6 it must exist as an issue in Gitea for the project's repository,
+        so any future session or agent can pick it up. Local files under
+        .specify/ and specs/ are working artifacts, not tracking.
+      optional: true
+      enabled: true
+      priority: 100
+
+  before_implement:
+    - extension: ai-standards
+      command: spec-kit-gates
+      description: Run the ai-standards pre-implementation gate
+      prompt: >-
+        Run the ai-standards gate before writing code: confirm the branch is not
+        main and is based on an up-to-date base, and that any bug in scope already
+        has a failing regression test (core/50-testes.md). Whoever implements does
+        not review (core/80-ia-coding.md section 3).
+      optional: false
+      enabled: true
+      priority: 100
