@@ -1,8 +1,10 @@
 # Agent Skills — single source
 
 > **Edit skills only here** (`~/.config/ai-standards/skills/<name>/SKILL.md`).
-> Copies under `~/.claude/skills/`, `~/.agents/skills/`, `~/.grok/skills/` are
-> **symlinks** created by `bin/sync-agents.sh`. Do not maintain parallel trees.
+> Copies under `~/.claude/skills/`, `~/.agents/skills/`, `~/.grok/skills/`,
+> `~/.codex/skills/`, `~/.copilot/skills/`, `~/.config/crush/skills/` and
+> `~/.config/opencode/skills/` are **symlinks** created by `bin/sync-agents.sh`.
+> Do not maintain parallel trees.
 
 ## Layout
 
@@ -25,6 +27,7 @@ points at this tree.
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
 | `semantic-search` | semidx semantic code search |
+| `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries (invoked by `.specify/extensions.yml`) |
 
 Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
 **not** overwritten unless you add a same-named directory under this `skills/`.
