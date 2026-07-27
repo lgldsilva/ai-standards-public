@@ -32,6 +32,7 @@ an explicit exception is registered.
 | 60 | [core/60-qualidade.md](~/.config/ai-standards/core/60-qualidade.md) | SonarQube, OWASP dependency-check, gates |
 | 70 | [core/70-patterns.md](~/.config/ai-standards/core/70-patterns.md) | Design patterns (GoF) and cloud patterns (Azure WAF), 12-factor, observability |
 | 80 | [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) | AI-assisted coding protocol (how the agent operates) |
+| 85 | [core/85-spec-driven.md](~/.config/ai-standards/core/85-spec-driven.md) | Spec-Driven Development (spec-kit): when it pays off, when it is overkill, precedence over the project constitution |
 | 90 | [core/90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) | Heavy session orchestration (orchestrator does not implement, smoke E2E, independent review) |
 
 ### Appendices (consult on demand — only when the project stack matches)
@@ -48,6 +49,7 @@ an explicit exception is registered.
 | Sonar CE in CI (ephemeral + artifacts) | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
 | ai-memory ops (CLI, hooks, markers, LLM) | [ref/86-ai-memory-ops.md](~/.config/ai-standards/ref/86-ai-memory-ops.md) |
 | RTK and caveman (token economy) | [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md) |
+| spec-kit ops (commands, `.specify/`, hooks, limits) | [ref/95-spec-kit.md](~/.config/ai-standards/ref/95-spec-kit.md) |
 
 ### Agent Skills (source of truth — synced into agent homes)
 | Skill | Document |
@@ -58,6 +60,7 @@ an explicit exception is registered.
 | OpenCode history | [skills/opencode-history/SKILL.md](~/.config/ai-standards/skills/opencode-history/SKILL.md) |
 | Project docs | [skills/project-docs/SKILL.md](~/.config/ai-standards/skills/project-docs/SKILL.md) |
 | Semantic search | [skills/semantic-search/SKILL.md](~/.config/ai-standards/skills/semantic-search/SKILL.md) |
+| spec-kit gates | [skills/spec-kit-gates/SKILL.md](~/.config/ai-standards/skills/spec-kit-gates/SKILL.md) |
 
 > Skills are **not** maintained under `~/.claude/skills/` as independent trees.
 > Edit here → `bin/sync-agents.sh` symlinks them to Claude / agents / Grok.
