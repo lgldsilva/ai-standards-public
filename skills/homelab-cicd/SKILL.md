@@ -20,7 +20,7 @@ Sets up **push → Gitea Actions builds/scans/publishes → Watchtower redeploys
 ```
 Gitea push (PR / main) ─► Gitea Actions runner
   test → frontend build → SonarQube(quality gate) → SBOM→Dependency-Track
-  → docker build → Trivy(fail on CRITICAL) → push gitea.homeserver.lan/<owner>/<app>:<variant>
+  → docker build → Trivy(fail on CRITICAL) → push git.example.com/<owner>/<app>:<variant>
                                                               │
                                               Watchtower @ target host ─► pull + recreate (same env)
 ```
@@ -33,10 +33,10 @@ Build + run are **same-arch** when the Actions runner matches the target (homela
 | Thing | Value |
 |---|---|
 | CI | **Gitea Actions** (`.gitea/workflows/`) — Jenkins retired |
-| Gitea + registry | `gitea.homeserver.lan` (push needs token scope `write:package`) |
-| SonarQube | `https://sonar.homeserver.lan` (NOT sonarqube.*) |
-| Dependency-Track API | `https://dependency-track-api.homeserver.lan` |
-| Vault | `https://vault.homeserver.lan` (KV v2 under `secret/<app>`) |
+| Gitea + registry | `git.example.com` (push needs token scope `write:package`) |
+| SonarQube | `https://sonar.example.com` (NOT sonarqube.*) |
+| Dependency-Track API | `https://dependency-track-api.example.com` |
+| Vault | `https://vault.example.com` (KV v2 under `secret/<app>`) |
 | Build host / runner | Gitea Actions runners (was: oracle-desktop Jenkins) |
 | Deploy target (media/app) | homeserver, compose under `/portainer/Files/AppData/Config/<app>/` |
 | Watchtower | already runs on homeserver + oracle hosts (auto-update) |
@@ -64,7 +64,7 @@ Servers talk over WireGuard (`203.0.113.143.x`). Full catalog: `/Volumes/owner/p
    ```yaml
    services:
      <app>:
-       image: gitea.homeserver.lan/<owner>/<app>:<variant>
+       image: git.example.com/<owner>/<app>:<variant>
        labels: [ "com.centurylinklabs.watchtower.enable=true" ]
    ```
    Ensure the host can `docker login` the registry for pulls.

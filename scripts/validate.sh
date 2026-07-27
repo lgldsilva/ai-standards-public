@@ -121,7 +121,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
   echo "  SonarQube preview..."
   REPO=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || echo "project")
   PROJECT_KEY="${REPO}-preview-$(date +%s)"
-  SONAR_URL="${SONAR_URL:-https://sonar.homeserver.lan}"
+  SONAR_URL="${SONAR_URL:-https://sonar.example.com}"
   SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-}"
 
   sonar-scanner \

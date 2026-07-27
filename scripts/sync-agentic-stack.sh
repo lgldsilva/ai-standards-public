@@ -207,7 +207,10 @@ step_2_sync_skills() {
       elif $NO_REMOTE; then
         info "Local only: $skill (symlink → $target)"
       else
-        run_remote bash -c "'ln -sf \"$remote_target\" \"$remote_path_abs\" 2>/dev/null || true'"
+        # -n is mandatory: without it, when $remote_path_abs is already a symlink
+        # to a directory, ln dereferences it and creates the link INSIDE the
+        # target dir (skills/<name>/<name> → itself). Same flag as sync-agents.sh.
+        run_remote bash -c "'ln -sfn \"$remote_target\" \"$remote_path_abs\" 2>/dev/null || true'"
         log "Symlink: $skill → $remote_target"
       fi
     elif [[ -d "$local_path" ]]; then

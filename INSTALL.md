@@ -5,7 +5,7 @@
 This file has been consolidated into the main README. To install on a new machine:
 
 ```bash
-git clone https://gitea.homeserver.lan/owner/ai-standards ~/.config/ai-standards
+git clone https://git.example.com/owner/ai-standards ~/.config/ai-standards
 ~/.config/ai-standards/bin/bootstrap.sh
 ```
 

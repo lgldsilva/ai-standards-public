@@ -69,7 +69,7 @@ into `.gitea/workflows/ci.yml` (adjust stack: Python/Go/Node coverage).
 | Name | Where | Usage |
 |------|------|-----|
 | `SONAR_TOKEN` | repo secret | Sonar authentication |
-| `SONAR_HOST_URL` | user/org var | e.g. `https://sonar.homeserver.lan` |
+| `SONAR_HOST_URL` | user/org var | e.g. `https://sonar.example.com` |
 | `SONAR_HOSTS` | optional var | `/etc/hosts` line if runner DNS fails |
 | `GITEA_TOKEN` / `GITHUB_TOKEN` | secret/runner | Comment + attach on PR |
 

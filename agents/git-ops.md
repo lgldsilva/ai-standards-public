@@ -57,7 +57,7 @@ Se qualquer gate falhar localmente, **não push** — corrija primeiro.
 
 ## PR no Gitea (fonte: skill gitea-pr)
 
-API: `https://gitea.homeserver.lan/api/v1` (externa) ou `http://203.0.113.10:3000/api/v1` (interna).
+API: `https://git.example.com/api/v1` (externa) ou `http://203.0.113.10:3000/api/v1` (interna).
 
 Token: extrair de `/Volumes/owner/private-infra/credentials.md`:
 ```bash
@@ -66,7 +66,7 @@ GT=$(grep -m1 'Gitea API token:' /Volumes/owner/private-infra/credentials.md | s
 
 Criar PR:
 ```bash
-curl -s -X POST "https://gitea.homeserver.lan/api/v1/repos/<owner>/<repo>/pulls" \
+curl -s -X POST "https://git.example.com/api/v1/repos/<owner>/<repo>/pulls" \
   -H "Authorization: token $GT" \
   -H "Content-Type: application/json" \
   -d '{"head":"feat-branch","base":"main","title":"feat: add auth","body":"..."}'

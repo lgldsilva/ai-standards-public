@@ -12,12 +12,12 @@
 #   schedule (optional): daily (default) | weekly | hourly | <N>m | <N>h
 #
 # Pre-requisites on remote: must already have the repo at ~/.config/ai-standards (clone OR rsync copy with .git),
-#   resolve gitea.homeserver.lan (/etc/hosts) and trust the Gitea CA (trust store).
+#   resolve git.example.com (/etc/hosts) and trust the Gitea CA (trust store).
 set -euo pipefail
 
 REMOTE="${1:?uso: provision-remote.sh <user@host> [schedule]}"
 SCHEDULE="${2:-daily}"
-HOST="${GITEA_HOST:-gitea.homeserver.lan}"
+HOST="${GITEA_HOST:-git.example.com}"
 REPO_PATH="${AIS_REMOTE_PATH:-.config/ai-standards}"
 TOKEN_NAME="${AIS_TOKEN_NAME:-ai-standards-deploy-$(echo "$REMOTE" | tr -c 'a-zA-Z0-9' '-')}"
 
