@@ -1,7 +1,5 @@
 # ai-memory + ZCode: `fetch failed` (GET stream trava no servidor)
 
-<!-- ais:blob=exclude — operator runbook: linked from AGENTS.md, not inlined into the instruction blob -->
-
 > Diagnóstico técnico — 2026-07-16 (rev. 2, pós-redeploy). Documenta por que o
 > MCP `ai-memory` conecta no **opencode** mas falha com `fetch failed` no
 > **ZCode**, após a CA interna e o `NODE_EXTRA_CA_CERTS` já estarem corretos.
