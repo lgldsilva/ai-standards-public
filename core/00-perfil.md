@@ -15,7 +15,7 @@ Shared view across all agents. (Dynamic memory lives in ai-memory; see [10-memor
 - **Stacks:** **Java/Spring Boot**, **Go**, **React/Next.js**
 
 ## Infrastructure
-- **homeserver** — `203.0.113.100` (LAN), user `owner`. Docker/Portainer, Gitea (`git.example.com`), ai-memory (`aimemory.example.com`), Ollama (`:11434`). Services live under `*.example.com`; the legacy `*.homeserver.lan` names still resolve, but new code must use the current domain.
+- **homeserver** — `203.0.113.100` (LAN), user `owner`. Docker/Portainer, Gitea (`git.example.com`), ai-memory (`aimemory.example.com`), Ollama (`:11434`).
 - **Oracle Cloud** — `203.0.113.10` (user `ubuntu`).
 - **VS Code Code Tunnel** — `macbookprolan` (https://vscode.dev/tunnel/macbookprolan).
 

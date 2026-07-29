@@ -1,13 +1,13 @@
 ---
 name: gitea-pr
-description: Create, review, approve, and merge Pull Requests on the self-hosted Gitea (example.com). CI is Gitea Actions only (Jenkins is decommissioned). Covers pre-push gates (COVER_PKGS / .ai-standards.env), local validate, push with token, PR via Python JSON API, CI status polling, merge authorization, and post-merge deploy gotchas. Multi-language (Go, Node, Java, Rust). Use when the user asks to open/approve/merge a PR, review open PRs, validate gates before pushing, or follow the PR workflow on a project hosted on their Gitea.
+description: Create, review, approve, and merge Pull Requests on the self-hosted Gitea (git.example.com). CI is Gitea Actions only (Jenkins is decommissioned). Covers pre-push gates (COVER_PKGS / .ai-standards.env), local validate, push with token, PR via Python JSON API, CI status polling, merge authorization, and post-merge deploy gotchas. Multi-language (Go, Node, Java, Rust). Use when the user asks to open/approve/merge a PR, review open PRs, validate gates before pushing, or follow the PR workflow on a project hosted on their Gitea.
 ---
 
 # Gitea PR — homelab playbook
 
 Projects live on **self-hosted Gitea** (`git.example.com`). No `gh`. Everything via **REST API** (+ git). **Never commit/push to `main`** — always a feature branch + PR.
 
-**CI = Gitea Actions** (`.gitea/workflows/`). **Jenkins is deactivated** — do not trigger `jenkins.homeserver.lan`, do not scaffold new Jenkinsfiles, do not wait on Jenkins webhooks. Older docs/skills that mention Jenkins are historical only.
+**CI = Gitea Actions** (`.gitea/workflows/`). **Jenkins is deactivated** — do not trigger `jenkins.example.com`, do not scaffold new Jenkinsfiles, do not wait on Jenkins webhooks. Older docs/skills that mention Jenkins are historical only.
 
 ## End-to-end checklist (do this order)
 
@@ -271,7 +271,7 @@ done
 
 ## 8. Jenkins — decommissioned (do not use)
 
-**Status (2026-07):** Jenkins (`jenkins.homeserver.lan`) is **off**. Agents must:
+**Status (2026-07):** Jenkins (`jenkins.example.com`) is **off**. Agents must:
 
 - **Not** call Jenkins API / crumb / job builds
 - **Not** tell the user to “check Jenkins”
