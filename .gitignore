@@ -3,9 +3,6 @@ standards.env
 update.log
 *.local
 
-# Generated expanded instruction blob (rebuilt by sync-agents.sh)
-.dist/
-
 # Deepwork session state (git-local, tracked via .ignore for OpenCode access)
 .slim/deepwork/
 

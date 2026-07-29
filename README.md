@@ -16,7 +16,7 @@ Here, **you edit in one place** and it propagates to all.
 > ✋ **Edit ONLY the files in this repository.**
 > The versions in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`,
 > `~/.gemini/GEMINI.md`, `~/.config/opencode/opencode.json` etc. are
-> **generated/pointed/symlinked** by `bin/sync-agents.sh`.
+> **generated/pointed/symlinked** by `bin/sync-agents.sh` to the canonical `AGENTS.md`.
 > Editing those copies is wasted work — the next sync overwrites them.
 >
 > **Agent Skills** live under [`skills/`](./skills/) (e.g. `gitea-pr`, `homelab-cicd`).
