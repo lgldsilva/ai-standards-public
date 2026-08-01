@@ -324,7 +324,7 @@ sync_managed_skills() {
     "grok|$HOME/.grok|$HOME/.grok/skills"
     "codex|$HOME/.codex|$HOME/.codex/skills"
     "copilot|$HOME/.copilot|$HOME/.copilot/skills"
-    "crush|$HOME/.config/crush|$HOME/.config/crush/skills"
+    # crush reads ~/.agents/skills/ directly; syncing here would duplicate
     "opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills"
   )
   local labels=() roots=() entry label home root
