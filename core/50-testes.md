@@ -25,7 +25,7 @@ Every business logic needs tests. The concrete commands per language are in the
 - **≥ 90%** **line and branch** coverage (configurable via `COVERAGE_MIN`, default 90).
 - Coverage is a floor, not a target — 100% coverage with weak tests still fails mutation.
 - The `pre-push` hook checks coverage and **blocks** below the minimum (degrades with a warning if the tool is not available).
-- **Per-repo scope (Go):** commit `.ai-standards.env` with `COVER_PKGS` (or `COVERAGE_PKGS`) listing the pure-logic packages that must meet the floor. The hook still race-tests `./...` for correctness; packages with live I/O (TUI, package managers, shell-outs) can stay race-tested without inflating the denominator. Align with CI / Sonar `coverage.exclusions`. Without `COVER_PKGS`, pre-push measures everything except `COVERAGE_EXCLUDE` (default `/(cmd|deploy)/`).
+- Per-stack scope (e.g. Go `COVER_PKGS`): see [stacks/](~/.config/ai-standards/stacks) — pure-logic packages meet the floor; I/O-heavy packages stay race-tested without inflating the denominator. Align with CI / Sonar `coverage.exclusions`.
 
 ## Bug rule: regression test **before** the fix (mandatory)
 Every bug found **requires**, in this order:
@@ -37,10 +37,12 @@ Every bug found **requires**, in this order:
 Never fix a bug without first having a failing test that proves it — without the initial red,
 there is no proof the test catches the defect nor that the fix addresses the right cause.
 
-## "Test before delivering" discipline
-Before declaring a change ready or asking the user for manual testing, **validate it yourself, E2E**:
-build, test suite, and when applicable `curl`/logs/real execution. Report the result
-faithfully — if something failed, say so, with the output.
+## Agent done-gate
+
+Before declaring a change ready or asking the user for manual testing, follow the
+E2E validation protocol in
+[80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §4
+(build, suite, real smoke, honest report).
 
 ## What to always test
 - Happy paths **and** error paths.

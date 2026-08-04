@@ -95,3 +95,23 @@ sonar-scanner -Dsonar.projectKey=<PROJETO>-preview -Dsonar.qualitygate.wait=true
 - Small interfaces, defined at the **consumer** (idiomatic Go ISP).
 - Errors wrapped with context: `fmt.Errorf("...: %w", err)`; never discard `err`.
 - No god packages: one package, one responsibility.
+
+## Deepwork / pre-merge extras (Go)
+
+Generic deepwork ops: [ref/deepwork-ops.md](~/.config/ai-standards/ref/deepwork-ops.md).
+Go-specific:
+
+```bash
+# Full suite before merge — do NOT use -short unless you list what was skipped
+go test -race -shuffle=on ./...
+
+# Exported constructors never referenced outside tests (dead-code smell)
+grep -rn 'func New\|func (' --include='*.go' | grep -v '_test.go'
+
+# Debt markers
+grep -rn '// TODO\|// FIXME\|// deferred\|// HACK\|// placeholder\|// no-op' \
+  --include='*.go' | grep -v '_test.go' | grep -v vendor/
+```
+
+New package under `internal/<new>/` must hit **≥90% coverage before merge**
+(not only after landing on `main`).

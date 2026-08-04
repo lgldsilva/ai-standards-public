@@ -13,24 +13,19 @@ pointing to the server.
   (`NOSONAR`/ADR — see [40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md#code-smells-zero-tolerance-without-justification)).
 - Coverage reported to Sonar matches the floor from [50-testes.md](~/.config/ai-standards/core/50-testes.md) (≥90%).
 
-### Sonar Community Edition on CI (org standard)
+### Sonar Community Edition on CI
 
-The homelab Sonar is **CE** (without real branch/PR analysis). Every repository with a
-Sonar gate in Gitea Actions **must** use the shared standard:
-
-1. **Ephemeral** project on PR (deletes at the end)
-2. **Export** issues to `sonar-out/` (JSON/MD/TXT/(PDF)) **before** deletion
-3. **Downloadable artifacts** on the PR (Gitea attachments) + comment; Actions `upload-artifact@v3` best-effort
-4. **Do not** use `upload-artifact@v4` (broken on Gitea/GHES)
+Homelab Sonar is **CE** (no real branch/PR analysis). Every repo with a Sonar gate
+in Gitea Actions **must** follow the shared ephemeral-project + artifacts contract —
+**do not reinvent per project**. Spec, scripts, and install:
 
 | Item | Path |
 |------|------|
 | Spec | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
-| Scripts | `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`, `~/.config/ai-standards/scripts/sonar/publish-sonar-pr-artifacts.sh` |
+| Scripts | `~/.config/ai-standards/scripts/sonar/` |
 | Install into repo | `~/.config/ai-standards/scripts/sonar/install-into-repo.sh <repo>` |
 | CI snippet | `~/.config/ai-standards/templates/gitea/ci-sonar-job.yml.snippet` |
 
-Agents: **don't reinvent** the flow per project — install/update from ai-standards.
 ## OWASP Dependency-Check
 
 Scans dependencies for known CVEs. The NVD database is accessed **via the server's proxy**.
@@ -52,7 +47,7 @@ Scans dependencies for known CVEs. The NVD database is accessed **via the server
 The definitive barrier is **CI** — local is early feedback.
 
 > To run the gates locally in advance, execute the pre-completion checklist
-> ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md)) with the commands of the project's stack
+> ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §2) with the commands of the project's stack
 > ([stacks/](~/.config/ai-standards/stacks)).
 
 ## Principle

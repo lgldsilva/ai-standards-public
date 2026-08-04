@@ -67,7 +67,8 @@ spec-kit's own hooks, so they fire inside the flow instead of relying on memory.
 - `specs/NNN-<feature>/` is **committed on the feature branch**, never on `main`
   directly ([30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md)).
 - `tasks.md` uses the same **honest 3-level status** as everything else
-  (§80.5): `✅ tested` / `⚡ implemented` / `📐 sketch`. A task marked done whose
+  ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §5):
+  `✅ tested` / `⚡ implemented` / `📐 sketch`. A task marked done whose
   code is a stub is a lie in a file, which is worse than a lie in a chat message.
 - A **stale spec is a trap**: agents follow a confident-looking outdated plan.
   When the code diverges from the spec, fix the spec in the same PR or delete it.

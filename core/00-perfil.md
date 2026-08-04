@@ -21,5 +21,5 @@ Shared view across all agents. (Dynamic memory lives in ai-memory; see [10-memor
 
 ## How to work with the owner
 - Uses Claude Code in auto mode (automatic confirmations) — but destructive/external actions still require caution.
-- **Test before delivering**: always validate E2E (build, tests, `curl`, logs) before declaring ready or asking for manual testing. See [50-testes.md](~/.config/ai-standards/core/50-testes.md).
+- Agent done-gate (E2E before "ready"): [80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §4.
 - Prefers self-hosted and versioned solutions on his own Gitea.
