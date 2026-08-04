@@ -59,9 +59,18 @@ Se qualquer gate falhar localmente, **não push** — corrija primeiro.
 
 API: `https://git.example.com/api/v1` (externa) ou `http://203.0.113.10:3000/api/v1` (interna).
 
-Token: extrair de `/Volumes/owner/private-infra/credentials.md`:
+Token: resolver credentials de forma **portátil** (mesmo repo em Mac/Pi):
 ```bash
-GT=$(grep -m1 'Gitea API token:' /Volumes/owner/private-infra/credentials.md | sed 's/.*token: *//' | tr -d ' `')
+# Prefer HOMELAB_CREDENTIALS; senão candidatos multi-máquina (nunca hardcode /Users/... ou /home/...)
+for c in \
+  ${HOMELAB_CREDENTIALS:-} \
+  /Volumes/owner/private-infra/credentials.md \
+  "$HOME/.config/homelab/credentials.md" \
+  "$HOME/homelab/credentials.md"
+do
+  [ -n "$c" ] && [ -f "$c" ] && CRED="$c" && break
+done
+GT=$(grep -m1 'Gitea API token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')
 ```
 
 Criar PR:
