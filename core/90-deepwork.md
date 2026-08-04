@@ -108,7 +108,7 @@ If tracking shows an unfulfilled decision, the phase does not close.
    f. Fix if necessary (back to b or d)
    g. Only then: next phase
 4. Cross-cutting flow test (Rule 4)
-5. Ops close-out checklist (ref/deepwork-ops.md)
+5. Ops close-out checklist (~/.config/ai-standards/ref/deepwork-ops.md)
 6. Update honest status (Rule 3)
-7. Merge (squash if binaries/cleanup — see ref/deepwork-ops.md)
+7. Merge (squash if binaries/cleanup — see ~/.config/ai-standards/ref/deepwork-ops.md)
 ```
