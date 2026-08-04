@@ -1,5 +1,9 @@
 # 70 — Design and Cloud Patterns
 
+> **Appendix (on-demand).** Not in the core always-essential set — consult when
+> choosing patterns or observability vocabulary. Normative design limits stay in
+> [40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md).
+
 Patterns are vocabulary, not obligation. Apply what solves the real problem;
 don't force a pattern where an `if` suffices (over-engineering is a smell — see
 [40-engenharia.md](~/.config/ai-standards/core/40-engenharia.md)).
@@ -39,7 +43,7 @@ Recurring resilience patterns (applicable to any cloud/stack):
 |---|---|
 | **Retry with backoff + jitter** | transient network/upstream failures (never infinite retry nor blind synchronous retry) |
 | **Circuit Breaker** | stop hammering a dependency that is already down; fail fast |
-| **Timeout via context** | every network/DB call has a deadline (see [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md)) |
+| **Timeout via context** | every network/DB call has a deadline (see [ref/deepwork-ops.md](~/.config/ai-standards/ref/deepwork-ops.md)) |
 | **Bulkhead** | isolate resources so a failure doesn't sink the whole system |
 | **Idempotency** | reprocess message/request without duplicate side effects |
 

@@ -3,8 +3,8 @@
 > **Edit skills only here** (`~/.config/ai-standards/skills/<name>/SKILL.md`).
 > Copies under `~/.claude/skills/`, `~/.agents/skills/`, `~/.grok/skills/`,
 > `~/.codex/skills/`, `~/.copilot/skills/`, `~/.config/crush/skills/` and
-> `~/.config/opencode/skills/` are **symlinks** created by `bin/sync-agents.sh`.
-> Do not maintain parallel trees.
+> `~/.config/opencode/skills/` are **synced links** (hardlink or symlink)
+> created by `bin/sync-agents.sh`. Do not maintain parallel trees.
 
 ## Layout
 
@@ -22,12 +22,15 @@ points at this tree.
 
 | Skill | Purpose |
 |---|---|
+| `frontend-design` | Distinctive UI/visual direction (not default templates) |
 | `gitea-pr` | PRs on self-hosted Gitea (Actions only; Jenkins off) |
 | `homelab-cicd` | Scaffold Actions → registry → Watchtower |
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
-| `semantic-search` | semidx semantic code search |
-| `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries (invoked by `.specify/extensions.yml`) |
+| `semantic-search` | semidx semantic code search (trigger; ops in `ref/90-semidx.md`) |
+| `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries |
+| `vercel-react-best-practices` | React/Next.js performance patterns (Vercel) |
+| `web-design-guidelines` | Web Interface Guidelines audit wrapper |
 
 Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
 **not** overwritten unless you add a same-named directory under this `skills/`.

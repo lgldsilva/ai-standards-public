@@ -27,8 +27,8 @@ Before closing a coding task, the agent MUST:
 
 ## 2b. Hook bypass prohibited without user authorization
 
-The ai-standards git hooks (`pre-commit`, `pre-push`, `commit-msg`) **cannot** be
-skipped with `AI_STANDARDS_SKIP=1` alone. See [30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#7-hook-bypass-ai_standards_skip--only-with-human-authorization).
+Mechanics of `AI_STANDARDS_SKIP` (three conditions, human opt-in in `standards.env`):
+[30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#7-hook-bypass-ai_standards_skip--only-with-human-authorization).
 
 **Agents:**
 
@@ -37,9 +37,10 @@ skipped with `AI_STANDARDS_SKIP=1` alone. See [30-git-workflow.md](~/.config/ai-
 2. **NEVER** edit `standards.env` to enable `AI_STANDARDS_ALLOW_SKIP` without the user asking.
 3. If a hook fails: **fix the failure** (PATH, tests, coverage, rebase) or **stop and
    ask** the user. Do not "push with skip and let CI validate".
-4. Only use the **escape hatch** if the user **explicitly authorizes it in this session** (e.g., "you can use
-   skip with reason X"), and even then the human must have `AI_STANDARDS_ALLOW_SKIP=1` in
-   their local `standards.env`.
+4. Only use the **escape hatch** if the user **explicitly authorizes it in this session**
+   (e.g., "you can use skip with reason X"), and even then the human must have
+   `AI_STANDARDS_ALLOW_SKIP=1` in their local `standards.env`.
+
 ## 3. Separation of roles: do not implement and review the same code
 
 An agent that **writes** code cannot be the **only** one to review it. Review
@@ -47,14 +48,14 @@ must be done by another agent (or shift, or human) who has no
 stake in approving it.
 
 In orchestrated sessions (deepwork), this is mandatory — see
-[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md). In simple sessions, if the agent implemented,
+[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) Rule 2. In simple sessions, if the agent implemented,
 it **explicitly declares** that the review is self-review and what risks that
 entails (e.g., "I had no independent review; I recommend human review before merge").
 
 ## 4. Validate E2E before declaring done
 
 Before marking a change as "done" or asking the user for manual testing,
-**validate it yourself, end to end**:
+**validate it yourself, end to end** (canonical agent done-gate):
 
 1. **Build**: compiles the project (stack command)
 2. **Tests**: full suite, no filters that skip tests (if used, justify which were skipped)
@@ -67,11 +68,16 @@ smoke test is the proof that the change does what it promises.
 ## 5. Honest status vs wishlist
 
 When reporting progress (in PR body, progress file, or response to the user),
-distinguish:
+use these three levels (**canonical general definition**):
 
-- **✅ done and tested**: works E2E, has a test that fails without the feature
-- **⚡ implemented**: code exists and compiles, but without E2E validation
-- **📐 sketch / partial**: stub, no-op, "deferred", plumbing without activation
+| Status | Meaning | Criterion |
+|---|---|---|
+| ✅ tested | Works E2E + has a test that fails without the feature | E2E smoke + regression/feature test |
+| ⚡ implemented | Code exists and compiles, without E2E validation | Build passed |
+| 📐 sketch / partial | Stub, no-op, "deferred", plumbing without activation | Types/interfaces only, or incomplete behavior |
+
+Deepwork sessions **add** independent review on top of ✅ — see
+[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) Rule 3.
 
 Overestimating scope breaks trust. If a feature is partial, say partial.
 If it's a stub, say stub. The user decides whether to accept the partial or require the complete.
@@ -100,14 +106,12 @@ project, so it can be resumed in future sessions by any agent.
 6. **Update upon completion.** When an issue is concluded (items delivered),
    close the issue in Gitea.
 
-### API for creating issues
-```bash
-GT=$(printf "host=git.example.com\n" | git credential-store get | sed -n 's/^password=//p')
-curl -sk -H "Authorization: token $GT" \
-  -H "Content-Type: application/json" \
-  -d "$PAYLOAD" \
-  "https://git.example.com/api/v1/repos/owner/<REPO>/issues"
-```
+### How to create
+
+Use the project’s usual Gitea flow — skill
+[gitea-pr](~/.config/ai-standards/skills/gitea-pr/SKILL.md) or the Gitea API
+(`POST /api/v1/repos/<owner>/<repo>/issues` with a token from `git credential-store`).
+Do not invent ad-hoc curl one-liners when the skill covers it.
 
 ### Exceptions
 - Strictly disposable plans (e.g., one-off analysis without pending items) do
@@ -117,9 +121,9 @@ curl -sk -H "Authorization: token $GT" \
 
 ## 7. Every bug fix comes with a regression test
 
-Already covered in [50-testes.md](~/.config/ai-standards/core/50-testes.md#bug-rule) — but reinforced
-here: **never** fix a bug without first having a failing test (red) that
-evidences the defect. The test stays in the suite as a permanent guard.
+Canonical rule: [50-testes.md](~/.config/ai-standards/core/50-testes.md#bug-rule)
+— **never** fix a bug without a failing test (red) first. The test stays as a
+permanent guard.
 
-This also applies to fixes made during post-merge audit: a fix without a regression
-test is debt — the bug can return silently.
+Also applies to post-merge audit fixes: a fix without a regression test is debt
+— the bug can return silently.
