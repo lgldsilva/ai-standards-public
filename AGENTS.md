@@ -60,6 +60,7 @@ an explicit exception is registered.
 | Skill | Document |
 |---|---|
 | Index | [skills/README.md](~/.config/ai-standards/skills/README.md) |
+| codex-security | [skills/codex-security/SKILL.md](~/.config/ai-standards/skills/codex-security/SKILL.md) |
 | Frontend design | [skills/frontend-design/SKILL.md](~/.config/ai-standards/skills/frontend-design/SKILL.md) |
 | Gitea PR | [skills/gitea-pr/SKILL.md](~/.config/ai-standards/skills/gitea-pr/SKILL.md) |
 | Homelab CI/CD | [skills/homelab-cicd/SKILL.md](~/.config/ai-standards/skills/homelab-cicd/SKILL.md) |
