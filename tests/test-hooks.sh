@@ -151,5 +151,55 @@ else
   check "repo .ai-standards.env cannot set ALLOW_SKIP" 0 0
 fi
 
+# (6) Fast lint in pre-commit (core/60 §"Where the gates run": pre-commit = ✅).
+#     Block on staged violations; WARN+proceed when a tool is absent.
+: > "$AI_STANDARDS_HOME/standards.env"   # ALLOW_SKIP off so the lint gate runs
+
+# (6a) staged unformatted Go → commit BLOCKED (gofmt)
+L="$T/lint"; mkdir -p "$L"; cd "$L" || exit 1
+git init -q -b main; git config core.hooksPath "$AIS/git-hooks"
+git config user.name t; git config user.email t
+echo "AI_STANDARDS_ALLOW_SKIP=1" > "$AI_STANDARDS_HOME/standards.env"
+printf 'module example.com/lint\n\ngo 1.22\n' > go.mod
+AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="autorizado: base do repo de lint" \
+  git add -A && git commit -q -m "chore: base" >/dev/null 2>&1
+: > "$AI_STANDARDS_HOME/standards.env"
+git switch -q -c feature/lint
+printf 'package main\nfunc main(){v:=1;_=v}\n' > main.go   # badly formatted
+git add main.go
+git commit -q -m "feat: bad fmt" >/dev/null 2>&1
+check "staged unformatted Go blocked by gofmt" 1 $?
+
+# (6b) formatted Go → commit proceeds
+gofmt -w main.go; git add main.go
+git commit -q -m "feat: good fmt" >/dev/null 2>&1
+check "formatted Go commits OK" 0 $?
+
+# (6c) staged secret → commit BLOCKED (gitleaks), when the tool is present
+if command -v gitleaks >/dev/null 2>&1 && gitleaks protect --help >/dev/null 2>&1; then
+  printf 'SLACK_TOKEN=xoxb-123456789012-098765432109\n' > config.env
+  git add config.env
+  git commit -q -m "feat: leak" >/dev/null 2>&1
+  check "staged secret blocked by gitleaks" 1 $?
+else
+  echo "  · gitleaks absent — skipping staged-secret case"
+fi
+
+# (6d) Python repo, no linter installed → commit proceeds (degrade to warn)
+P="$T/pydegrade"; mkdir -p "$P"; cd "$P" || exit 1
+git init -q -b main; git config core.hooksPath "$AIS/git-hooks"
+git config user.name t; git config user.email t
+echo "AI_STANDARDS_ALLOW_SKIP=1" > "$AI_STANDARDS_HOME/standards.env"
+AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="autorizado: base python" \
+  git add -A 2>/dev/null; git commit -q -m "chore: base" >/dev/null 2>&1
+: > "$AI_STANDARDS_HOME/standards.env"
+git switch -q -c feature/py
+printf 'x = 1\n' > app.py   # ruff/flake8-clean; linter absent here → warn+proceed
+git add app.py
+git commit -q -m "feat: py" >/dev/null 2>&1
+check "Python without linter degrades to warning" 0 $?
+
+cd "$T" || exit 1
+
 echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]

@@ -80,7 +80,7 @@ else
       init_args=(init --here --integration "$AI_AGENT")
       if [ "$FORCE" -eq 1 ]; then
         init_args+=(--force)
-      elif [ -n "$(ls -A "$TARGET" 2>/dev/null | grep -v '^\.git$')" ]; then
+      elif [ -n "$(find "$TARGET" -mindepth 1 -maxdepth 1 ! -name '.git' -print -quit 2>/dev/null)" ]; then
         bad "$TARGET is not empty: 'specify init --here' would merge templates into it"
         bad "and may overwrite existing files. Re-run with --force if that is intended."
         exit 1
