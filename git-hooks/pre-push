@@ -69,7 +69,6 @@ elif [ -f go.mod ]; then
       # shellcheck disable=SC2086
       if ! run go test ./... -race -p 1; then
         fail=1
-      # shellcheck disable=SC2086
       elif run go test -count=1 -coverprofile=/tmp/ais_cover.out $cover_pkgs; then
         pct="$(go tool cover -func=/tmp/ais_cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
         if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then

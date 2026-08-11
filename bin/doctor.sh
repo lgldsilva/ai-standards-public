@@ -41,6 +41,22 @@ if git -C "$AIS_HOME" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   done
 fi
 
+echo; echo "Shellcheck (hooks + bin):"
+if command -v shellcheck >/dev/null 2>&1; then
+  sc_fail=0
+  for f in "$AIS_HOME"/git-hooks/_lib.sh "$AIS_HOME"/git-hooks/pre-commit \
+           "$AIS_HOME"/git-hooks/pre-push "$AIS_HOME"/git-hooks/commit-msg \
+           "$AIS_HOME"/bin/*.sh; do
+    [ -f "$f" ] || continue
+    if ! shellcheck -x --severity=warning "$f" >/dev/null 2>&1; then
+      warn "shellcheck issues: ${f#"$AIS_HOME/"}"; sc_fail=1
+    fi
+  done
+  [ "$sc_fail" -eq 0 ] && ok "shellcheck clean (git-hooks + bin/*.sh)"
+else
+  warn "shellcheck missing — install to lint the hooks/bin scripts"
+fi
+
 echo; echo "Agent propagation (sync --check):"
 "$AIS_HOME/bin/sync-agents.sh" --check || warn "drift detected — run sync-agents.sh"
 
