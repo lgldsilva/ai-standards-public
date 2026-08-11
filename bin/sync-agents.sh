@@ -80,8 +80,12 @@ deploy_script() {
 # replaced by a symlink to SRC.
 # Args: SRC DEST LABEL
 ensure_symlink() {
-  local src="$1" dest="$2" label="$3" cur bak bak_dir
-  [ -e "$src" ] || { chg "$label: source not present ($src)"; return 0; }
+  local src="$1" dest="$2" label="$3" cur bak bak_dir src_check
+  # A relative SRC is a symlink target resolved from DEST's parent directory,
+  # not from the current working directory.
+  src_check="$src"
+  case "$src" in /*) ;; *) src_check="$(dirname "$dest")/$src" ;; esac
+  [ -e "$src_check" ] || { chg "$label: source not present ($src)"; return 0; }
   if [ -L "$dest" ]; then
     cur="$(readlink "$dest" 2>/dev/null || true)"
     if [ "$cur" = "$src" ]; then ok "$label up to date (symlink)"; return 0; fi
@@ -398,7 +402,16 @@ sync_managed_agents() {
     [ -f "$f" ] || continue
     name="$(basename "$f" .md)"
     if [ $has_oc -eq 1 ]; then
-      ensure_symlink "$f" "$opencode_agents/$name.md" "agent:$name → opencode"
+      # opencode/agents is versioned in the opencode-config repo, where the
+      # links are committed. Absolute targets break portability between hosts
+      # (home paths differ; see opencode-config#16). Emit relative links when
+      # AIS_HOME sits at the canonical ~/.config location; fall back to
+      # absolute only for non-standard AI_STANDARDS_HOME layouts.
+      if [ "$AIS_HOME" = "$HOME/.config/ai-standards" ]; then
+        ensure_symlink "../../ai-standards/agents/${name}.md" "$opencode_agents/${name}.md" "agent:$name → opencode"
+      else
+        ensure_symlink "$f" "$opencode_agents/${name}.md" "agent:$name → opencode"
+      fi
     fi
     [ $can_transform -eq 1 ] || continue
     if [ $has_pi -eq 1 ]; then
