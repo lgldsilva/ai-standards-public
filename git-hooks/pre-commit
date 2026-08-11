@@ -46,7 +46,11 @@ if git remote get-url origin >/dev/null 2>&1; then
   fi
 fi
 
-# (3) Project local hook (lint/format/etc.) — chained.
+# (3) Fast lint per stack (core/60 §"Where the gates run": pre-commit = ✅).
+#     Scoped to staged files; degrades with ais_warn when a tool is missing.
+ais_fast_lint || { ais_error "fast lint failed — commit aborted."; exit 1; }
+
+# (4) Project local hook (lint/format/etc.) — chained.
 ais_chain_local "pre-commit" "$@"
 
 ais_ok "pre-commit OK (branch '$branch')."

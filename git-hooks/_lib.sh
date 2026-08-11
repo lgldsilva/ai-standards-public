@@ -161,3 +161,68 @@ ais_chain_local() {
 
 # True se um comando existe.
 ais_has() { command -v "$1" >/dev/null 2>&1; }
+
+# Fast per-stack lint for pre-commit (core/60 §"Where the gates run": pre-commit = ✅).
+# Scoped to STAGED files; degrades with ais_warn when a tool is missing — it NEVER
+# blocks solely because a linter is absent (CI is the definitive barrier).
+# Returns 1 if a PRESENT, configured check finds issues (caller fails the commit).
+ais_fast_lint() {
+  local staged gofiles bad lf=0
+  staged="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)"
+  if [ -z "$staged" ]; then
+    ais_ok "no staged files — lint skipped."
+    return 0
+  fi
+
+  # --- Go: gofmt on staged .go files (universal, config-free, fast) ---
+  if printf '%s\n' "$staged" | grep -q '\.go$'; then
+    if ais_has gofmt; then
+      gofiles="$(printf '%s\n' "$staged" | grep '\.go$' | tr '\n' ' ')"
+      # shellcheck disable=SC2086
+      bad="$(gofmt -l $gofiles 2>/dev/null || true)"
+      if [ -n "$bad" ]; then
+        ais_error "gofmt would reformat (run 'gofmt -w' on these):"
+        printf '%s\n' "$bad" | sed 's/^/    /' >&2
+        lf=1
+      else ais_ok "gofmt — staged Go OK."; fi
+    else ais_warn "gofmt missing — skipping Go format check."; fi
+  fi
+
+  # --- Node: the project's OWN 'lint' script, if defined in package.json ---
+  if [ -f package.json ] && ais_has npm && printf '%s\n' "$staged" | grep -qE '\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$|^package\.json$'; then
+    if grep -q '"lint"' package.json 2>/dev/null; then
+      if npm run lint --silent >/tmp/ais_npm_lint.log 2>&1; then
+        ais_ok "npm run lint — OK."
+      else
+        ais_error "npm run lint failed:"; sed 's/^/    /' /tmp/ais_npm_lint.log >&2; lf=1
+      fi
+    else ais_warn "package.json has no 'lint' script — skipping JS lint."; fi
+  fi
+
+  # --- Python: ruff (fast, auto-config) or flake8 (only if configured) ---
+  if printf '%s\n' "$staged" | grep -q '\.py$'; then
+    if ais_has ruff; then
+      if ruff check . >/tmp/ais_ruff.log 2>&1; then ais_ok "ruff check — OK."
+      else ais_error "ruff found issues:"; sed 's/^/    /' /tmp/ais_ruff.log >&2; lf=1; fi
+    elif ais_has flake8 && { [ -f .flake8 ] || [ -f setup.cfg ] || [ -f pyproject.toml ] || [ -f tox.ini ]; }; then
+      if flake8 . >/tmp/ais_flake8.log 2>&1; then ais_ok "flake8 — OK."
+      else ais_error "flake8 found issues:"; sed 's/^/    /' /tmp/ais_flake8.log >&2; lf=1; fi
+    else ais_warn "no Python linter (ruff/flake8) — skipping Python lint."; fi
+  fi
+
+  # --- Secrets (all stacks): gitleaks on staged changes, if available ---
+  # gitleaks v8 dropped `protect`; probe once so an unsupported CLI degrades.
+  if ais_has gitleaks; then
+    if gitleaks protect --help >/dev/null 2>&1; then
+      if gitleaks protect --staged --redact --verbose >/tmp/ais_gitleaks.log 2>&1; then
+        ais_ok "gitleaks — staged OK."
+      else
+        ais_error "gitleaks found secrets in staged changes:"; sed 's/^/    /' /tmp/ais_gitleaks.log >&2; lf=1
+      fi
+    else
+      ais_warn "gitleaks 'protect' unsupported (v8+) — run 'gitleaks detect' in CI."
+    fi
+  else ais_warn "gitleaks missing — skipping staged secret scan."; fi
+
+  return "$lf"
+}
