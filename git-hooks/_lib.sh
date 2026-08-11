@@ -226,3 +226,34 @@ ais_fast_lint() {
 
   return "$lf"
 }
+
+# Go static checks for pre-push (core/60: Go correctness + optional dep vuln scan).
+#   - go vet ./...      : BLOCKS on findings. go test already runs vet's default
+#     analyzers, so this is an explicit, separately-reported gate and a guardrail
+#     against a future 'go test -vet=off'.
+#   - govulncheck ./... : dependency vuln scan; NON-blocking (warns on findings —
+#     CI is the barrier, mirroring core/60's depcheck row). Degrades when absent.
+# Returns 1 only on go vet failures; govulncheck never fails the push.
+ais_go_static_checks() {
+  local rc=0
+  if ais_has go; then
+    ais_info "→ go vet ./..."
+    if go vet ./... >/tmp/ais_govet.log 2>&1; then
+      ais_ok "go vet — OK."
+    else
+      ais_error "go vet found issues:"; sed 's/^/    /' /tmp/ais_govet.log >&2; rc=1
+    fi
+  fi
+  if ais_has govulncheck; then
+    ais_info "→ govulncheck ./..."
+    if govulncheck ./... >/tmp/ais_govuln.log 2>&1; then
+      ais_ok "govulncheck — no known vulnerabilities."
+    else
+      ais_warn "govulncheck reported findings (review; CI is the blocking barrier):"
+      sed 's/^/    /' /tmp/ais_govuln.log >&2
+    fi
+  else
+    ais_warn "govulncheck missing — skipping Go dependency vuln scan (CI is the barrier)."
+  fi
+  return "$rc"
+}

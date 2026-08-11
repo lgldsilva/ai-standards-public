@@ -201,5 +201,52 @@ check "Python without linter degrades to warning" 0 $?
 
 cd "$T" || exit 1
 
+# (7) Go static checks (ais_go_static_checks): go vet BLOCKS on findings;
+#     govulncheck is non-blocking (warns; absent → warns). Sources _lib.sh directly
+#     (like §5) so the coverage/push machinery does not interfere.
+V="$T/vetbug"; mkdir -p "$V/vetbug"; cd "$V" || exit 1
+cat > go.mod <<'EOF'
+module example.com/vetbug
+
+go 1.22
+EOF
+cat > vetbug/b.go <<'EOF'
+package vetbug
+
+import "fmt"
+
+func B() {
+	fmt.Printf("%d") // vet: Printf format %d reads arg #1, but call has 0 args
+}
+EOF
+# shellcheck source=/dev/null
+. "$AIS/git-hooks/_lib.sh"
+ais_go_static_checks >/tmp/ais_vet_test.log 2>&1; vrc=$?
+if [ "$vrc" -ne 0 ]; then
+  check "ais_go_static_checks blocks on go vet finding" 0 0
+else
+  check "ais_go_static_checks blocks on go vet finding" 0 1; sed 's/^/    /' /tmp/ais_vet_test.log >&2
+fi
+
+C="$T/vetclean"; mkdir -p "$C/clean"; cd "$C" || exit 1
+cat > go.mod <<'EOF'
+module example.com/vetclean
+
+go 1.22
+EOF
+cat > clean/c.go <<'EOF'
+package clean
+
+func C() int { return 1 }
+EOF
+ais_go_static_checks >/tmp/ais_vetclean.log 2>&1; crc=$?
+if [ "$crc" -eq 0 ]; then
+  check "ais_go_static_checks clean module proceeds (govulncheck absent warns)" 0 0
+else
+  check "ais_go_static_checks clean module proceeds (govulncheck absent warns)" 0 1; sed 's/^/    /' /tmp/ais_vetclean.log >&2
+fi
+
+cd "$T" || exit 1
+
 echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]

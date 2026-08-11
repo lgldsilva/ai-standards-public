@@ -61,6 +61,8 @@ elif [ -f go.mod ]; then
         ais_ok "gofmt — OK"
       fi
     fi
+    # Static correctness + dependency vuln scan (go vet blocks; govulncheck warns).
+    ais_go_static_checks || fail=1
     cover_pkgs="$(ais_go_cover_pkgs)"
     if [ -n "$cover_pkgs" ]; then
       # Explicit gate packages (pure logic). Race-test the whole module for
