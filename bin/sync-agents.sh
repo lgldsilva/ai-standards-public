@@ -243,6 +243,26 @@ It is the canonical ai-standards entry point and links to the applicable
 core rules, stack appendices, references, and agent skills."
 else skip "ZCode not present"; fi
 
+# ── Qwen Code (Gemini-CLI fork; reads ~/.qwen/QWEN.md) ──────────────────────
+if [ -d "$HOME/.qwen" ]; then
+  upsert_block "$HOME/.qwen/QWEN.md" "$IMPORT_LINE"
+else skip "Qwen not present"; fi
+
+# ── Kilo (opencode fork; kilo.jsonc instructions[]) ──────────────────────────
+if [ -d "$HOME/.config/kilo" ]; then
+  wire_json_source "$HOME/.config/kilo/kilo.jsonc" '.instructions = [$p]' "kilo instructions[]"
+else skip "Kilo not present"; fi
+
+# ── Kimi CLI (best-effort: upstream reads project AGENTS.md only —
+# moonshotai/kimi-cli#955 tracks global support; harmless if unread) ─────────
+if [ -d "$HOME/.kimi" ]; then
+  upsert_block "$HOME/.kimi/AGENTS.md" "Read \`$AGENTS_FILE\` in full before starting any work.
+
+It is the canonical ai-standards entry point (core rules, stack appendices,
+agent skills). Kimi CLI loads AGENTS.md from the project directory; when
+working inside a repo, ensure the project AGENTS.md exists or chain this one."
+else skip "Kimi CLI not present"; fi
+
 # ── opencode (JSON: instructions[]) ──────────────────────────────────────────
 # Keeps ONLY the canonical source (removes paths /tmp or old clones).
 OPENCODE_CFG=""
@@ -303,7 +323,7 @@ remove_legacy_expanded_agents
 # files; other agents (zcode) get a plain file the model can read on demand.
 RTK_TEMPLATE="$AIS_HOME/templates/RTK.md"
 if [ -f "$RTK_TEMPLATE" ]; then
-  for agent_home in "$HOME/.claude" "$HOME/.codex" "$HOME/.zcode" "$HOME/.grok"; do
+  for agent_home in "$HOME/.claude" "$HOME/.codex" "$HOME/.zcode" "$HOME/.grok" "$HOME/.qwen" "$HOME/.kimi" "$HOME/.kilo"; do
     [ -d "$agent_home" ] && deploy_generated "$agent_home/RTK.md" "$(basename "$agent_home")/RTK.md" < "$RTK_TEMPLATE"
   done
 fi
