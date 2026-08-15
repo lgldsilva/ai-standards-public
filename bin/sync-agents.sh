@@ -253,15 +253,15 @@ if [ -d "$HOME/.config/kilo" ]; then
   wire_json_source "$HOME/.config/kilo/kilo.jsonc" '.instructions = [$p]' "kilo instructions[]"
 else skip "Kilo not present"; fi
 
-# ── Kimi CLI (best-effort: upstream reads project AGENTS.md only —
-# moonshotai/kimi-cli#955 tracks global support; harmless if unread) ─────────
+# ── Kimi CLI (~/.kimi-code is the current home; ~/.kimi is legacy) ──────────
+# kimi-cli loads AGENTS.md as full text from its own directory (v0.34+
+# migrated ~/.kimi → ~/.kimi-code). Symlink to the canonical source.
+if [ -d "$HOME/.kimi-code" ]; then
+  ensure_symlink "$AGENTS_FILE" "$HOME/.kimi-code/AGENTS.md" "kimi-code/AGENTS.md"
+else skip "Kimi CLI (~/.kimi-code) not present"; fi
 if [ -d "$HOME/.kimi" ]; then
-  upsert_block "$HOME/.kimi/AGENTS.md" "Read \`$AGENTS_FILE\` in full before starting any work.
-
-It is the canonical ai-standards entry point (core rules, stack appendices,
-agent skills). Kimi CLI loads AGENTS.md from the project directory; when
-working inside a repo, ensure the project AGENTS.md exists or chain this one."
-else skip "Kimi CLI not present"; fi
+  ensure_symlink "$AGENTS_FILE" "$HOME/.kimi/AGENTS.md" "kimi-legacy/AGENTS.md"
+else skip "Kimi legacy (~/.kimi) not present"; fi
 
 # ── opencode (JSON: instructions[]) ──────────────────────────────────────────
 # Keeps ONLY the canonical source (removes paths /tmp or old clones).
@@ -323,7 +323,7 @@ remove_legacy_expanded_agents
 # files; other agents (zcode) get a plain file the model can read on demand.
 RTK_TEMPLATE="$AIS_HOME/templates/RTK.md"
 if [ -f "$RTK_TEMPLATE" ]; then
-  for agent_home in "$HOME/.claude" "$HOME/.codex" "$HOME/.zcode" "$HOME/.grok" "$HOME/.qwen" "$HOME/.kimi" "$HOME/.kilo"; do
+  for agent_home in "$HOME/.claude" "$HOME/.codex" "$HOME/.zcode" "$HOME/.grok" "$HOME/.qwen" "$HOME/.kimi" "$HOME/.kimi-code" "$HOME/.kilo"; do
     [ -d "$agent_home" ] && deploy_generated "$agent_home/RTK.md" "$(basename "$agent_home")/RTK.md" < "$RTK_TEMPLATE"
   done
 fi
