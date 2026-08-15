@@ -61,9 +61,11 @@ an explicit exception is registered.
 |---|---|
 | Index | [skills/README.md](~/.config/ai-standards/skills/README.md) |
 | codex-security | [skills/codex-security/SKILL.md](~/.config/ai-standards/skills/codex-security/SKILL.md) |
+| Council | [skills/council/SKILL.md](~/.config/ai-standards/skills/council/SKILL.md) |
 | Frontend design | [skills/frontend-design/SKILL.md](~/.config/ai-standards/skills/frontend-design/SKILL.md) |
 | Gitea PR | [skills/gitea-pr/SKILL.md](~/.config/ai-standards/skills/gitea-pr/SKILL.md) |
 | Homelab CI/CD | [skills/homelab-cicd/SKILL.md](~/.config/ai-standards/skills/homelab-cicd/SKILL.md) |
+| Model routing | [skills/model-routing/SKILL.md](~/.config/ai-standards/skills/model-routing/SKILL.md) |
 | OpenCode history | [skills/opencode-history/SKILL.md](~/.config/ai-standards/skills/opencode-history/SKILL.md) |
 | Project docs | [skills/project-docs/SKILL.md](~/.config/ai-standards/skills/project-docs/SKILL.md) |
 | Semantic search | [skills/semantic-search/SKILL.md](~/.config/ai-standards/skills/semantic-search/SKILL.md) |

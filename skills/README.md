@@ -23,9 +23,11 @@ points at this tree.
 | Skill | Purpose |
 |---|---|
 | `codex-security` | OpenAI codex-security scans billed to the z.ai/Qwen plans (pi keys) |
+| `council` | Independent subagent panel for contested decisions; synthesis preserves dissent |
 | `frontend-design` | Distinctive UI/visual direction (not default templates) |
 | `gitea-pr` | PRs on self-hosted Gitea (Actions only; Jenkins off) |
 | `homelab-cicd` | Scaffold Actions → registry → Watchtower |
+| `model-routing` | Direct vs. delegate: pick the right roster agent per task |
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
 | `semantic-search` | semidx semantic code search (trigger; ops in `ref/90-semidx.md`) |

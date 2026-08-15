@@ -20,7 +20,7 @@ permission:
     "cyclonedx *": allow
     "jq *": allow
   edit: deny
-model: zai-coding-plan/glm-5.2
+model: zai-coding-plan/glm-5.3
 variant: max
 ---
 

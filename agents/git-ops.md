@@ -27,7 +27,7 @@ permission:
     "curl *homeserver*": allow
     "jq *": allow
   edit: allow
-model: zai-coding-plan/glm-5.2
+model: zai-coding-plan/glm-5.3
 variant: max
 ---
 
