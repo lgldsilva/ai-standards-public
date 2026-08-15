@@ -222,6 +222,17 @@ if [ -d "$HOME/.grok" ]; then
   ensure_symlink "$AGENTS_FILE" "$HOME/.grok/AGENTS.md" "grok/AGENTS.md"
 else skip "Grok not present"; fi
 
+# ── ZCode ────────────────────────────────────────────────────────────────────
+# ZCode loads ~/.zcode/AGENTS.md as plain text (no @import expansion like
+# Claude) and the file may hold user preferences, so a symlink won't do.
+# Managed block instructs the agent to read the canonical source in full.
+if [ -d "$HOME/.zcode" ]; then
+  upsert_block "$HOME/.zcode/AGENTS.md" "Read \`$AGENTS_FILE\` in full before starting any work.
+
+It is the canonical ai-standards entry point and links to the applicable
+core rules, stack appendices, references, and agent skills."
+else skip "ZCode not present"; fi
+
 # ── opencode (JSON: instructions[]) ──────────────────────────────────────────
 # Keeps ONLY the canonical source (removes paths /tmp or old clones).
 OPENCODE_CFG=""
