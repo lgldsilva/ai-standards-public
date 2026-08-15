@@ -227,6 +227,16 @@ else skip "Grok not present"; fi
 # Claude) and the file may hold user preferences, so a symlink won't do.
 # Managed block instructs the agent to read the canonical source in full.
 if [ -d "$HOME/.zcode" ]; then
+  # Legacy installs symlinked ~/.zcode/AGENTS.md at the canonical source;
+  # writing through it would corrupt the source of truth. Replace with a
+  # real file first.
+  if [ -L "$HOME/.zcode/AGENTS.md" ]; then
+    case "$MODE" in
+      check) chg "zcode/AGENTS.md is a legacy symlink (needs real file)" ;;
+      dry) chg "zcode/AGENTS.md (dry-run): would replace symlink" ;;
+      apply) rm "$HOME/.zcode/AGENTS.md" && chg "removed legacy zcode symlink → real file next" ;;
+    esac
+  fi
   upsert_block "$HOME/.zcode/AGENTS.md" "Read \`$AGENTS_FILE\` in full before starting any work.
 
 It is the canonical ai-standards entry point and links to the applicable
