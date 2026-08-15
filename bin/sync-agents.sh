@@ -298,6 +298,16 @@ else skip "Cursor not present"; fi
 
 remove_legacy_expanded_agents
 
+# ── RTK quick-reference (templates/RTK.md → each agent home) ────────────────
+# Claude Code / Codex consume it via "@RTK.md" imports from their instruction
+# files; other agents (zcode) get a plain file the model can read on demand.
+RTK_TEMPLATE="$AIS_HOME/templates/RTK.md"
+if [ -f "$RTK_TEMPLATE" ]; then
+  for agent_home in "$HOME/.claude" "$HOME/.codex" "$HOME/.zcode" "$HOME/.grok"; do
+    [ -d "$agent_home" ] && deploy_generated "$agent_home/RTK.md" "$(basename "$agent_home")/RTK.md" < "$RTK_TEMPLATE"
+  done
+fi
+
 [ -d "$HOME/.cagent" ] && skip "cagent: store-based (manual)"
 
 # ── Statusline (managed scripts) ─────────────────────────────────────────
