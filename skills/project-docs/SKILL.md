@@ -1,6 +1,6 @@
 ---
 name: project-docs
-description: "Write or improve a software project's documentation \u2014 README, ARCHITECTURE.md, design/decision docs, and a docs/ tree \u2014 following a proven, navigable-markdown model (the akitaonrails\/Fabio Akita style: clean headings, ASCII diagrams not mermaid, tables, README-vs-docs separation, decisions backed by the concrete bug that forced them). Use when the user asks to write\/improve a README, document a project, add ARCHITECTURE\/CONTRIBUTING\/ADR docs, or `make the docs better`."
+description: "Write or improve a software project's documentation \u2014 README, ARCHITECTURE.md, design-decision docs, docs/ tree \u2014 following the akitaonrails navigable-markdown model. Use when the user asks to write or improve project docs."
 ---
 
 # project-docs — documenting a project well
