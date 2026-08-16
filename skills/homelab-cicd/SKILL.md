@@ -1,10 +1,9 @@
 ---
 name: homelab-cicd
 description: >-
-  Scaffold a CI/CD pipeline for the owner's homelab: Gitea Actions → Gitea container registry →
-  Watchtower auto-deploy (Vault secrets, SonarQube, Dependency-Track SBOM, Trivy). Jenkins
-  is decommissioned — never scaffold Jenkinsfiles or webhooks to jenkins.example.com.
-  Use when automating build/test/scan/deploy for apps on homeserver / oracle hosts.
+  Scaffold a CI/CD pipeline for the owner's homelab: Gitea Actions → Gitea registry →
+  Watchtower auto-deploy (SonarQube, SBOM, Trivy; Jenkins decommissioned). Use
+  when automating build/test/scan/deploy for apps on the homelab hosts.
 ---
 
 # Homelab CI/CD scaffolder

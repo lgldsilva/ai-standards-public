@@ -1,6 +1,6 @@
 ---
 name: codex-security
-description: Run OpenAI's codex-security scans (find/validate/fix vulnerabilities) billed to the owner's inference plans instead of an OpenAI key. Use when the user asks to "rodar codex-security", run a security scan on a repo, or pick between the z.ai GLM plan and the Qwen token plan. Covers the qwen profile (works, Responses API) and the zai profile (currently blocked — no Responses API on the endpoint), with keys read silently from the pi agent auth store.
+description: Run OpenAI's codex-security scans (find/validate/fix vulnerabilities) billed to the owner's inference plans instead of an OpenAI key. Use when the user asks to run codex-security or a security scan on a repo.
 ---
 
 # codex-security on the owner's inference plans

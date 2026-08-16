@@ -1,6 +1,6 @@
 ---
 name: gitea-pr
-description: Create, review, approve, and merge Pull Requests on the self-hosted Gitea (git.example.com). CI is Gitea Actions only (Jenkins is decommissioned). Covers pre-push gates (COVER_PKGS / .ai-standards.env), local validate, push with token, PR via Python JSON API, CI status polling, merge authorization, and post-merge deploy gotchas. Multi-language (Go, Node, Java, Rust). Use when the user asks to open/approve/merge a PR, review open PRs, validate gates before pushing, or follow the PR workflow on a project hosted on their Gitea.
+description: Create, review, approve, and merge PRs on the self-hosted Gitea (CI = Gitea Actions only). Use when working the PR workflow — open/merge PRs, validate pre-push gates, or poll CI — on a project hosted on their Gitea.
 ---
 
 # Gitea PR — homelab playbook

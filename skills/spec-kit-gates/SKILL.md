@@ -1,6 +1,6 @@
 ---
 name: spec-kit-gates
-description: Run the ai-standards gates at a spec-kit (Spec-Driven Development) phase boundary. Invoked automatically by the hooks in .specify/extensions.yml before /speckit.plan, /speckit.tasks and /speckit.implement, and usable directly to check whether a spec-driven change is ready to advance. Covers the memory/semidx lookup before design, registering the task breakdown as a Gitea issue, and the pre-implementation gate (branch, regression test, review separation).
+description: Run the ai-standards gates at a spec-kit phase boundary — invoked by .specify hooks before /speckit.plan, /speckit.tasks and /speckit.implement, or directly, to check whether a spec-driven change is ready to advance.
 ---
 
 # spec-kit gates (ai-standards)
