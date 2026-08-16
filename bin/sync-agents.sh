@@ -346,12 +346,15 @@ else skip "statusline/statusline-command.sh missing from source"; fi
 # Cursor: wiring is in cli-config.json (manual/UI) — here only the script.
 [ -f "$SL_CURSOR" ] && deploy_script "$SL_CURSOR" "$HOME/.cursor/statusline.sh" "cursor/statusline"
 
-# Removes sibling backups left by older syncs (name.ais-bak.<ts>). Agents index
-# every */SKILL.md (or *.md) under these roots, so a leftover backup shows up as
-# a duplicate skill/subagent.
+# Removes backups left by older syncs. Two shapes exist:
+#  - sibling leftovers from the very first syncs: <name>.ais-bak / <name>.ais-bak.<ts>
+#  - the hidden .ais-bak/ dir used by ensure_symlink(): .ais-bak/<name>.<ts>
+# Agents index every */SKILL.md (or *.md) under these roots, so a leftover
+# backup shows up as a duplicate skill/subagent. Inside .ais-bak/ only the
+# newest backup per name is kept; the rest are stale copies of the same tree.
 # Args: DIR
 prune_ais_backups() {
-  local dir="$1" orphan
+  local dir="$1" orphan bak_dir name prev
   [ -d "$dir" ] || return 0
   for orphan in "$dir"/*.ais-bak "$dir"/*.ais-bak.*; do
     [ -e "$orphan" ] || continue
@@ -361,6 +364,25 @@ prune_ais_backups() {
       apply) rm -rf "$orphan" && chg "removed orphan backup → $orphan" ;;
     esac
   done
+  bak_dir="$dir/.ais-bak"
+  [ -d "$bak_dir" ] || return 0
+  # A dangling symlink backup (dead target — e.g. paths from another machine)
+  # is dead weight: always removable. Live entries keep the newest per name;
+  # names sort adjacently (fixed-width .<YYYYmmddHHMMSS> suffix), so in
+  # descending order the first of each name is the newest — keep it, drop the rest.
+  prev=""
+  while IFS= read -r orphan; do
+    [ -e "$orphan" ] || [ -L "$orphan" ] || continue
+    name="${orphan%.*}"
+    if { [ -L "$orphan" ] && [ ! -e "$orphan" ]; } || [ "$name" = "$prev" ]; then
+      case "$MODE" in
+        check) chg "stale backup needs removal: $orphan" ;;
+        dry)   chg "stale backup (dry-run): would rm -rf $orphan" ;;
+        apply) rm -rf "$orphan" && chg "removed stale backup → $orphan" ;;
+      esac
+    fi
+    [ -L "$orphan" ] && [ ! -e "$orphan" ] || prev="$name"
+  done < <(ls -1d "$bak_dir"/* 2>/dev/null | sort -r)
 }
 
 # ── Agent Skills (single source: skills/<name>/ under this repo) ─────────
