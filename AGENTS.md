@@ -68,7 +68,6 @@ an explicit exception is registered.
 | Model routing | [skills/model-routing/SKILL.md](~/.config/ai-standards/skills/model-routing/SKILL.md) |
 | OpenCode history | [skills/opencode-history/SKILL.md](~/.config/ai-standards/skills/opencode-history/SKILL.md) |
 | Project docs | [skills/project-docs/SKILL.md](~/.config/ai-standards/skills/project-docs/SKILL.md) |
-| Semantic search | [skills/semantic-search/SKILL.md](~/.config/ai-standards/skills/semantic-search/SKILL.md) |
 | spec-kit gates | [skills/spec-kit-gates/SKILL.md](~/.config/ai-standards/skills/spec-kit-gates/SKILL.md) |
 | Vercel React best practices | [skills/vercel-react-best-practices/SKILL.md](~/.config/ai-standards/skills/vercel-react-best-practices/SKILL.md) |
 | Web design guidelines | [skills/web-design-guidelines/SKILL.md](~/.config/ai-standards/skills/web-design-guidelines/SKILL.md) |
@@ -85,6 +84,6 @@ an explicit exception is registered.
 4. **Quality**: pass **SonarQube** (quality gate) and **OWASP dependency-check** before merging. Zero high-severity vulnerabilities without documented mitigation.
 5. **Test before delivering**: validate E2E (build/tests/curl/logs) before declaring done or requesting manual testing from the user — [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §4.
 6. **Token economy**: **use when installed** (optional *enhancements* — [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md)). **RTK** runs via hook when present. **caveman** compresses output if installed. Missing tool → operate normally.
-7. **Smart search**: before grep/glob (which read files and cost tokens), use **semidx** (MCP `semidx_semantic_search`). Only grep if semidx lacks the project or the search is an exact literal string. Skill: [skills/semantic-search](~/.config/ai-standards/skills/semantic-search/SKILL.md); full ops: [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md).
+7. **Smart search**: before grep/glob (which read files and cost tokens), use **semidx** (MCP `semidx_semantic_search`). Only grep if semidx lacks the project or the search is an exact literal string. Full ops: [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md). semidx ships its own agent skills (`semantic-search`, `auto-index`, `code-intel`, `impact-before-refactor`, `semantic-graph`, `workspace-agent`) — install/refresh per harness with `semidx skills install`.
 
 > The git hooks in [git-hooks/](~/.config/ai-standards/git-hooks) **enforce** items 1, 3, and 4 automatically in every repository.

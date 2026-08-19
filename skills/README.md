@@ -30,13 +30,19 @@ points at this tree.
 | `model-routing` | Direct vs. delegate: pick the right roster agent per task |
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
-| `semantic-search` | semidx semantic code search (trigger; ops in `ref/90-semidx.md`) |
 | `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries |
 | `vercel-react-best-practices` | React/Next.js performance patterns (Vercel) |
 | `web-design-guidelines` | Web Interface Guidelines audit wrapper |
 
 Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
 **not** overwritten unless you add a same-named directory under this `skills/`.
+
+semidx's own skills (`semantic-search`, `auto-index`, `code-intel`,
+`impact-before-refactor`, `semantic-graph`, `workspace-agent`) are **not** kept
+here on purpose: they are tool-managed and installed/refreshed per harness with
+`semidx skills install` (marker `semidx-managed: skill`). Keeping a copy in this
+repo collided with the tool-installed one (e.g. pi scans both
+`~/.pi/agent/skills/` and `~/.agents/skills/`). Ops reference: `ref/90-semidx.md`.
 
 ## Adding a skill
 
