@@ -24,7 +24,7 @@ an explicit exception is registered.
 ### Core (essential — load when the topic applies; agents should internalize these)
 
 | # | Document | Subject |
-|---|---|---|
+| --- | --- | --- |
 | 00 | [core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md) | Who the user is, setup, infrastructure |
 | 10 | [core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md) | Persistent memory (ai-memory) + learning distillation (skill self-learning) |
 | 30 | [core/30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md) | Main worktrees, pull-before-commit, commits |
@@ -38,7 +38,7 @@ an explicit exception is registered.
 ### Appendices (consult on demand — only when the project stack or topic matches)
 
 | Topic | Document |
-|---|---|
+| --- | --- |
 | Design / cloud patterns (vocabulary, not obligation) | [core/70-patterns.md](~/.config/ai-standards/core/70-patterns.md) |
 | Java / Spring Boot | [stacks/java.md](~/.config/ai-standards/stacks/java.md) |
 | Go | [stacks/go.md](~/.config/ai-standards/stacks/go.md) |
@@ -58,7 +58,7 @@ an explicit exception is registered.
 ### Agent Skills (source of truth — synced into agent homes)
 
 | Skill | Document |
-|---|---|
+| --- | --- |
 | Index | [skills/README.md](~/.config/ai-standards/skills/README.md) |
 | codex-security | [skills/codex-security/SKILL.md](~/.config/ai-standards/skills/codex-security/SKILL.md) |
 | Council | [skills/council/SKILL.md](~/.config/ai-standards/skills/council/SKILL.md) |

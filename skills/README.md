@@ -21,7 +21,7 @@ points at this tree.
 ## Managed skills
 
 | Skill | Purpose |
-|---|---|
+| --- | --- |
 | `codex-security` | OpenAI codex-security scans billed to the z.ai/Qwen plans (pi keys) |
 | `council` | Independent subagent panel for contested decisions; synthesis preserves dissent |
 | `frontend-design` | Distinctive UI/visual direction (not default templates) |
