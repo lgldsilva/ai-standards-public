@@ -3,6 +3,11 @@
 set -uo pipefail
 AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
+# cron / launchd / SSH often ship PATH=/usr/bin:/bin — Homebrew and
+# ~/.local/bin then look "missing" (false doctor warnings on macOS).
+PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:${PATH}"
+export PATH
+
 c_g=$'\033[32m'; c_y=$'\033[33m'; c_r=$'\033[31m'; c_x=$'\033[0m'; [ -t 1 ] || { c_g=''; c_y=''; c_r=''; c_x=''; }
 ok()   { printf '  %s✓%s %s\n' "$c_g" "$c_x" "$*"; }
 warn() { printf '  %s!%s %s\n' "$c_y" "$c_x" "$*"; }
