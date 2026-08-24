@@ -248,5 +248,35 @@ fi
 
 cd "$T" || exit 1
 
+# ---- Temp isolation: no fixed /tmp path may survive in the hooks ----------
+# A fixed path (e.g. /tmp/ais_cover.out) is clobbered when two repos run their
+# hooks concurrently — a foreign coverage profile makes `go tool cover` abort
+# with "cannot run go list".
+if grep -rn '/tmp/ais_' "$AIS/git-hooks/" >/dev/null 2>&1; then
+  check "hooks use no fixed /tmp/ais_* path" 0 1
+  grep -rn '/tmp/ais_' "$AIS/git-hooks/" | sed 's/^/    /' >&2
+else
+  check "hooks use no fixed /tmp/ais_* path" 0 0
+fi
+
+# Two independent hook runs must not share a scratch directory...
+# shellcheck disable=SC2016  # $1 must expand in the child shell, not here
+probe='. "$1/git-hooks/_lib.sh"; ais_tmp cover.out'
+d1="$(env -u AIS_TMPDIR bash -c "$probe" _ "$AIS")"
+d2="$(env -u AIS_TMPDIR bash -c "$probe" _ "$AIS")"
+rc=0; [ "$d1" != "$d2" ] || rc=1
+check "ais_tmp gives each run its own directory" 0 "$rc"
+
+# ...the path must survive a command substitution (subshell) inside the run...
+# shellcheck disable=SC2016  # same: expansion belongs to the child shell
+write_probe='. "$1/git-hooks/_lib.sh"; echo hello >"$(ais_tmp probe.log)"; cat "$(ais_tmp probe.log)"'
+written="$(env -u AIS_TMPDIR bash -c "$write_probe" _ "$AIS")"
+rc=0; [ "$written" = "hello" ] || rc=1
+check "ais_tmp path is writable across subshells" 0 "$rc"
+
+# ...and be removed when the run ends.
+rc=0; [ ! -e "$d1" ] || rc=1
+check "ais_tmp directory is cleaned up on exit" 0 "$rc"
+
 echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]

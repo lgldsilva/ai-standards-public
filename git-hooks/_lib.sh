@@ -9,6 +9,26 @@ else
   C_RED=''; C_YEL=''; C_GRN=''; C_DIM=''; C_RST=''
 fi
 
+# Per-run scratch directory. Fixed /tmp paths collide when two repos run the
+# hooks at the same time: a coverage profile written by another module makes
+# `go tool cover` fail with "cover: cannot run go list: exit status 2".
+# Every temp artefact goes through ais_tmp so each hook run is isolated.
+#
+# Created here, at source time, on purpose: ais_tmp is called from command
+# substitutions (subshells), where an assignment would be lost and an EXIT trap
+# would delete the directory as soon as the substitution returned.
+if [ -z "${AIS_TMPDIR:-}" ]; then
+  if AIS_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/ais.XXXXXXXX")"; then
+    export AIS_TMPDIR
+    trap 'rm -rf "${AIS_TMPDIR:?}"' EXIT
+  else
+    AIS_TMPDIR="${TMPDIR:-/tmp}"   # degraded: no isolation, but never rm -rf /tmp
+    export AIS_TMPDIR
+  fi
+fi
+
+ais_tmp() { printf '%s/%s' "$AIS_TMPDIR" "$1"; }
+
 ais_info()  { printf '%s[ai-standards]%s %s\n'      "$C_DIM" "$C_RST" "$*" >&2; }
 ais_warn()  { printf '%s[ai-standards]%s ⚠️  %s\n'  "$C_YEL" "$C_RST" "$*" >&2; }
 ais_error() { printf '%s[ai-standards]%s ❌ %s\n'   "$C_RED" "$C_RST" "$*" >&2; }
@@ -191,10 +211,10 @@ ais_fast_lint() {
   # --- Node: the project's OWN 'lint' script, if defined in package.json ---
   if [ -f package.json ] && ais_has npm && printf '%s\n' "$staged" | grep -qE '\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$|^package\.json$'; then
     if grep -q '"lint"' package.json 2>/dev/null; then
-      if npm run lint --silent >/tmp/ais_npm_lint.log 2>&1; then
+      if npm run lint --silent >"$(ais_tmp npm_lint.log)" 2>&1; then
         ais_ok "npm run lint — OK."
       else
-        ais_error "npm run lint failed:"; sed 's/^/    /' /tmp/ais_npm_lint.log >&2; lf=1
+        ais_error "npm run lint failed:"; sed 's/^/    /' "$(ais_tmp npm_lint.log)" >&2; lf=1
       fi
     else ais_warn "package.json has no 'lint' script — skipping JS lint."; fi
   fi
@@ -202,11 +222,11 @@ ais_fast_lint() {
   # --- Python: ruff (fast, auto-config) or flake8 (only if configured) ---
   if printf '%s\n' "$staged" | grep -q '\.py$'; then
     if ais_has ruff; then
-      if ruff check . >/tmp/ais_ruff.log 2>&1; then ais_ok "ruff check — OK."
-      else ais_error "ruff found issues:"; sed 's/^/    /' /tmp/ais_ruff.log >&2; lf=1; fi
+      if ruff check . >"$(ais_tmp ruff.log)" 2>&1; then ais_ok "ruff check — OK."
+      else ais_error "ruff found issues:"; sed 's/^/    /' "$(ais_tmp ruff.log)" >&2; lf=1; fi
     elif ais_has flake8 && { [ -f .flake8 ] || [ -f setup.cfg ] || [ -f pyproject.toml ] || [ -f tox.ini ]; }; then
-      if flake8 . >/tmp/ais_flake8.log 2>&1; then ais_ok "flake8 — OK."
-      else ais_error "flake8 found issues:"; sed 's/^/    /' /tmp/ais_flake8.log >&2; lf=1; fi
+      if flake8 . >"$(ais_tmp flake8.log)" 2>&1; then ais_ok "flake8 — OK."
+      else ais_error "flake8 found issues:"; sed 's/^/    /' "$(ais_tmp flake8.log)" >&2; lf=1; fi
     else ais_warn "no Python linter (ruff/flake8) — skipping Python lint."; fi
   fi
 
@@ -214,10 +234,10 @@ ais_fast_lint() {
   # gitleaks v8 dropped `protect`; probe once so an unsupported CLI degrades.
   if ais_has gitleaks; then
     if gitleaks protect --help >/dev/null 2>&1; then
-      if gitleaks protect --staged --redact --verbose >/tmp/ais_gitleaks.log 2>&1; then
+      if gitleaks protect --staged --redact --verbose >"$(ais_tmp gitleaks.log)" 2>&1; then
         ais_ok "gitleaks — staged OK."
       else
-        ais_error "gitleaks found secrets in staged changes:"; sed 's/^/    /' /tmp/ais_gitleaks.log >&2; lf=1
+        ais_error "gitleaks found secrets in staged changes:"; sed 's/^/    /' "$(ais_tmp gitleaks.log)" >&2; lf=1
       fi
     else
       ais_warn "gitleaks 'protect' unsupported (v8+) — run 'gitleaks detect' in CI."
@@ -238,19 +258,19 @@ ais_go_static_checks() {
   local rc=0
   if ais_has go; then
     ais_info "→ go vet ./..."
-    if go vet ./... >/tmp/ais_govet.log 2>&1; then
+    if go vet ./... >"$(ais_tmp govet.log)" 2>&1; then
       ais_ok "go vet — OK."
     else
-      ais_error "go vet found issues:"; sed 's/^/    /' /tmp/ais_govet.log >&2; rc=1
+      ais_error "go vet found issues:"; sed 's/^/    /' "$(ais_tmp govet.log)" >&2; rc=1
     fi
   fi
   if ais_has govulncheck; then
     ais_info "→ govulncheck ./..."
-    if govulncheck ./... >/tmp/ais_govuln.log 2>&1; then
+    if govulncheck ./... >"$(ais_tmp govuln.log)" 2>&1; then
       ais_ok "govulncheck — no known vulnerabilities."
     else
       ais_warn "govulncheck reported findings (review; CI is the blocking barrier):"
-      sed 's/^/    /' /tmp/ais_govuln.log >&2
+      sed 's/^/    /' "$(ais_tmp govuln.log)" >&2
     fi
   else
     ais_warn "govulncheck missing — skipping Go dependency vuln scan (CI is the barrier)."
