@@ -278,5 +278,62 @@ check "ais_tmp path is writable across subshells" 0 "$rc"
 rc=0; [ ! -e "$d1" ] || rc=1
 check "ais_tmp directory is cleaned up on exit" 0 "$rc"
 
+# ---- Deletion-only push skips the gates ----------------------------------
+# Deleting a merged branch pushes no objects, so running the suite there only
+# tests whatever the worktree happens to hold — and blocked a real branch
+# delete for minutes. The repo below has a FAILING test on purpose: the push of
+# the branch must be refused, the delete of the same branch must go through.
+D="$T/delrepo"; R="$T/delremote.git"
+git init -q --bare "$R"
+mkdir -p "$D"; cd "$D" || exit 1
+git init -q -b main
+git config core.hooksPath "$AIS/git-hooks"
+git config user.name t; git config user.email t@t
+git remote add origin "$R"
+cat > test_fails.py <<'PYEOF'
+def test_fails():
+    assert False
+PYEOF
+echo "AI_STANDARDS_ALLOW_SKIP=1" > "$AI_STANDARDS_HOME/standards.env"
+git add -A
+AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="teste autorizado: base do repo de delete" \
+  git commit -q -m "chore: base" >/dev/null 2>&1
+git switch -q -c feature/doomed
+echo "# touch" >> test_fails.py
+git add -A
+AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="teste autorizado: commit no repo de delete" \
+  git commit -q -m "chore: doomed" >/dev/null 2>&1
+
+# Gates DO run on a normal push: the failing test blocks it.
+: > "$AI_STANDARDS_HOME/standards.env"
+git push -q origin feature/doomed >/dev/null 2>&1
+check "failing test blocks a normal push" 1 $?
+
+# Land the branch on the remote with an authorized skip, so there is something
+# to delete without the gate having to pass.
+echo "AI_STANDARDS_ALLOW_SKIP=1" > "$AI_STANDARDS_HOME/standards.env"
+AI_STANDARDS_SKIP=1 AI_STANDARDS_SKIP_REASON="teste autorizado: semear branch remota" \
+  git push -q origin feature/doomed >/dev/null 2>&1
+check "branch seeded on the test remote" 0 $?
+: > "$AI_STANDARDS_HOME/standards.env"
+
+# The delete itself must pass with the gates untouched (no skip variables).
+del_out="$(git push origin --delete feature/doomed 2>&1)"; del_rc=$?
+check "deletion-only push is allowed with failing tests" 0 "$del_rc"
+case "$del_out" in
+  *"deletion-only push"*) check "deletion-only push is reported as skipped" 0 0 ;;
+  *) check "deletion-only push is reported as skipped" 0 1; printf '    %s\n' "$del_out" >&2 ;;
+esac
+case "$del_out" in
+  *"stack: Python"*) check "deletion-only push does not run the suite" 0 1 ;;
+  *) check "deletion-only push does not run the suite" 0 0 ;;
+esac
+
+# Deleting main is still a push to main: stays blocked.
+git push -q origin --delete main >/dev/null 2>&1
+check "deleting main is still blocked" 1 $?
+
+cd "$T" || exit 1
+
 echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]
