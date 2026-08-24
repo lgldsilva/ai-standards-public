@@ -33,6 +33,11 @@ fi
 COVERAGE_MIN="${COVERAGE_MIN:-90}"
 fail=0
 
+# Per-run coverage profiles (ais_tmp): a fixed /tmp path is clobbered when
+# another repo runs its own pre-push at the same time.
+cov_out="$(ais_tmp cover.out)"
+cov_scoped="$(ais_tmp cover_scoped.out)"
+
 run() { ais_info "→ $*"; "$@"; }
 
 # ---- Detect stack and run tests + coverage --------------------------------
@@ -71,8 +76,8 @@ elif [ -f go.mod ]; then
       # shellcheck disable=SC2086
       if ! run go test ./... -race -p 1; then
         fail=1
-      elif run go test -count=1 -coverprofile=/tmp/ais_cover.out $cover_pkgs; then
-        pct="$(go tool cover -func=/tmp/ais_cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+      elif run go test -count=1 -coverprofile="$cov_out" $cover_pkgs; then
+        pct="$(go tool cover -func="$cov_out" | awk '/^total:/ {gsub("%","",$3); print $3}')"
         if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
           ais_ok "coverage Go ${pct}% (≥ ${COVERAGE_MIN}%; COVER_PKGS=${cover_pkgs})."
         else
@@ -84,14 +89,14 @@ elif [ -f go.mod ]; then
       fi
     else
       # Default: cover everything, then drop non-testable paths via COVERAGE_EXCLUDE.
-      if run go test ./... -race -coverprofile=/tmp/ais_cover.out -p 1; then
+      if run go test ./... -race -coverprofile="$cov_out" -p 1; then
         # Mirrors Sonar coverage.exclusions. Override per-repo via COVERAGE_EXCLUDE
         # (regex on file paths; empty string = count everything).
         cov_exclude="${COVERAGE_EXCLUDE-/(cmd|deploy)/}"
-        cov_profile=/tmp/ais_cover.out
+        cov_profile="$cov_out"
         if [ -n "$cov_exclude" ]; then
-          grep -vE "$cov_exclude" /tmp/ais_cover.out > /tmp/ais_cover_scoped.out
-          if [ "$(wc -l < /tmp/ais_cover_scoped.out)" -gt 1 ]; then cov_profile=/tmp/ais_cover_scoped.out; fi
+          grep -vE "$cov_exclude" "$cov_out" > "$cov_scoped"
+          if [ "$(wc -l < "$cov_scoped")" -gt 1 ]; then cov_profile="$cov_scoped"; fi
         fi
         pct="$(go tool cover -func="$cov_profile" | awk '/^total:/ {gsub("%","",$3); print $3}')"
         if awk -v p="${pct:-0}" -v m="$COVERAGE_MIN" 'BEGIN{exit (p+0 < m+0)}'; then
