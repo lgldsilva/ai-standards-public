@@ -15,6 +15,10 @@ cd "$root" || exit 0
 # Per-repo COVER_PKGS / COVERAGE_MIN / … (optional committed .ai-standards.env).
 ais_load_repo_env "$root"
 
+# Git feeds "<local_ref> <local_sha> <remote_ref> <remote_sha>" lines on stdin.
+# Read it once: both the main-push block and the deletion check consume it.
+push_refs="$(cat)"
+
 # ---- Block direct push to main/master -----------------------------------
 # Every delivery must be via PR. Only bypassed with AIS_ALLOW_MAIN_PUSH=true.
 if [ "${AIS_ALLOW_MAIN_PUSH:-}" != "true" ]; then
@@ -27,7 +31,19 @@ if [ "${AIS_ALLOW_MAIN_PUSH:-}" != "true" ]; then
         exit 1
         ;;
     esac
-  done
+  done <<EOF
+$push_refs
+EOF
+fi
+
+# ---- Deletion-only push: nothing to validate ------------------------------
+# `git push --delete branch` sends an all-zero local sha and carries no objects.
+# Running the suite + coverage + Sonar there costs minutes and tests code that
+# is not being pushed (it is whatever the worktree happens to hold).
+if [ -n "$push_refs" ] && printf '%s\n' "$push_refs" |
+     awk 'NF && $2 !~ /^0+$/ { bad = 1 } END { exit bad ? 1 : 0 }'; then
+  ais_ok "deletion-only push — no new objects to validate."
+  exit 0
 fi
 
 COVERAGE_MIN="${COVERAGE_MIN:-90}"
