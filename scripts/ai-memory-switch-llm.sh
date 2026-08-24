@@ -160,11 +160,13 @@ elif profile == "gemini":
     vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     vals["GEMINI_API_KEY"] = gemini_key
     vals["GOOGLE_API_KEY"] = gemini_key
-    # Keep last openai-compat key/base around for quick A/B restore
-    if ollama_cloud_key and ollama_cloud_key not in ("ollama", "ollama-local"):
-        vals["AI_MEMORY_LLM_BASE_URL"] = os.environ.get("OLLAMA_CLOUD_BASE", "https://ollama.com/v1")
-        vals["AI_MEMORY_LLM_API_KEY"] = ollama_cloud_key
-        vals["LLM_API_KEY"] = ollama_cloud_key
+    # Live LLM key must be the Gemini key; the Ollama Cloud key stays persisted
+    # as OLLAMA_CLOUD_API_KEY (written above) for quick A/B restore.
+    vals["AI_MEMORY_LLM_API_KEY"] = gemini_key
+    vals["LLM_API_KEY"] = gemini_key
+    # Do NOT set AI_MEMORY_LLM_BASE_URL here: the gemini provider appends
+    # /v1beta/models/... to it, so an OpenAI-compat base (e.g. ollama.com/v1)
+    # produces /v1/v1beta/... and 404s. Absent = Google's default endpoint.
 else:
     raise SystemExit(f"unknown profile {profile}")
 
