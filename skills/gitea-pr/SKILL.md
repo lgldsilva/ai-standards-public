@@ -190,33 +190,68 @@ Title: Conventional Commit style. Body: Why / What / Test plan / deploy notes.
 
 ## 6. Wait for CI (Gitea Actions)
 
-Statuses API returns **many rows per context** (history). Collapse by context (newest first):
+**Poll jobs, not commit statuses.** A conditional job (`if: startsWith(github.ref, 'refs/tags/v')`)
+gets its commit status created when the run is *planned*; when the `if:` rejects it, the job
+becomes `skipped` but that status is **never updated** and stays `pending` forever. Any loop that
+waits for `pending == 0` over statuses hangs until timeout on a perfectly green pipeline. The jobs
+endpoint reports the real `skipped`, so it is the authoritative source.
 
 ```python
 import time
 
-def wait_ci(repo, pr, timeout_rounds=40, sleep_s=15):
+TERMINAL = ("success", "skipped")
+BAD = ("failure", "error", "cancelled")
+
+def wait_ci(repo, pr, timeout_rounds=120, sleep_s=30):
     _, prd = api(repo, "GET", f"/pulls/{pr}")
     head = prd["head"]["sha"]
-    for i in range(timeout_rounds):
-        _, statuses = api(repo, "GET", f"/commits/{head}/statuses?limit=50")
-        by = {}
-        for s in statuses:
-            ctx = s.get("context") or "?"
-            if ctx not in by:
-                by[ctx] = s.get("status")
-        ok = sum(1 for v in by.values() if v == "success")
-        fail = sum(1 for v in by.values() if v in ("failure", "error"))
-        pend = sum(1 for v in by.values() if v in ("pending", "running"))
-        print(f"[{i}] {by} ok={ok} fail={fail} pend={pend}")
-        if fail:
-            raise SystemExit("CI failed")
-        if by and pend == 0 and ok == len(by):
-            print("CI green")
-            return head
+
+    # Find the run for this head. PRs emit both a pull_request run and a
+    # (usually skipped) push run for the branch — take the pull_request one.
+    run = None
+    for _ in range(20):
+        _, d = api(repo, "GET", "/actions/runs?limit=20")
+        runs = d.get("workflow_runs", d) if isinstance(d, dict) else d
+        cands = [r for r in runs if r.get("head_sha") == head]
+        run = next((r for r in cands if r.get("event") == "pull_request"), None) \
+            or next(iter(cands), None)
+        if run:
+            break
         time.sleep(sleep_s)
-    raise SystemExit("CI timeout")
+    if not run:
+        raise SystemExit(f"no Actions run for {head[:7]} — workflow missing on base branch?")
+
+    for i in range(timeout_rounds):
+        _, jd = api(repo, "GET", f"/actions/runs/{run['id']}/jobs")
+        jobs = jd.get("jobs", jd) if isinstance(jd, dict) else jd
+        state = {j["name"]: (j.get("status"), j.get("conclusion")) for j in jobs}
+        print(f"[{i}] {state}")
+
+        bad = [n for n, (_, c) in state.items() if c in BAD]
+        if bad:
+            raise SystemExit(f"CI failed: {bad} (run {run['id']})")
+        if state and all(s == "completed" for s, _ in state.values()):
+            if all(c in TERMINAL for _, c in state.values()):
+                print("CI green")
+                return head
+            raise SystemExit(f"CI ended non-green: {state}")
+        time.sleep(sleep_s)
+    raise SystemExit(f"CI timeout (run {run['id']})")
 ```
+
+### Sizing the timeout
+
+Jobs run **serially on one runner** when the repo has a single registered runner, so wall-clock is
+the *sum* of every job, not the longest. On `sdk-owner`: build ~17 min, smoke ~4 min, mutation
+~48 min, performance ~10 min — over an hour end to end. Defaults above (120 × 30 s = 60 min) still
+undershoot that; pass `timeout_rounds` explicitly for mutation-heavy repos, and time the wait from
+when the *job* starts, not from the merge.
+
+### Quick check without polling
+
+`GET /commits/{sha}/status` (singular) returns the **combined** state and already discards the
+orphan `pending`, so it reads `success` on a green run. Good for a one-shot "is it green?"; it
+tells you nothing about *which* job is still running.
 
 ### Logs when red
 
@@ -310,7 +345,8 @@ Fails on **CRITICAL** only; use `TRIVY_INSECURE=true` for HTTP registry.
 2. **Do not** skip hooks unless the human set `AI_STANDARDS_ALLOW_SKIP=1` in global `standards.env` **and** gave a ≥15 char reason.
 3. **Do** write unit tests for policy/args/parsing in gate packages.
 4. **Do** open PRs with proper JSON (Python/`jq -n`).
-5. **Do** collapse CI statuses by `context` before declaring green.
+5. **Do** declare green from `/actions/runs/{id}/jobs`, never from `/commits/{sha}/statuses` — a
+   skipped conditional job leaves an orphan `pending` status that hangs the loop forever (§6).
 6. **Do** treat self-approve 422 as normal; merge still works when authorized.
 7. **Do** scrub tokens from git remotes after push.
 8. After changing **ai-standards** hooks, `git pull` on `~/.config/ai-standards` so `core.hooksPath` picks up the new pre-push.
