@@ -44,6 +44,7 @@ BASE_URLS: dict[str, str] = {
     "deepinfra": "https://api.deepinfra.com/v1/openai",
     "neuralwatt": "https://api.neuralwatt.com/v1",
     "xiaomi": "https://api.xiaomimimo.com/v1",
+    "b-ai": "https://api.b.ai/v1",
 }
 
 # OpenCode provider id may differ from auth.json key
@@ -72,6 +73,7 @@ CRUSH_MODELS: dict[str, tuple[str, int]] = {
     "deepinfra": ("meta-llama/Meta-Llama-3.1-70B-Instruct", 128_000),
     "neuralwatt": ("neuralwatt-default", 128_000),
     "xiaomi": ("xiaomi-default", 128_000),
+    "b-ai": ("qwen3.8-flash", 1_000_000),
 }
 
 
