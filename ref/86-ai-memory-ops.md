@@ -9,26 +9,21 @@ this page is for install, health, and hygiene.
 | Piece | Value |
 |---|---|
 | Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory` |
-| Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy) |
-| Direct HTTP API | `http://aimemory.example.com:49374` (bearer auth) |
+| Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy, cert valid externally) |
+| Direct HTTP API | `http://aimemory.example.com:49374` — **server loopback only**; NOT reachable from LAN clients (verified 2026-08). Remote clients use the https URL. |
 | Data volume | Docker volume `ai-memory-data` → `/data` |
 | Deploy dir (host) | `~/deploy/ai-memory` as user `owner` |
 | LLM | Ollama on the same host (`AI_MEMORY_LLM_PROVIDER=openai-compat`) |
 | Embeddings | `mxbai-embed-large:latest` via Ollama OpenAI-compat endpoint |
 | Auth | Bearer token in `~/.local/share/ai-memory/hook.env` (Mac) and container env |
 
-**CLI vs MCP URL:** the Rust CLI does not use the macOS keychain for TLS. Prefer
-`AI_MEMORY_SERVER_URL=http://aimemory.example.com:49374` for CLI ops. MCP
-clients keep `https://aimemory.example.com/mcp` (they trust the
-Development CA via system / `NODE_EXTRA_CA_CERTS`).
-
-Development CA on the Mac: `/usr/local/share/ca-certificates/development-ca.crt`
-(also exported as `NODE_EXTRA_CA_CERTS` in `~/.zshrc`). For the CLI, optionally:
-
-```bash
-export SSL_CERT_FILE=/usr/local/share/ca-certificates/development-ca.crt
-# or use HTTP URL above
-```
+**CLI vs MCP URL:** remote clients (Mac, desktop) point the CLI at
+`AI_MEMORY_SERVER_URL=https://aimemory.example.com` — the macOS
+Rust binary trusts the dev CA from the system keychain (no `SSL_CERT_FILE`
+needed; do NOT export `SSL_CERT_FILE` globally, it breaks other tools). The
+`http://…:49374` URL only works from the server itself. MCP clients keep
+`https://aimemory.example.com/mcp`; Node-based agents (pi) need
+`NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/development-ca.crt`.
 
 ## 2. Shell env (Mac)
 
@@ -40,7 +35,8 @@ if [ -f "$HOME/.local/share/ai-memory/hook.env" ]; then
   # shellcheck disable=SC1091
   . "$HOME/.local/share/ai-memory/hook.env"
 fi
-export AI_MEMORY_SERVER_URL="${AI_MEMORY_SERVER_URL:-http://aimemory.example.com:49374}"
+export AI_MEMORY_SERVER_URL="${AI_MEMORY_SERVER_URL:-https://aimemory.example.com}"
+export NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-/usr/local/share/ca-certificates/development-ca.crt}"
 # AI_MEMORY_AUTH_TOKEN comes from hook.env
 # AI_MEMORY_HOOK_URL stays https://aimemory.example.com for lifecycle hooks
 ```
@@ -70,6 +66,19 @@ ai-memory install-mcp --client grok --apply \
 ai-memory install-mcp --client opencode --apply \
   --server-url "https://aimemory.example.com/mcp" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN"
+```
+
+**pi does NOT support `install-mcp`** ("Pi has no native mcp.json; refusing to
+write MCP config"). For pi, `install-hooks --agent pi --apply` generates a
+single bridge extension (`~/.pi/agent/extensions/ai-memory-pi.ts`) that
+provides BOTH lifecycle capture and the MCP tools. ⚠️ On upgrade from the old
+generation the installer removes `ai-memory.ts` but leaves the
+`~/.pi/agent/extensions/ai-memory/` directory behind; pi auto-loads
+`extensions/*/index.ts`, so delete that orphan manually or capture runs twice.
+Also drop any legacy `ai-memory` entry from `~/.pi/agent/mcp.json` after
+upgrading (the bridge supersedes it).
+
+```bash
 
 # Lifecycle hooks — prefer first-party agent names; bake repo-root project strategy
 ai-memory install-hooks --agent claude-code --apply \
@@ -81,6 +90,10 @@ ai-memory install-hooks --agent grok --apply \
   --auth-token "$AI_MEMORY_AUTH_TOKEN" \
   --project-strategy repo-root
 ai-memory install-hooks --agent opencode --apply \
+  --server-url "https://aimemory.example.com" \
+  --auth-token "$AI_MEMORY_AUTH_TOKEN" \
+  --project-strategy repo-root
+ai-memory install-hooks --agent pi --apply \
   --server-url "https://aimemory.example.com" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN" \
   --project-strategy repo-root
