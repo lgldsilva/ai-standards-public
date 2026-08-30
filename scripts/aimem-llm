@@ -13,7 +13,12 @@
 # Runs on homeserver:~/deploy/ai-memory/switch-llm.sh
 set -euo pipefail
 HOST="${AIMEM_HOST:-homeserver}"
-DIR="${AIMEM_DIR:-/home/owner/deploy/ai-memory}"
+# Deploy dir lives under the remote user's home — detect it (shared repo:
+# never hardcode machine-specific paths). AIMEM_DIR still overrides.
+DIR="${AIMEM_DIR:-}"
+if [[ -z "$DIR" ]]; then
+  DIR="$(ssh -o ConnectTimeout=8 "$HOST" 'echo "$HOME"')/deploy/ai-memory"
+fi
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   ssh -o ConnectTimeout=8 "$HOST" "cd '$DIR' && ./switch-llm.sh --help"
   exit 0

@@ -3,10 +3,14 @@
 set -euo pipefail
 umask 077
 
-REMOTE_USER="owner"
 REMOTE_HOST="${REMOTE_HOST:-homeserver}"
 REMOTE_SSH="${REMOTE_SSH:-homeserver}"
-REMOTE_HOME="${REMOTE_HOME:-/home/owner}"
+# Shared repo: no hardcoded machine paths. REMOTE_USER/REMOTE_HOME are detected
+# over ssh in main(); explicit env vars still win for offline/edge cases.
+REMOTE_USER_OVERRIDE="${REMOTE_USER:-}"
+REMOTE_HOME_OVERRIDE="${REMOTE_HOME:-}"
+REMOTE_USER=""
+REMOTE_HOME=""
 LOCAL_HOME="$HOME"
 SCRIPT_NAME=$(basename "$0")
 DRY_RUN=false
@@ -74,7 +78,7 @@ run_remote() {
 }
 
 rewrite_path() {
-  # /Users/tester/... → /home/owner/...
+  # $LOCAL_HOME/... → $REMOTE_HOME/... (homes differ across machines)
   echo "$1" | sed "s|^$LOCAL_HOME|$REMOTE_HOME|g"
 }
 
@@ -257,7 +261,7 @@ step_3_sync_configs() {
   fi
 
   # 3a: opencode.json — path rewrite (mesmo padrao do kilo/crush) p/ suportar
-  # alvos com home diferente (ex.: Mac /Users/tester). JSON preservado: a
+  # alvos com home diferente (ex.: Mac). JSON preservado: a
   # substituicao so troca o prefixo $LOCAL_HOME -> $REMOTE_HOME.
   if [[ -f "$LOCAL_HOME/.config/opencode/opencode.json" ]]; then
     info "Syncing opencode.json (with path rewrite)..."
@@ -642,7 +646,7 @@ step_6_sync_pi() {
 
   # 6i. mcp.json (MCP servers: ai-memory, semidx, zai-mcp-server, …) — pi's own
   # MCP config. Local semidx command paths are under $LOCAL_HOME (e.g.
-  # /Users/tester/.local/bin/semidx), so apply the same Local→Remote path rewrite
+  # $LOCAL_HOME/.local/bin/semidx), so apply the same Local→Remote path rewrite
   # as settings.json (6d). Contains the ai-memory bearer token — deploy over SSH
   # like auth.json (mode 600), never on argv/logs.
   info "Deploying pi mcp.json (MCP servers, with path rewrite, mode 600)..."
@@ -780,6 +784,21 @@ step_7_verify() {
 # Main
 ###############################################################################
 main() {
+  # Detect remote user/home instead of hardcoding (repo is shared across machines).
+  if $NO_REMOTE; then
+    REMOTE_USER="${REMOTE_USER_OVERRIDE:-$USER}"
+    REMOTE_HOME="${REMOTE_HOME_OVERRIDE:-$LOCAL_HOME}"
+  else
+    local detected
+    detected="$(ssh -n -o ConnectTimeout=8 "$REMOTE_SSH" 'printf "%s:%s" "$USER" "$HOME"' 2>/dev/null || true)"
+    REMOTE_USER="${REMOTE_USER_OVERRIDE:-${detected%%:*}}"
+    REMOTE_HOME="${REMOTE_HOME_OVERRIDE:-${detected#*:}}"
+  fi
+  if [[ -z "$REMOTE_USER" || "$REMOTE_HOME" != /* ]]; then
+    err "Could not detect remote user/home via 'ssh $REMOTE_SSH'. Set REMOTE_USER/REMOTE_HOME explicitly."
+    exit 1
+  fi
+
   echo -e "${CYAN}════════════════════════════════════════════${NC}"
   echo -e "${CYAN}  Agentic Stack Sync${NC}"
   echo -e "${CYAN}  Local:  $LOCAL_HOME${NC}"
