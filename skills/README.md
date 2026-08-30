@@ -30,6 +30,7 @@ points at this tree.
 | `model-routing` | Direct vs. delegate: pick the right roster agent per task |
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
+| `harness-task-dispatch` | Launch tasks on a chosen host, harness, model, and tmux session |
 | `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries |
 | `vercel-react-best-practices` | React/Next.js performance patterns (Vercel) |
 | `web-design-guidelines` | Web Interface Guidelines audit wrapper |

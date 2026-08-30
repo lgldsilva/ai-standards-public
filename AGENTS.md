@@ -68,6 +68,7 @@ an explicit exception is registered.
 | Model routing | [skills/model-routing/SKILL.md](~/.config/ai-standards/skills/model-routing/SKILL.md) |
 | OpenCode history | [skills/opencode-history/SKILL.md](~/.config/ai-standards/skills/opencode-history/SKILL.md) |
 | Project docs | [skills/project-docs/SKILL.md](~/.config/ai-standards/skills/project-docs/SKILL.md) |
+| Harness task dispatch | [skills/harness-task-dispatch/SKILL.md](~/.config/ai-standards/skills/harness-task-dispatch/SKILL.md) |
 | spec-kit gates | [skills/spec-kit-gates/SKILL.md](~/.config/ai-standards/skills/spec-kit-gates/SKILL.md) |
 | Vercel React best practices | [skills/vercel-react-best-practices/SKILL.md](~/.config/ai-standards/skills/vercel-react-best-practices/SKILL.md) |
 | Web design guidelines | [skills/web-design-guidelines/SKILL.md](~/.config/ai-standards/skills/web-design-guidelines/SKILL.md) |

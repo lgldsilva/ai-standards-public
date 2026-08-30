@@ -5,48 +5,157 @@
 # ~/.cursor/statusline.sh. NÃO EDITE a cópia gerada; edite no repo e rode
 # sync-agents.sh. O wiring fica em ~/.cursor/cli-config.json (manual/UI).
 #
-# Cursor usa schema PRÓPRIO (diferente do Claude): .model.param_summary,
-# .model.max_mode, .autorun, .vim.mode, .worktree.name. PCT já vem floored via jq
-# (locale-safe — não usa printf "%f").
+# Cursor usa schema PRÓPRIO: .model.param_summary, .model.max_mode, .autorun,
+# .vim.mode, .worktree.name, .context_window.*.
+set -euo pipefail
+unset LC_ALL 2>/dev/null || true
+export LC_NUMERIC=C
+
 input=$(cat)
+[ -z "$input" ] && exit 0
 
-MODEL=$(echo "$input" | jq -r '.model.display_name // "?"')
-PARAM=$(echo "$input" | jq -r '.model.param_summary // empty')
-MAX=$(echo "$input" | jq -r '.model.max_mode // false')
-DIR=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // "?"')
-PCT=$(echo "$input" | jq -r '(.context_window.used_percentage // 0) | if type == "number" then floor else 0 end')
-SESSION=$(echo "$input" | jq -r '.session_name // empty')
-WORKTREE=$(echo "$input" | jq -r '.worktree.name // empty')
-VIM=$(echo "$input" | jq -r '.vim.mode // empty')
-AUTORUN=$(echo "$input" | jq -r '.autorun // false')
+eval "$(
+  echo "$input" | jq -r '
+    def s: if . == null or . == "" then "" else . end;
+    def n: if . == null or . == "" then 0 else (. | tonumber? // 0) end;
 
-# model label
+    def fmt_tok:
+      if . == null or . <= 0 then "0"
+      elif . >= 10000000 then "\((. / 1000000 | round))M"
+      elif . >= 1000000 then "\((. / 100000 | round / 10))M" | sub("\\.0M$"; "M")
+      elif . >= 10000 then "\((. / 1000 | round))k"
+      elif . >= 1000 then "\((. / 100 | round / 10))k" | sub("\\.0k$"; "k")
+      else tostring end;
+
+    def fmt_cost:
+      if . == null or . == "" then ""
+      else
+        (tonumber? // 0) as $c |
+        if $c <= 0 then ""
+        elif $c < 0.01 then ("$" + (($c * 1000 | round / 1000) | tostring))
+        else ("$" + (
+          ($c * 100 | round / 100) | tostring |
+          if test("\\.") then
+            if test("\\.[0-9]$") then . + "0" else . end
+          else . + ".00" end
+        ))
+        end
+      end;
+
+    (.model.display_name // "?" | @sh) as $model |
+    (.model.param_summary // "" | s | @sh) as $param |
+    (.model.max_mode // false | @sh) as $max |
+    (.workspace.current_dir // .cwd // "?" | @sh) as $dir |
+    ((.context_window.context_window_size // 0) | n) as $ctx_size |
+    ((.context_window.used_percentage // 0) | n) as $raw_pct |
+    .cost.total_cost_usd as $cost |
+    .context_window.current_usage as $cu |
+
+    (
+      if ($cu | type == "object") and ($cu.input_tokens != null) and ((($cu.input_tokens | n) > 0) or (($cu.cache_read_input_tokens | n) > 0)) then
+        (($cu.input_tokens | n) + ($cu.cache_creation_input_tokens | n) + ($cu.cache_read_input_tokens | n))
+      elif $ctx_size > 0 and $raw_pct > 0 then
+        (($ctx_size * $raw_pct / 100) | round)
+      else
+        0
+      end
+    ) as $in_ctx_tokens |
+
+    (
+      if $raw_pct > 0 then
+        $raw_pct
+      elif $ctx_size > 0 and $in_ctx_tokens > 0 then
+        (($in_ctx_tokens / $ctx_size * 1000) | round / 10)
+      else
+        0
+      end
+    ) as $used_pct |
+
+    (
+      if $used_pct > 100 then 100
+      elif $used_pct < 0 then 0
+      else ($used_pct | round)
+      end
+    ) as $pct_int |
+
+    (
+      if $ctx_size > 0 then
+        ([0, ($ctx_size - $in_ctx_tokens)] | max)
+      else
+        0
+      end
+    ) as $rem_tokens |
+
+    [
+      "MODEL=\($model)",
+      "PARAM=\($param)",
+      "MAX=\($max)",
+      "DIR=\($dir)",
+      "CTX_SIZE=\($ctx_size)",
+      "PCT=\($used_pct)",
+      "PCT_INT=\($pct_int)",
+      "IN_CTX_TOKENS=\($in_ctx_tokens)",
+      "REM_TOKENS=\($rem_tokens)",
+      "FMT_USED=\($in_ctx_tokens | fmt_tok | @sh)",
+      "FMT_TOTAL=\($ctx_size | fmt_tok | @sh)",
+      "FMT_REM=\($rem_tokens | fmt_tok | @sh)",
+      "FMT_COST=\($cost | fmt_cost | @sh)",
+      "SESSION=\(.session_name // "" | s | @sh)",
+      "WORKTREE=\(.worktree.name // "" | s | @sh)",
+      "VIM=\(.vim.mode // "" | s | @sh)",
+      "AUTORUN=\(.autorun // false | @sh)"
+    ] | join("\n")
+  '
+)"
+
 LABEL="$MODEL"
 [ -n "$PARAM" ] && LABEL="$LABEL $PARAM"
 [ "$MAX" = "true" ] && LABEL="$LABEL · max"
 
-# context bar
 BAR_WIDTH=10
-FILLED=$((PCT * BAR_WIDTH / 100))
+FILLED=$((PCT_INT * BAR_WIDTH / 100))
 EMPTY=$((BAR_WIDTH - FILLED))
 BAR=""
-[ "$FILLED" -gt 0 ] && printf -v FILL "%${FILLED}s" && BAR="${FILL// /▓}"
+[ "$FILLED" -gt 0 ] && printf -v FILL "%${FILLED}s" && BAR="${FILL// /█}"
 [ "$EMPTY" -gt 0 ] && printf -v PAD "%${EMPTY}s" && BAR="${BAR}${PAD// /░}"
 
-# git branch
-BRANCH=""
-if git -C "$DIR" rev-parse --git-dir > /dev/null 2>&1; then
-  BRANCH=$(git -C "$DIR" branch --show-current 2>/dev/null)
-  [ -n "$BRANCH" ] && BRANCH=" · $BRANCH"
+if [ "$PCT_INT" -ge 80 ]; then
+  BAR_COLOR=$'\033[38;5;203m'  # Red
+elif [ "$PCT_INT" -ge 50 ]; then
+  BAR_COLOR=$'\033[38;5;215m'  # Amber
+else
+  BAR_COLOR=$'\033[38;5;121m'  # Green
 fi
 
-# extras
+BRANCH=""
+DIRTY=""
+if [ -n "$DIR" ] && [ "$DIR" != "?" ] && git -C "$DIR" rev-parse --git-dir > /dev/null 2>&1; then
+  BRANCH=$(git -C "$DIR" branch --show-current 2>/dev/null || true)
+  [ -z "$BRANCH" ] && BRANCH=$(git -C "$DIR" rev-parse --short HEAD 2>/dev/null || true)
+  [ -n "$BRANCH" ] && BRANCH=" · $BRANCH"
+  if [ -n "$(git -C "$DIR" status --porcelain 2>/dev/null)" ]; then
+    DIRTY="*"
+  fi
+fi
+
 EXTRAS=""
 [ -n "$SESSION" ] && EXTRAS="$EXTRAS · $SESSION"
 [ -n "$WORKTREE" ] && EXTRAS="$EXTRAS · wt:$WORKTREE"
 [ -n "$VIM" ] && EXTRAS="$EXTRAS · vim:$VIM"
 [ "$AUTORUN" = "true" ] && EXTRAS="$EXTRAS · autorun"
 
-printf "\033[36m%s\033[0m\033[90m%s\033[0m" "$LABEL" "$EXTRAS"
-printf "  \033[90m%s\033[0m" "${DIR##*/}$BRANCH"
-printf "  ctx \033[33m%s\033[0m \033[90m%s%%\033[0m\n" "$BAR" "$PCT"
+TOKEN_METRICS=""
+if [ "$CTX_SIZE" -gt 0 ]; then
+  TOKEN_METRICS=" \033[38;5;244m(${FMT_USED}/${FMT_TOTAL}, ${FMT_REM} left)\033[0m"
+fi
+
+COST_INFO=""
+if [ -n "$FMT_COST" ]; then
+  COST_INFO="  \033[38;5;114m💵 ${FMT_COST}\033[0m"
+fi
+
+DIR_NAME="${DIR##*/}"
+printf "\033[38;5;86m%s\033[0m\033[38;5;244m%s\033[0m" "$LABEL" "$EXTRAS"
+printf "  \033[38;5;75m%s%s\033[0m" "$DIR_NAME$BRANCH" "$DIRTY"
+printf "  \033[38;5;244m|\033[0m %s󰘚 [%s] %s%%\033[0m%b%b\n" "$BAR_COLOR" "$BAR" "$PCT_INT" "$TOKEN_METRICS" "$COST_INFO"
+
