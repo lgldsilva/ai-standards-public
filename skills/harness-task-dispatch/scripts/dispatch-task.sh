@@ -12,7 +12,8 @@ Usage:
   dispatch-task.sh --harness NAME --model MODEL --project DIR
                    (--task TEXT | --task-file FILE | --task-stdin)
                    [--host local] [--session NAME] [--window NAME]
-                   [--attach] [--no-tmux] [--dry-run]
+                   [--attach | --switch-client [--client-tty TTY]]
+                   [--no-tmux] [--dry-run]
 
 Supported harnesses: claude, codex, opencode, pi, gemini
 EOF
@@ -69,6 +70,8 @@ TASK=
 TASK_FILE=
 TASK_MODE=
 ATTACH=0
+SWITCH_CLIENT=0
+CLIENT_TTY=
 NO_TMUX=0
 DRY_RUN=0
 
@@ -100,6 +103,10 @@ while [ "$#" -gt 0 ]; do
       need_arg "$@"; WINDOW=$2; shift 2 ;;
     --attach)
       ATTACH=1; shift ;;
+    --switch-client)
+      SWITCH_CLIENT=1; shift ;;
+    --client-tty)
+      need_arg "$@"; CLIENT_TTY=$2; shift 2 ;;
     --no-tmux)
       NO_TMUX=1; shift ;;
     --dry-run)
@@ -134,6 +141,19 @@ elif [ "$TASK_MODE" = stdin ]; then
 fi
 [ -n "$TASK" ] || die 'task is empty'
 
+if [ "$ATTACH" -eq 1 ] && [ "$SWITCH_CLIENT" -eq 1 ]; then
+  die 'choose only one of --attach and --switch-client'
+fi
+if [ -n "$CLIENT_TTY" ] && [ "$SWITCH_CLIENT" -eq 0 ]; then
+  die '--client-tty requires --switch-client'
+fi
+case "$CLIENT_TTY" in
+  *$'\r'*|*$'\n'*) die '--client-tty cannot contain a newline' ;;
+esac
+if [ "$NO_TMUX" -eq 1 ] && [ "$SWITCH_CLIENT" -eq 1 ]; then
+  die '--switch-client requires tmux'
+fi
+
 case "$HOST" in
   local|localhost) ;;
   *)
@@ -151,6 +171,8 @@ case "$HOST" in
     [ -n "$SESSION" ] && REMOTE_ARGS+=(--session "$SESSION")
     [ -n "$WINDOW" ] && REMOTE_ARGS+=(--window "$WINDOW")
     [ "$ATTACH" -eq 1 ] && REMOTE_ARGS+=(--attach)
+    [ "$SWITCH_CLIENT" -eq 1 ] && REMOTE_ARGS+=(--switch-client)
+    [ -n "$CLIENT_TTY" ] && REMOTE_ARGS+=(--client-tty "$CLIENT_TTY")
     [ "$NO_TMUX" -eq 1 ] && REMOTE_ARGS+=(--no-tmux)
     [ "$DRY_RUN" -eq 1 ] && REMOTE_ARGS+=(--dry-run)
     REMOTE_COMMAND="$REMOTE_SCRIPT"
@@ -160,7 +182,9 @@ case "$HOST" in
     printf 'dispatch=remote host=%s harness=%s model=%s project=%s\n' \
       "$HOST" "$HARNESS" "$MODEL" "$PROJECT"
     if [ "$ATTACH" -eq 1 ]; then
-      printf '%s' "$TASK" | ssh -t -- "$HOST" "$REMOTE_COMMAND"
+      # -tt is required when the task is transported through a pipe: -t alone
+      # may decline allocation because the launcher's stdin is not a tty.
+      printf '%s' "$TASK" | ssh -tt -- "$HOST" "$REMOTE_COMMAND"
     else
       printf '%s' "$TASK" | ssh -- "$HOST" "$REMOTE_COMMAND"
     fi
@@ -230,10 +254,42 @@ if [ "$NO_TMUX" -eq 1 ] && [ "$ATTACH" -eq 1 ]; then
   die '--attach requires tmux'
 fi
 
+if [ "$NO_TMUX" -eq 0 ]; then
+  TMUX_BIN=$(command -v tmux 2>/dev/null) \
+    || die 'tmux is not installed; use --no-tmux only with an interactive local terminal'
+
+  if [ "$SWITCH_CLIENT" -eq 1 ]; then
+    # Capture clients before creating the task session. This lets a remote
+    # launch switch the user's already-open tmux client, while refusing to
+    # guess when several terminals are attached.
+    PREEXISTING_CLIENTS=()
+    mapfile -t PREEXISTING_CLIENTS < <("$TMUX_BIN" list-clients -F '#{client_tty}' 2>/dev/null || true)
+    if [ -n "$CLIENT_TTY" ]; then
+      CLIENT_FOUND=0
+      for EXISTING_CLIENT in "${PREEXISTING_CLIENTS[@]}"; do
+        if [ "$EXISTING_CLIENT" = "$CLIENT_TTY" ]; then
+          CLIENT_FOUND=1
+          break
+        fi
+      done
+      [ "$CLIENT_FOUND" -eq 1 ] \
+        || die "tmux client is not attached: $CLIENT_TTY"
+    else
+      case "${#PREEXISTING_CLIENTS[@]}" in
+        1) CLIENT_TTY=${PREEXISTING_CLIENTS[0]} ;;
+        0) die 'no existing tmux client; use --attach or attach manually' ;;
+        *) die "multiple tmux clients are attached; use --client-tty explicitly" ;;
+      esac
+    fi
+  fi
+fi
+
 printf 'target host=%s user=%s\n' "$(hostname -s 2>/dev/null || hostname)" "$(id -un)"
 printf 'project=%s repo=%s\n' "$PROJECT" "$REPO_ROOT"
 printf 'harness=%s model=%s\n' "$HARNESS" "$MODEL"
-printf 'tmux=%s session=%s window=%s attach=%s\n' "$([ "$NO_TMUX" -eq 1 ] && printf disabled || printf enabled)" "${SESSION:--}" "${WINDOW:--}" "$ATTACH"
+printf 'tmux=%s session=%s window=%s attach=%s switch_client=%s client_tty=%s\n' \
+  "$([ "$NO_TMUX" -eq 1 ] && printf disabled || printf enabled)" \
+  "${SESSION:--}" "${WINDOW:--}" "$ATTACH" "$SWITCH_CLIENT" "${CLIENT_TTY:--}"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   DISPLAY_CMD=("${CMD[@]}")
@@ -247,9 +303,6 @@ if [ "$NO_TMUX" -eq 1 ]; then
   cd -- "$PROJECT"
   exec "${CMD[@]}"
 fi
-
-TMUX_BIN=$(command -v tmux 2>/dev/null) \
-  || die 'tmux is not installed; use --no-tmux only with an interactive local terminal'
 
 if "$TMUX_BIN" has-session -t "$SESSION" 2>/dev/null; then
   if "$TMUX_BIN" list-windows -t "$SESSION" -F '#{window_name}' 2>/dev/null \
@@ -268,7 +321,11 @@ fi
 printf 'status=started host=%s session=%s:%s session_state=%s\n' \
   "$(hostname -s 2>/dev/null || hostname)" "$SESSION" "$WINDOW" "$SESSION_STATE"
 
-if [ "$ATTACH" -eq 1 ]; then
+if [ "$SWITCH_CLIENT" -eq 1 ]; then
+  "$TMUX_BIN" switch-client -c "$CLIENT_TTY" -t "$SESSION:$WINDOW"
+  printf 'status=switched-client client_tty=%s target=%s:%s\n' \
+    "$CLIENT_TTY" "$SESSION" "$WINDOW"
+elif [ "$ATTACH" -eq 1 ]; then
   if [ -n "${TMUX:-}" ]; then
     exec "$TMUX_BIN" switch-client -t "$SESSION:$WINDOW"
   fi

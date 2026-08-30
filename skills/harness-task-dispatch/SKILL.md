@@ -33,8 +33,9 @@ harness, or model.
 2. Run a read-only preflight on the target: `hostname`, `id -un`, `pwd -P`,
    `command -v` for the harness and `tmux`, harness `--help`, project root,
    Git branch/status summary, and existing tmux sessions. For a remote target
-   use `ssh` with the exact host; use `homelab-ops` when available for remote
-   health and SSH conventions.
+   also inspect `tmux list-clients` so an already-open user terminal can be
+   identified; use `ssh` with the exact host and use `homelab-ops` when
+   available for remote health and SSH conventions.
 3. Confirm that the requested model is accepted by that harness. Use its
    documented model flag (`--model` or `-m`) and preserve the exact string.
    Do not discover models by making a paid request, and do not replace an
@@ -45,7 +46,7 @@ harness, or model.
    contains credentials.
 5. Launch with `scripts/dispatch-task.sh`. It defaults to a new tmux window,
    supports local or remote `--host`, and supports `--dry-run`, `--session
-   NAME`, and `--attach`.
+   NAME`, `--attach`, and `--switch-client`.
 6. Verify the result from the target: command exit status, tmux session/window,
    pane command, working directory, and a short startup capture. Report
    `started`, `failed`, or `inconclusive`; do not claim task completion merely
@@ -56,14 +57,22 @@ harness, or model.
 - An existing session is never overwritten. With `--session NAME`, create a
   new uniquely named window inside that session; fail if the requested window
   name already exists.
-- `--attach` switches the current client to the new window when already inside
-  tmux, or attaches to the exact `session:window` otherwise.
+- `--attach` attaches the terminal that launched the dispatcher. On a remote
+  launch this is the dispatcher's SSH terminal; it does not make a different
+  tmux terminal already open by the user change what it displays.
+- When the user wants the task to appear in an already-open remote tmux
+  terminal, use `--switch-client`. The launcher records attached clients before
+  creating the task window and switches exactly one unambiguously identified
+  client to `session:window`. With multiple clients, stop and require the
+  explicit `--client-tty TTY`; never guess which terminal belongs to the user.
+- `--switch-client` and `--attach` are mutually exclusive. If there is no
+  existing client, use `--attach` or report that the user must attach manually.
 - Without `--session`, use the current tmux session only when already inside
   one; outside tmux, create the named session requested by the caller. Do not
   guess among multiple sessions.
-- On a remote host, allocate a TTY for `--attach` (`ssh -t`). When the task is
-  sent through stdin, the launcher reads it before attaching and then restores
-  `/dev/tty` for interactive use.
+- On a remote host, `--attach` uses forced TTY allocation (`ssh -tt`) because
+  the task is transported through stdin. The remote launcher reads the task
+  before attaching and then restores `/dev/tty` for interactive use.
 - Never send keys into an existing pane, kill a session/window, detach another
   client, or reuse a non-empty window unless the user explicitly names that
   operation and its exact target.
@@ -133,7 +142,7 @@ scripts/dispatch-task.sh \
 ```
 
 Remote task, with the prompt transported through stdin and the remote tmux
-window attached:
+client switched to the new window:
 
 ```bash
 scripts/dispatch-task.sh \
@@ -144,7 +153,23 @@ scripts/dispatch-task.sh \
   --task-file /path/to/task.md \
   --session updash \
   --window task \
-  --attach
+  --switch-client
+```
+
+If the remote preflight shows more than one attached client, repeat the launch
+with the exact client tty selected by the user:
+
+```bash
+scripts/dispatch-task.sh \
+  --host homeserver \
+  --harness opencode \
+  --model '<provider>/<exact-model-id>' \
+  --project '$HOME/Projetos/updash' \
+  --task-file /path/to/task.md \
+  --session updash \
+  --window task \
+  --switch-client \
+  --client-tty /dev/pts/0
 ```
 
 Use `--dry-run` first when the target, command mapping, or tmux reuse is new.
