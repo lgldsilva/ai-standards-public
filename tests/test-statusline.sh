@@ -153,4 +153,46 @@ else
   fail "statusline-command: locale failure (got: $out_pt)"
 fi
 
+# Test 7: Caveman isolation — script in dir WITHOUT .caveman-active must NOT show badge
+tmpdir=$(mktemp -d)
+mkdir -p "$tmpdir/gemini" "$tmpdir/claude"
+cp "$SL_CMD" "$tmpdir/gemini/statusline-command.sh"
+cp "$SL_CMD" "$tmpdir/claude/statusline-command.sh"
+echo "full" > "$tmpdir/claude/.caveman-active"
+out_gem=$(cat << 'JSON' | bash "$tmpdir/gemini/statusline-command.sh"
+{
+  "model": { "id": "gemini-2.5-flash", "display_name": "Gemini 2.5 Flash" },
+  "workspace": { "current_dir": "/tmp" },
+  "context_window": {
+    "context_window_size": 200000,
+    "used_percentage": 10
+  }
+}
+JSON
+)
+if echo "$out_gem" | grep -qi "CAVEMAN"; then
+  fail "statusline-command: Caveman badge leaked to Gemini harness dir"
+else
+  pass "statusline-command: Caveman badge correctly absent in Gemini harness dir"
+fi
+
+# Test 8: Caveman isolation — script in dir WITH .caveman-active MUST show badge
+out_cl=$(cat << 'JSON' | bash "$tmpdir/claude/statusline-command.sh"
+{
+  "model": { "id": "claude-3-7-sonnet", "display_name": "Claude 3.7 Sonnet" },
+  "workspace": { "current_dir": "/tmp" },
+  "context_window": {
+    "context_window_size": 200000,
+    "used_percentage": 10
+  }
+}
+JSON
+)
+if echo "$out_cl" | grep -q "CAVEMAN"; then
+  pass "statusline-command: Caveman badge correctly shown in Claude harness dir"
+else
+  fail "statusline-command: Caveman badge missing in Claude harness dir (got: $out_cl)"
+fi
+rm -rf "$tmpdir"
+
 exit $FAILED
