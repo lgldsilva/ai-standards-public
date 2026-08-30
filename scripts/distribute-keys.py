@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 DRY_RUN = "--dry-run" in sys.argv
-HOME = Path(os.environ.get("HOME", "/home/owner")).expanduser()
+HOME = Path.home()  # portable: repo is shared across machines
 
 # OAuth-only — never distribute
 EXCLUDED = frozenset({"github-copilot", "openai", "xai"})
@@ -128,14 +128,23 @@ def deep_set(d: dict, keys: list[str], value: Any) -> None:
     cur[keys[-1]] = value
 
 
+def _read_json(path: Path) -> Any:
+    """Load a JSON config; fail closed with a clear error instead of a traceback."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        print(f"error: could not read {path}: {e}", file=sys.stderr)
+        raise SystemExit(1)
+
+
 # ---------------------------------------------------------------------------
 # opencode.json
 # ---------------------------------------------------------------------------
 def patch_opencode(keys: dict[str, str], path: Path) -> int:
     if not path.exists():
         return 0
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = _read_json(path)
     provs: dict[str, Any] = data.setdefault("provider", {})
     count = 0
     for auth_key, api_key in keys.items():
@@ -255,8 +264,7 @@ def patch_kilo(keys: dict[str, str], path: Path) -> int:
 def patch_crush(keys: dict[str, str], path: Path) -> int:
     if not path.exists():
         return 0
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = _read_json(path)
 
     # crush may store providers at top-level or under "providers"
     nested = "providers" in data and isinstance(data["providers"], dict)
@@ -410,8 +418,7 @@ def ensure_rc_sources(env_path: Path) -> list[str]:
 def patch_zcode(keys: dict[str, str], path: Path) -> int:
     if not path.exists():
         return 0
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = _read_json(path)
     provs: dict[str, Any] = data.setdefault("provider", {})
     count = 0
     for auth_key, api_key in keys.items():
