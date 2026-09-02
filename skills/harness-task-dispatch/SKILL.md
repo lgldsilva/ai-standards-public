@@ -1,13 +1,13 @@
 ---
 name: harness-task-dispatch
-description: Dispatch a coding task to a specified AI harness on a specified local or remote host, with an exact model, project path, and optional tmux session/window. Use when the user wants to open, resume, or attach to work in Codex, Claude Code, OpenCode, Pi, or another verified harness.
+description: Dispatch a coding task to a specified AI harness on a specified local or remote host, with an exact model, project path, and workspace manager (Herdr tab/workspace or tmux session/window). Supports Claude, Codex, OpenCode, Pi, Gemini, Kimi, and other verified harnesses.
 ---
 
 # Harness task dispatch
 
 Use this skill to turn a task request into one explicit launch on one target
-machine. It coordinates host, project, harness, model, prompt, and tmux. It
-does not decide the best model or silently substitute a harness.
+machine. It coordinates host, project, harness, model, prompt, and terminal manager
+(Herdr or tmux). It does not decide the best model or silently substitute a harness.
 
 ## Dispatch contract
 
@@ -15,12 +15,12 @@ Resolve these fields before launching:
 
 | Field | Required value |
 |---|---|
-| `host` | `local` or an exact SSH alias/address, such as `homeserver` |
+| `host` | `local` or an exact SSH alias/address, such as `homeserver` / `homeserver` |
 | `project` | Exact path on that host; normally a Git repository or worktree |
-| `harness` | Verified CLI, for example `codex`, `claude`, `opencode`, or `pi` |
+| `harness` | Verified CLI: `claude`, `codex`, `opencode`, `pi`, `gemini`, `kimi` |
 | `model` | Exact model/provider ID requested by the user; never silently fall back |
 | `task` | Complete prompt, acceptance criteria, constraints, and non-goals |
-| `tmux` | `none`, a new session, or an existing named session; `attach` is optional |
+| `mux` | `herdr` (tabs/workspaces) or `tmux` (sessions/windows); `attach` is optional |
 
 If a required field is missing, infer it only from unambiguous context. Ask for
 the missing value when guessing could open work on the wrong machine, project,
@@ -52,7 +52,16 @@ harness, or model.
    `started`, `failed`, or `inconclusive`; do not claim task completion merely
    because the harness process started.
 
-## tmux behavior
+## Herdr behavior (homelab AI workspace manager)
+ 
+- When `--mux herdr` is specified or detected (via running Herdr server on target):
+  - A new workspace or tab is created: `herdr tab create --label LABEL --cwd PROJECT`.
+  - The agent is registered and monitored: `herdr agent start NAME --kind KIND --pane PANE_ID`.
+  - Herdr tracks live lifecycle states: `idle` (ready for prompt), `working` (turn in progress), `blocked` (asking approval/input), `done`.
+  - The task prompt is submitted cleanly via `herdr agent prompt NAME "PROMPT" --wait`.
+  - Live progress can be inspected without interrupting with `herdr pane read PANE_ID` or `herdr agent read NAME`.
+ 
+ ## tmux behavior
 
 - An existing session is never overwritten. With `--session NAME`, create a
   new uniquely named window inside that session; fail if the requested window
@@ -88,6 +97,8 @@ claude   --model MODEL PROMPT
 codex    --model MODEL PROMPT
 opencode --model MODEL --prompt PROMPT
 pi       --model MODEL PROMPT
+gemini   --model MODEL PROMPT
+kimi     -m MODEL -p PROMPT
 ```
 
 Use a mapping only after the target's `--help` confirms the flags. Harnesses

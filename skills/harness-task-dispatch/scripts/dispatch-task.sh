@@ -12,10 +12,11 @@ Usage:
   dispatch-task.sh --harness NAME --model MODEL --project DIR
                    (--task TEXT | --task-file FILE | --task-stdin)
                    [--host local] [--session NAME] [--window NAME]
-                   [--attach | --switch-client [--client-tty TTY]]
-                   [--no-tmux] [--dry-run]
+                   [--mux tmux|herdr] [--attach | --switch-client [--client-tty TTY]]
+                   [--no-tmux | --no-mux] [--dry-run]
 
-Supported harnesses: claude, codex, opencode, pi, gemini
+Supported harnesses: claude, codex, opencode, pi, gemini, kimi
+Supported multiplexers: tmux (default), herdr
 EOF
 }
 
@@ -66,6 +67,7 @@ MODEL=
 PROJECT=
 SESSION=
 WINDOW=
+MUX=tmux
 TASK=
 TASK_FILE=
 TASK_MODE=
@@ -107,7 +109,9 @@ while [ "$#" -gt 0 ]; do
       SWITCH_CLIENT=1; shift ;;
     --client-tty)
       need_arg "$@"; CLIENT_TTY=$2; shift 2 ;;
-    --no-tmux)
+    --mux)
+      need_arg "$@"; MUX=$2; shift 2 ;;
+    --no-tmux | --no-mux)
       NO_TMUX=1; shift ;;
     --dry-run)
       DRY_RUN=1; shift ;;
@@ -124,8 +128,13 @@ done
 [ -n "$TASK_MODE" ] || die 'one task source is required'
 
 case "$HARNESS" in
-  claude|codex|opencode|pi|gemini) ;;
-  *) die "unsupported harness '$HARNESS'; use one of claude, codex, opencode, pi, gemini" ;;
+  claude|codex|opencode|pi|gemini|kimi) ;;
+  *) die "unsupported harness '$HARNESS'; use one of claude, codex, opencode, pi, gemini, kimi" ;;
+esac
+
+case "$MUX" in
+  tmux|herdr) ;;
+  *) die "unsupported mux '$MUX'; use one of tmux, herdr" ;;
 esac
 
 case "$MODEL" in
@@ -170,6 +179,7 @@ case "$HOST" in
     )
     [ -n "$SESSION" ] && REMOTE_ARGS+=(--session "$SESSION")
     [ -n "$WINDOW" ] && REMOTE_ARGS+=(--window "$WINDOW")
+    REMOTE_ARGS+=(--mux "$MUX")
     [ "$ATTACH" -eq 1 ] && REMOTE_ARGS+=(--attach)
     [ "$SWITCH_CLIENT" -eq 1 ] && REMOTE_ARGS+=(--switch-client)
     [ -n "$CLIENT_TTY" ] && REMOTE_ARGS+=(--client-tty "$CLIENT_TTY")
@@ -179,14 +189,15 @@ case "$HOST" in
     for remote_arg in "${REMOTE_ARGS[@]}"; do
       REMOTE_COMMAND="$REMOTE_COMMAND $(shell_quote "$remote_arg")"
     done
-    printf 'dispatch=remote host=%s harness=%s model=%s project=%s\n' \
-      "$HOST" "$HARNESS" "$MODEL" "$PROJECT"
+    printf 'dispatch=remote host=%s harness=%s model=%s project=%s mux=%s\n' \
+      "$HOST" "$HARNESS" "$MODEL" "$PROJECT" "$MUX"
+    SSH_OPTS=(-o ControlMaster=auto -o ControlPath="/tmp/ssh-dispatch-%r@%h:%p" -o ControlPersist=10m)
     if [ "$ATTACH" -eq 1 ]; then
       # -tt is required when the task is transported through a pipe: -t alone
       # may decline allocation because the launcher's stdin is not a tty.
-      printf '%s' "$TASK" | ssh -tt -- "$HOST" "$REMOTE_COMMAND"
+      printf '%s' "$TASK" | ssh "${SSH_OPTS[@]}" -tt -- "$HOST" "$REMOTE_COMMAND"
     else
-      printf '%s' "$TASK" | ssh -- "$HOST" "$REMOTE_COMMAND"
+      printf '%s' "$TASK" | ssh "${SSH_OPTS[@]}" -- "$HOST" "$REMOTE_COMMAND"
     fi
     exit $?
     ;;
@@ -233,6 +244,7 @@ case "$HARNESS" in
   opencode) CMD=("$HARNESS_BIN" --model "$MODEL" --prompt "$TASK") ;;
   pi)       CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
   gemini)   CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
+  kimi)     CMD=("$HARNESS_BIN" -m "$MODEL" -p "$TASK") ;;
 esac
 
 if [ "$NO_TMUX" -eq 0 ]; then
@@ -255,47 +267,67 @@ if [ "$NO_TMUX" -eq 1 ] && [ "$ATTACH" -eq 1 ]; then
 fi
 
 if [ "$NO_TMUX" -eq 0 ]; then
-  TMUX_BIN=$(command -v tmux 2>/dev/null) \
-    || die 'tmux is not installed; use --no-tmux only with an interactive local terminal'
+  case "$MUX" in
+  tmux)
+    TMUX_BIN=$(command -v tmux 2>/dev/null) \
+      || die 'tmux is not installed; use --no-tmux only with an interactive local terminal'
 
-  if [ "$SWITCH_CLIENT" -eq 1 ]; then
-    # Capture clients before creating the task session. This lets a remote
-    # launch switch the user's already-open tmux client, while refusing to
-    # guess when several terminals are attached.
-    PREEXISTING_CLIENTS=()
-    mapfile -t PREEXISTING_CLIENTS < <("$TMUX_BIN" list-clients -F '#{client_tty}' 2>/dev/null || true)
-    if [ -n "$CLIENT_TTY" ]; then
-      CLIENT_FOUND=0
-      for EXISTING_CLIENT in "${PREEXISTING_CLIENTS[@]}"; do
-        if [ "$EXISTING_CLIENT" = "$CLIENT_TTY" ]; then
-          CLIENT_FOUND=1
-          break
-        fi
-      done
-      [ "$CLIENT_FOUND" -eq 1 ] \
-        || die "tmux client is not attached: $CLIENT_TTY"
-    else
-      case "${#PREEXISTING_CLIENTS[@]}" in
-        1) CLIENT_TTY=${PREEXISTING_CLIENTS[0]} ;;
-        0) die 'no existing tmux client; use --attach or attach manually' ;;
-        *) die "multiple tmux clients are attached; use --client-tty explicitly" ;;
-      esac
+    if [ "$SWITCH_CLIENT" -eq 1 ]; then
+      # Capture clients before creating the task session. This lets a remote
+      # launch switch the user's already-open tmux client, while refusing to
+      # guess when several terminals are attached.
+      PREEXISTING_CLIENTS=()
+      mapfile -t PREEXISTING_CLIENTS < <("$TMUX_BIN" list-clients -F '#{client_tty}' 2>/dev/null || true)
+      if [ -n "$CLIENT_TTY" ]; then
+        CLIENT_FOUND=0
+        for EXISTING_CLIENT in "${PREEXISTING_CLIENTS[@]}"; do
+          if [ "$EXISTING_CLIENT" = "$CLIENT_TTY" ]; then
+            CLIENT_FOUND=1
+            break
+          fi
+        done
+        [ "$CLIENT_FOUND" -eq 1 ] \
+          || die "tmux client is not attached: $CLIENT_TTY"
+      else
+        case "${#PREEXISTING_CLIENTS[@]}" in
+          1) CLIENT_TTY=${PREEXISTING_CLIENTS[0]} ;;
+          0) die 'no existing tmux client; use --attach or attach manually' ;;
+          *) die "multiple tmux clients are attached; use --client-tty explicitly" ;;
+        esac
+      fi
     fi
-  fi
+    ;;
+  herdr)
+    HERDR_BIN=$(command -v herdr 2>/dev/null) \
+      || die "herdr is not installed on $(hostname -s 2>/dev/null || hostname) (see https://herdr.dev)"
+    command -v python3 >/dev/null 2>&1 \
+      || die 'herdr mux requires python3 to parse socket API output'
+    # herdr 0.8.x has no per-client switch: every client renders the same
+    # session and the socket API does not expose attached clients.
+    if [ "$SWITCH_CLIENT" -eq 1 ]; then
+      die 'herdr has no --switch-client equivalent; use --attach'
+    fi
+    ;;
+  esac
 fi
 
 printf 'target host=%s user=%s\n' "$(hostname -s 2>/dev/null || hostname)" "$(id -un)"
 printf 'project=%s repo=%s\n' "$PROJECT" "$REPO_ROOT"
 printf 'harness=%s model=%s\n' "$HARNESS" "$MODEL"
-printf 'tmux=%s session=%s window=%s attach=%s switch_client=%s client_tty=%s\n' \
-  "$([ "$NO_TMUX" -eq 1 ] && printf disabled || printf enabled)" \
+printf 'mux=%s session=%s window=%s attach=%s switch_client=%s client_tty=%s\n' \
+  "$([ "$NO_TMUX" -eq 1 ] && printf none || printf '%s' "$MUX")" \
   "${SESSION:--}" "${WINDOW:--}" "$ATTACH" "$SWITCH_CLIENT" "${CLIENT_TTY:--}"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   DISPLAY_CMD=("${CMD[@]}")
   DISPLAY_CMD[${#DISPLAY_CMD[@]} - 1]='<task>'
   printf 'status=dry-run\n'
-  printf 'command=%s\n' "$(command_string "${DISPLAY_CMD[@]}")"
+  if [ "$NO_TMUX" -eq 0 ] && [ "$MUX" = herdr ]; then
+    printf 'plan=herdr --session %s workspace create --label %s --cwd %s\n' "$SESSION" "$WINDOW" "$PROJECT"
+    printf 'plan=herdr pane run <root-pane> %s\n' "$(command_string "${DISPLAY_CMD[@]}")"
+  else
+    printf 'command=%s\n' "$(command_string "${DISPLAY_CMD[@]}")"
+  fi
   exit 0
 fi
 
@@ -304,33 +336,113 @@ if [ "$NO_TMUX" -eq 1 ]; then
   exec "${CMD[@]}"
 fi
 
-if "$TMUX_BIN" has-session -t "$SESSION" 2>/dev/null; then
-  if "$TMUX_BIN" list-windows -t "$SESSION" -F '#{window_name}' 2>/dev/null \
-      | grep -Fqx -- "$WINDOW"; then
-    die "tmux window already exists: $SESSION:$WINDOW"
+case "$MUX" in
+tmux)
+  if "$TMUX_BIN" has-session -t "$SESSION" 2>/dev/null; then
+    if "$TMUX_BIN" list-windows -t "$SESSION" -F '#{window_name}' 2>/dev/null \
+        | grep -Fqx -- "$WINDOW"; then
+      die "tmux window already exists: $SESSION:$WINDOW"
+    fi
+    "$TMUX_BIN" new-window -d -t "$SESSION:" -n "$WINDOW" -c "$PROJECT" \
+      "$(command_string "${CMD[@]}")"
+    SESSION_STATE=existing
+  else
+    "$TMUX_BIN" new-session -d -s "$SESSION" -n "$WINDOW" -c "$PROJECT" \
+      "$(command_string "${CMD[@]}")"
+    SESSION_STATE=new
   fi
-  "$TMUX_BIN" new-window -d -t "$SESSION:" -n "$WINDOW" -c "$PROJECT" \
-    "$(command_string "${CMD[@]}")"
-  SESSION_STATE=existing
-else
-  "$TMUX_BIN" new-session -d -s "$SESSION" -n "$WINDOW" -c "$PROJECT" \
-    "$(command_string "${CMD[@]}")"
-  SESSION_STATE=new
-fi
 
-printf 'status=started host=%s session=%s:%s session_state=%s\n' \
-  "$(hostname -s 2>/dev/null || hostname)" "$SESSION" "$WINDOW" "$SESSION_STATE"
+  printf 'status=started host=%s session=%s:%s session_state=%s\n' \
+    "$(hostname -s 2>/dev/null || hostname)" "$SESSION" "$WINDOW" "$SESSION_STATE"
 
-if [ "$SWITCH_CLIENT" -eq 1 ]; then
-  "$TMUX_BIN" switch-client -c "$CLIENT_TTY" -t "$SESSION:$WINDOW"
-  printf 'status=switched-client client_tty=%s target=%s:%s\n' \
-    "$CLIENT_TTY" "$SESSION" "$WINDOW"
-elif [ "$ATTACH" -eq 1 ]; then
-  if [ -n "${TMUX:-}" ]; then
-    exec "$TMUX_BIN" switch-client -t "$SESSION:$WINDOW"
+  if [ "$SWITCH_CLIENT" -eq 1 ]; then
+    "$TMUX_BIN" switch-client -c "$CLIENT_TTY" -t "$SESSION:$WINDOW"
+    printf 'status=switched-client client_tty=%s target=%s:%s\n' \
+      "$CLIENT_TTY" "$SESSION" "$WINDOW"
+  elif [ "$ATTACH" -eq 1 ]; then
+    if [ -n "${TMUX:-}" ]; then
+      exec "$TMUX_BIN" switch-client -t "$SESSION:$WINDOW"
+    fi
+    if [ -e /dev/tty ]; then
+      exec </dev/tty
+    fi
+    exec "$TMUX_BIN" attach-session -t "$SESSION:$WINDOW"
   fi
-  if [ -e /dev/tty ]; then
-    exec </dev/tty
+  ;;
+herdr)
+  # Equivalence: tmux session -> named herdr session (--session); tmux window
+  # -> workspace (--label). The harness command runs in the workspace root
+  # pane; herdr's automatic agent detection still provides blocked/working/
+  # done state badges without wrapping the harness in an integration.
+  HERDR_JSON_PY='import json,sys
+d=json.load(sys.stdin)
+r=d.get("result",d)
+'
+
+  herdr_session_running() {
+    "$HERDR_BIN" session list 2>/dev/null |
+      awk -v s="$SESSION" '$1 == s && $2 == "running" { f = 1 } END { exit !f }'
+  }
+
+  if ! herdr_session_running; then
+    # Named sessions need a running server before socket commands work; start
+    # it headless and detached (nohup: survives the SSH session that launched
+    # the dispatcher ending).
+    nohup "$HERDR_BIN" --session "$SESSION" server </dev/null >/dev/null 2>&1 &
+    for _ in $(seq 1 15); do
+      herdr_session_running && break
+      sleep 1
+    done
+    herdr_session_running \
+      || die "herdr server did not start for session: $SESSION"
+    SESSION_STATE=new
+  else
+    SESSION_STATE=existing
   fi
-  exec "$TMUX_BIN" attach-session -t "$SESSION:$WINDOW"
-fi
+
+  if "$HERDR_BIN" --session "$SESSION" workspace list 2>/dev/null |
+      python3 -c "$HERDR_JSON_PY"'
+ws=r.get("workspaces",[])
+names=[w.get("label","") for w in ws]
+sys.exit(0 if sys.argv[1] in names else 1)' "$WINDOW"; then
+    die "herdr workspace already exists: $SESSION:$WINDOW"
+  fi
+
+  CREATE_OUT=$("$HERDR_BIN" --session "$SESSION" workspace create \
+      --label "$WINDOW" --cwd "$PROJECT" 2>/dev/null) \
+    || die "herdr workspace create failed: $SESSION:$WINDOW"
+  ROOT_PANE=$(printf '%s' "$CREATE_OUT" | python3 -c "$HERDR_JSON_PY"'print(r["root_pane"]["pane_id"])') \
+    || die "cannot parse herdr workspace create output"
+
+  # `herdr pane run` silently drops text sent before the pane shell finished
+  # its rc (observed: lost at t=0, delivered at t>4s on a heavy rc). Probe
+  # with a marker file until the pane actually executes — bounded, and only
+  # the marker is retried, never the task command.
+  HERDR_TMP=$(mktemp -d "${TMPDIR:-/tmp}/dispatch-herdr.XXXXXX") \
+    || die 'cannot create herdr readiness probe directory'
+  trap 'rm -rf "$HERDR_TMP"' EXIT
+  HERDR_MARKER="dispatch-ready-$$"
+  for _ in $(seq 1 30); do
+    "$HERDR_BIN" --session "$SESSION" pane run "$ROOT_PANE" \
+      "printf ok > '$HERDR_TMP/$HERDR_MARKER'" 2>/dev/null
+    [ -f "$HERDR_TMP/$HERDR_MARKER" ] && break
+    sleep 1
+  done
+  [ -f "$HERDR_TMP/$HERDR_MARKER" ] \
+    || die "herdr pane did not become ready: $SESSION:$WINDOW ($ROOT_PANE)"
+
+  "$HERDR_BIN" --session "$SESSION" pane run "$ROOT_PANE" \
+    "$(command_string "${CMD[@]}")" \
+    || die "herdr pane run failed: $ROOT_PANE"
+
+  printf 'status=started host=%s session=%s:%s session_state=%s mux=herdr\n' \
+    "$(hostname -s 2>/dev/null || hostname)" "$SESSION" "$WINDOW" "$SESSION_STATE"
+
+  if [ "$ATTACH" -eq 1 ]; then
+    if [ -e /dev/tty ]; then
+      exec </dev/tty
+    fi
+    exec "$HERDR_BIN" --session "$SESSION"
+  fi
+  ;;
+esac
