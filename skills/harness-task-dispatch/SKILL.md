@@ -31,35 +31,54 @@ harness, or model.
 1. Parse the request into the dispatch contract and display the resolved target
    before execution.
 2. Run a read-only preflight on the target: `hostname`, `id -un`, `pwd -P`,
-   `command -v` for the harness and `tmux`, harness `--help`, project root,
-   Git branch/status summary, and existing tmux sessions. For a remote target
-   also inspect `tmux list-clients` so an already-open user terminal can be
-   identified; use `ssh` with the exact host and use `homelab-ops` when
-   available for remote health and SSH conventions.
+   `command -v` for the harness and the selected mux (`tmux` / `herdr`),
+   harness `--help`, project root, Git branch/status summary, and existing
+   sessions (`tmux list-sessions` or `herdr session list`). For a remote
+   target also inspect `tmux list-clients` when the mux is tmux so an
+   already-open user terminal can be identified; use `ssh` with the exact
+   host and use `homelab-ops` when available for remote health and SSH
+   conventions.
 3. Confirm that the requested model is accepted by that harness. Use its
    documented model flag (`--model` or `-m`) and preserve the exact string.
    Do not discover models by making a paid request, and do not replace an
    unavailable model with a default.
 4. Show the final launch summary: host/user, project, harness, exact model,
-   tmux session/window, whether the session is new or existing, and the task
-   file or prompt source. Do not print secrets or the complete prompt if it
-   contains credentials.
-5. Launch with `scripts/dispatch-task.sh`. It defaults to a new tmux window,
-   supports local or remote `--host`, and supports `--dry-run`, `--session
-   NAME`, `--attach`, and `--switch-client`.
-6. Verify the result from the target: command exit status, tmux session/window,
-   pane command, working directory, and a short startup capture. Report
-   `started`, `failed`, or `inconclusive`; do not claim task completion merely
-   because the harness process started.
+   mux (`tmux` or `herdr`), session/window, whether the session is new or
+   existing, and the task file or prompt source. Do not print secrets or the
+   complete prompt if it contains credentials.
+5. Launch with `scripts/dispatch-task.sh`. It defaults to a new tmux window
+   (`--mux tmux`); pass `--mux herdr` to use herdr instead. Supports local or
+   remote `--host`, and supports `--dry-run`, `--session NAME`, `--window
+   NAME`, `--attach`, and `--switch-client` (tmux only).
+6. Verify the result from the target: command exit status, mux
+   session/window, pane command, working directory, and a short startup
+   capture. Report `started`, `failed`, or `inconclusive`; do not claim task
+   completion merely because the harness process started.
 
-## Herdr behavior (homelab AI workspace manager)
- 
-- When `--mux herdr` is specified or detected (via running Herdr server on target):
-  - A new workspace or tab is created: `herdr tab create --label LABEL --cwd PROJECT`.
-  - The agent is registered and monitored: `herdr agent start NAME --kind KIND --pane PANE_ID`.
-  - Herdr tracks live lifecycle states: `idle` (ready for prompt), `working` (turn in progress), `blocked` (asking approval/input), `done`.
-  - The task prompt is submitted cleanly via `herdr agent prompt NAME "PROMPT" --wait`.
-  - Live progress can be inspected without interrupting with `herdr pane read PANE_ID` or `herdr agent read NAME`.
+## Herdr behavior
+
+Selected explicitly with `--mux herdr`; the default stays tmux.
+
+- Equivalence: tmux session -> named herdr session (`herdr --session NAME`);
+  tmux window -> workspace (`--label NAME` in that session).
+- If the named session has no running server, the launcher starts one
+  headless (`herdr --session NAME server` under `nohup`, so it survives the
+  launching SSH session ending) and waits for the socket.
+- An existing workspace with the same label is never overwritten: the launch
+  fails, exactly like a duplicate tmux window name.
+- The harness command is sent with `herdr pane run ROOT_PANE CMD` in the
+  workspace root pane, after a readiness probe: herdr silently drops `pane
+  run` input sent while the pane shell is still running its rc, so the
+  launcher retries a marker command until the pane actually executes, and
+  only then sends the real command once. Herdr's automatic agent detection
+  still surfaces blocked/working/done state badges for known harnesses.
+- `--attach` runs `herdr --session NAME` (restoring `/dev/tty` first, as with
+  tmux). There is no `--switch-client` equivalent: herdr 0.8.x renders the
+  same session for every client and its socket API does not expose attached
+  clients, so the launcher refuses that flag with mux herdr.
+- Requires `python3` on the target to parse socket API output.
+- Never send the task via `pane send-text`/`send-keys` loops; the task text
+  travels as a single quoted command, like the tmux path.
  
  ## tmux behavior
 
@@ -183,6 +202,22 @@ scripts/dispatch-task.sh \
   --client-tty /dev/pts/0
 ```
 
-Use `--dry-run` first when the target, command mapping, or tmux reuse is new.
-The launcher is target-side and portable across macOS and Linux; remote
+Remote task on herdr (named session, new workspace, attach the dispatcher's
+terminal):
+
+```bash
+scripts/dispatch-task.sh \
+  --host oracle-desktop \
+  --mux herdr \
+  --harness pi \
+  --model '<provider>/<exact-model-id>' \
+  --project '$HOME/Projetos/updash' \
+  --task-file /path/to/task.md \
+  --session updash \
+  --window task \
+  --attach
+```
+
+Use `--dry-run` first when the target, command mapping, or tmux/herdr reuse is
+new. The launcher is target-side and portable across macOS and Linux; remote
 invocation must use a skill version already synchronized on that host.
