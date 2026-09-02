@@ -12,11 +12,13 @@ AIS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$AIS/skills/harness-task-dispatch/scripts/dispatch-task.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/repo"
-cd "$T/repo" || exit 1
+REPO="$(cd -P "$T/repo" && pwd -P)"
+cd "$REPO" || exit 1
 git init -q -b main
 git config core.hooksPath "$T/no-hooks"; mkdir -p "$T/no-hooks"
+git config commit.gpgsign false
 git config user.name t; git config user.email t@t
-echo x > x; git add x; git commit -q -m "chore: init"
+echo x > x; git add x; git commit -q --no-gpg-sign -m "chore: init"
 
 pass=0; fail=0
 check() { # description expected_exit actual_exit
@@ -131,64 +133,64 @@ TASK_FILE="$T/task.md"
 printf 'do the thing\n' > "$TASK_FILE"
 
 # ── (1) --mux validation ─────────────────────────────────────────────────────
-"$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+"$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --mux bogus --dry-run > "$T/log/o1" 2>&1
 check "invalid --mux rejected" 2 $?
 has "invalid --mux message" "$T/log/o1" "unsupported mux 'bogus'"
 
-"$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+"$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --mux herdr --switch-client --dry-run > "$T/log/o2" 2>&1
 check "herdr --switch-client rejected" 2 $?
 has "herdr switch-client message" "$T/log/o2" "no --switch-client equivalent"
 
 mkdir -p "$T/noherdr"
 ln -s "$T/bin/pi" "$T/noherdr/pi"
-PATH="$T/noherdr:/usr/bin:/bin" "$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+PATH="$T/noherdr:/usr/bin:/bin" "$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --mux herdr --dry-run > "$T/log/o3" 2>&1
 check "herdr missing binary rejected" 2 $?
 has "herdr missing message" "$T/log/o3" "herdr is not installed"
 
 # ── (2) tmux legacy path unchanged ───────────────────────────────────────────
-"$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+"$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --session s1 --window w1 --dry-run > "$T/log/o4" 2>&1
 check "tmux default dry-run rc" 0 $?
 has "tmux dry-run status" "$T/log/o4" "status=dry-run"
 has "tmux dry-run command line" "$T/log/o4" "pi --model m1"
 
-FAKE_TMUX_HAS=1 "$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+FAKE_TMUX_HAS=1 "$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --session s1 --window w1 > "$T/log/o5" 2>&1
 check "tmux fake execution rc" 0 $?
 has "tmux started new session" "$T/log/o5" "session_state=new"
 has "tmux new-session invoked" "$T/log/tmux.log" "new-session -d -s s1 -n w1"
 
 # ── (3) herdr dry-run plan ───────────────────────────────────────────────────
-"$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+"$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --mux herdr --session hs1 --window hw1 --dry-run > "$T/log/o6" 2>&1
 check "herdr dry-run rc" 0 $?
-has "herdr plan workspace" "$T/log/o6" "plan=herdr --session hs1 workspace create --label hw1 --cwd $T/repo"
+has "herdr plan workspace" "$T/log/o6" "plan=herdr --session hs1 workspace create --label hw1 --cwd $REPO"
 has "herdr plan pane run" "$T/log/o6" "plan=herdr pane run <root-pane>"
 
 # ── (4) herdr execution against fake socket API ──────────────────────────────
-"$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+"$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --mux herdr --session hs1 --window hw1 > "$T/log/o7" 2>&1
 check "herdr execution rc" 0 $?
 has "herdr session started" "$T/log/o7" "session_state=new"
 has "herdr started line" "$T/log/o7" "status=started host="
 has "herdr started mux tag" "$T/log/o7" "mux=herdr"
-has "herdr workspace created" "$T/log/herdr.log" "workspace create hw1 cwd=$T/repo"
+has "herdr workspace created" "$T/log/herdr.log" "workspace create hw1 cwd=$REPO"
 has "herdr pane eventually ran harness" "$T/log/herdr.log" "pi --model m1"
 
 # second dispatch into the SAME session: existing session_state, workspace label conflict
-"$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+"$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --mux herdr --session hs1 --window hw1 > "$T/log/o8" 2>&1
 check "herdr duplicate workspace rejected" 2 $?
 has "herdr duplicate message" "$T/log/o8" "herdr workspace already exists: hs1:hw1"
 
-"$SCRIPT" --harness pi --model m1 --project "$T/repo" \
+"$SCRIPT" --harness pi --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --mux herdr --session hs1 --window hw2 > "$T/log/o9" 2>&1
 check "herdr second window rc" 0 $?
 has "herdr existing session" "$T/log/o9" "session_state=existing"
-has "herdr second workspace created" "$T/log/herdr.log" "workspace create hw2 cwd=$T/repo"
+has "herdr second workspace created" "$T/log/herdr.log" "workspace create hw2 cwd=$REPO"
 
 # ── (5) kimi harness dry-run ─────────────────────────────────────────────────
 cat > "$T/bin/kimi" <<'EOF'
@@ -200,7 +202,7 @@ esac
 EOF
 chmod +x "$T/bin/kimi"
 
-"$SCRIPT" --harness kimi --model "kimi-code/kimi-for-coding" --project "$T/repo" \
+"$SCRIPT" --harness kimi --model "kimi-code/kimi-for-coding" --project "$REPO" \
   --task-file "$TASK_FILE" --dry-run > "$T/log/o10" 2>&1
 check "kimi dry-run rc" 0 $?
 has "kimi command line" "$T/log/o10" "kimi -m kimi-code/kimi-for-coding -p"
