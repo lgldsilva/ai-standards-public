@@ -31,6 +31,9 @@ points at this tree.
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
 | `harness-task-dispatch` | Launch tasks on a chosen host, harness, model, and tmux session |
+| `reviewable-commits` | Rebuild a branch/PR into logical reviewable commits (from glrodasz/dotfiles) |
+| `skill-best-practices-sync` | Keep the skill-authoring rubric in sync with upstream sources |
+| `skills-audit` | Audit/lint/standardize every SKILL.md against best practices + house style |
 | `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries |
 | `vercel-react-best-practices` | React/Next.js performance patterns (Vercel) |
 | `web-design-guidelines` | Web Interface Guidelines audit wrapper |
