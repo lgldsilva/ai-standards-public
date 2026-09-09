@@ -73,6 +73,7 @@ an explicit exception is registered.
 | Skill best-practices sync | [skills/skill-best-practices-sync/SKILL.md](~/.config/ai-standards/skills/skill-best-practices-sync/SKILL.md) |
 | Skills audit | [skills/skills-audit/SKILL.md](~/.config/ai-standards/skills/skills-audit/SKILL.md) |
 | spec-kit gates | [skills/spec-kit-gates/SKILL.md](~/.config/ai-standards/skills/spec-kit-gates/SKILL.md) |
+| Telegram notify | [skills/telegram-notify/SKILL.md](~/.config/ai-standards/skills/telegram-notify/SKILL.md) |
 | Vercel React best practices | [skills/vercel-react-best-practices/SKILL.md](~/.config/ai-standards/skills/vercel-react-best-practices/SKILL.md) |
 | Web design guidelines | [skills/web-design-guidelines/SKILL.md](~/.config/ai-standards/skills/web-design-guidelines/SKILL.md) |
 

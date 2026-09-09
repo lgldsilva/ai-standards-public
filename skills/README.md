@@ -35,6 +35,7 @@ points at this tree.
 | `skill-best-practices-sync` | Keep the skill-authoring rubric in sync with upstream sources |
 | `skills-audit` | Audit/lint/standardize every SKILL.md against best practices + house style |
 | `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries |
+| `telegram-notify` | Send Telegram notifications via the homelab bot (credentials-file based) |
 | `vercel-react-best-practices` | React/Next.js performance patterns (Vercel) |
 | `web-design-guidelines` | Web Interface Guidelines audit wrapper |
 
