@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# switch-llm.sh — A/B/C LLM provider for ai-memory (homelab)
+# switch-llm.sh — A/B/C/D/E LLM provider for ai-memory (homelab)
 #
-#   A / local   = Ollama local   (default llama3.2:3b @ http://203.0.113.100:11434/v1)
-#   B / cloud   = Ollama Cloud   (default gemma4:31b  @ https://ollama.com/v1)
-#   C / google  = Google Gemini  (default gemini-2.5-flash free tier)
+#   A / local      = Ollama local      (default llama3.2:3b @ http://203.0.113.100:11434/v1)
+#   B / cloud      = Ollama Cloud      (default gemma4:31b  @ https://ollama.com/v1)
+#   C / google     = Google Gemini     (default gemini-2.5-flash free tier)
+#   D / groq       = Groq free tier    (default qwen/qwen3.8-27b @ https://api.groq.com/openai/v1)
+#   E / openrouter = OpenRouter free   (default google/gemma-4-31b-it:free @ https://openrouter.ai/api/v1)
 #
 # Usage:
 #   ./switch-llm.sh status
@@ -11,6 +13,8 @@
 #   ./switch-llm.sh a                 # Ollama local
 #   ./switch-llm.sh b                 # Ollama Cloud
 #   ./switch-llm.sh c                 # Gemini (aborts on 429 unless --force)
+#   ./switch-llm.sh d                 # Groq
+#   ./switch-llm.sh e                 # OpenRouter free
 #   ./switch-llm.sh wait-c            # poll Google until free, then switch to C
 #   ./switch-llm.sh wait-c --interval 300 --timeout 0
 #
@@ -21,6 +25,8 @@
 #   OLLAMA_CLOUD_BASE=https://ollama.com/v1
 #   GEMINI_MODEL=gemini-2.5-flash
 #   GEMINI_PROBE_MODEL=gemini-2.5-flash
+#   GROQ_MODEL=qwen/qwen3.8-27b
+#   OPENROUTER_MODEL=google/gemma-4-31b-it:free
 #
 set -euo pipefail
 
@@ -36,6 +42,10 @@ OLLAMA_CLOUD_MODEL="${OLLAMA_CLOUD_MODEL:-gemma4:31b}"
 OLLAMA_CLOUD_BASE="${OLLAMA_CLOUD_BASE:-https://ollama.com/v1}"
 GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash}"
 GEMINI_PROBE_MODEL="${GEMINI_PROBE_MODEL:-gemini-2.5-flash}"
+GROQ_MODEL="${GROQ_MODEL:-qwen/qwen3.8-27b}"
+GROQ_BASE="${GROQ_BASE:-https://api.groq.com/openai/v1}"
+OPENROUTER_MODEL="${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}"
+OPENROUTER_BASE="${OPENROUTER_BASE:-https://openrouter.ai/api/v1}"
 EMBED_BASE="${EMBED_BASE:-http://203.0.113.100:11434/v1}"
 EMBED_MODEL="${EMBED_MODEL:-mxbai-embed-large:latest}"
 EMBED_DIM="${EMBED_DIM:-1024}"
@@ -69,6 +79,7 @@ write_env() {
   export OLLAMA_LOCAL_MODEL OLLAMA_LOCAL_BASE
   export OLLAMA_CLOUD_MODEL OLLAMA_CLOUD_BASE
   export GEMINI_MODEL EMBED_BASE EMBED_MODEL EMBED_DIM
+  export GROQ_MODEL GROQ_BASE OPENROUTER_MODEL OPENROUTER_BASE
   python3 - "$ENV_FILE" <<'PY'
 import os, sys, time
 from pathlib import Path
@@ -111,6 +122,9 @@ gemini_key = (
     or ""
 )
 
+groq_key = old.get("GROQ_API_KEY") or os.environ.get("GROQ_API_KEY") or ""
+openrouter_key = old.get("OPENROUTER_API_KEY") or os.environ.get("OPENROUTER_API_KEY") or ""
+
 local_key = old.get("OLLAMA_LOCAL_API_KEY") or "ollama-local"
 
 vals = {
@@ -126,12 +140,18 @@ vals = {
     "OLLAMA_LOCAL_API_KEY": local_key,
 }
 
-# Persist both cloud keys for A/B/C reversibility
+# Persist cloud keys for A/B/C/D/E reversibility
 if ollama_cloud_key and ollama_cloud_key not in ("ollama", "ollama-local"):
     vals["OLLAMA_CLOUD_API_KEY"] = ollama_cloud_key
 if gemini_key:
     vals["GEMINI_API_KEY"] = gemini_key
     vals["GOOGLE_API_KEY"] = gemini_key
+if groq_key:
+    vals["GROQ_API_KEY"] = groq_key
+    vals["GROQ_MODEL"] = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
+if openrouter_key:
+    vals["OPENROUTER_API_KEY"] = openrouter_key
+    vals["OPENROUTER_MODEL"] = os.environ.get("OPENROUTER_MODEL", "google/gemma-4-31b-it:free")
 
 if profile == "local":
     vals["AI_MEMORY_LLM_PROVIDER"] = "openai-compat"
@@ -167,6 +187,28 @@ elif profile == "gemini":
     # Do NOT set AI_MEMORY_LLM_BASE_URL here: the gemini provider appends
     # /v1beta/models/... to it, so an OpenAI-compat base (e.g. ollama.com/v1)
     # produces /v1/v1beta/... and 404s. Absent = Google's default endpoint.
+elif profile == "groq":
+    if not groq_key:
+        raise SystemExit(
+            "missing GROQ_API_KEY in .env (free key at https://console.groq.com/keys)"
+        )
+    vals["AI_MEMORY_LLM_PROVIDER"] = "openai-compat"
+    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
+    vals["AI_MEMORY_LLM_BASE_URL"] = os.environ.get("GROQ_BASE", "https://api.groq.com/openai/v1")
+    vals["AI_MEMORY_LLM_API_KEY"] = groq_key
+    vals["LLM_API_KEY"] = groq_key
+    vals["GROQ_API_KEY"] = groq_key
+elif profile == "openrouter":
+    if not openrouter_key:
+        raise SystemExit(
+            "missing OPENROUTER_API_KEY in .env (free key at https://openrouter.ai/keys)"
+        )
+    vals["AI_MEMORY_LLM_PROVIDER"] = "openai-compat"
+    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("OPENROUTER_MODEL", "google/gemma-4-31b-it:free")
+    vals["AI_MEMORY_LLM_BASE_URL"] = os.environ.get("OPENROUTER_BASE", "https://openrouter.ai/api/v1")
+    vals["AI_MEMORY_LLM_API_KEY"] = openrouter_key
+    vals["LLM_API_KEY"] = openrouter_key
+    vals["OPENROUTER_API_KEY"] = openrouter_key
 else:
     raise SystemExit(f"unknown profile {profile}")
 
@@ -186,6 +228,10 @@ order = [
     "AI_MEMORY_LLM_API_KEY",
     "AI_MEMORY_LLM_COMPAT_STRICT",
     "LLM_API_KEY",
+    "GROQ_API_KEY",
+    "GROQ_MODEL",
+    "OPENROUTER_API_KEY",
+    "OPENROUTER_MODEL",
     "OLLAMA_CLOUD_API_KEY",
     "OLLAMA_LOCAL_API_KEY",
     "GEMINI_API_KEY",
@@ -220,7 +266,7 @@ recreate() {
   need docker
   $COMPOSE up -d --force-recreate
   local i st
-  for i in $(seq 1 20); do
+  for _ in $(seq 1 20); do
     st="$(docker inspect ai-memory --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null || echo missing)"
     echo "health=$st"
     if [[ "$st" == "healthy" || "$st" == "running" ]]; then
@@ -315,11 +361,86 @@ except Exception as e:
 PY
 }
 
+probe_groq() {
+  # exit 0 if OK, 2 if 429/quota, 1 other error
+  need python3
+  local key
+  key="$(env_get GROQ_API_KEY)"
+  [[ -n "$key" ]] || die "no GROQ_API_KEY in $ENV_FILE"
+  python3 - "$key" "$GROQ_MODEL" "$GROQ_BASE" <<'PY'
+import json, sys, urllib.request, urllib.error
+key, model, base = sys.argv[1], sys.argv[2], sys.argv[3]
+url = base.rstrip("/") + "/chat/completions"
+body = json.dumps({
+    "model": model,
+    "messages": [{"role": "user", "content": "Reply with exactly: PONG"}],
+    "max_tokens": 8,
+    "temperature": 0,
+}).encode()
+req = urllib.request.Request(url, data=body, headers={
+    "Content-Type": "application/json", "Authorization": f"Bearer {key}",
+}, method="POST")
+try:
+    with urllib.request.urlopen(req, timeout=30) as r:
+        d = json.loads(r.read().decode())
+    text = ((d.get("choices") or [{}])[0].get("message") or {}).get("content", "")
+    print(f"groq_probe OK model={model} text={text!r}"[:160])
+    sys.exit(0)
+except urllib.error.HTTPError as e:
+    err = e.read().decode(errors="replace")
+    print(f"groq_probe HTTP {e.code}: {err[:200]}")
+    sys.exit(2 if e.code == 429 else 1)
+except Exception as e:
+    print(f"groq_probe ERR: {e}")
+    sys.exit(1)
+PY
+}
+
+probe_openrouter() {
+  # exit 0 if OK, 2 if 429/quota, 1 other error
+  need python3
+  local key
+  key="$(env_get OPENROUTER_API_KEY)"
+  [[ -n "$key" ]] || die "no OPENROUTER_API_KEY in $ENV_FILE"
+  python3 - "$key" "$OPENROUTER_MODEL" "$OPENROUTER_BASE" <<'PY'
+import json, sys, urllib.request, urllib.error
+key, model, base = sys.argv[1], sys.argv[2], sys.argv[3]
+url = base.rstrip("/") + "/chat/completions"
+body = json.dumps({
+    "model": model,
+    "messages": [{"role": "user", "content": "Reply with exactly: PONG"}],
+    "max_tokens": 8,
+    "temperature": 0,
+}).encode()
+req = urllib.request.Request(url, data=body, headers={
+    "Content-Type": "application/json",
+    "Authorization": f"Bearer {key}",
+    "HTTP-Referer": "https://aimemory.example.com",
+    "X-Title": "ai-memory-watchdog",
+}, method="POST")
+try:
+    with urllib.request.urlopen(req, timeout=30) as r:
+        d = json.loads(r.read().decode())
+    text = ((d.get("choices") or [{}])[0].get("message") or {}).get("content", "")
+    print(f"openrouter_probe OK model={model} text={text!r}"[:160])
+    sys.exit(0)
+except urllib.error.HTTPError as e:
+    err = e.read().decode(errors="replace")
+    print(f"openrouter_probe HTTP {e.code}: {err[:200]}")
+    sys.exit(2 if e.code == 429 else 1)
+except Exception as e:
+    print(f"openrouter_probe ERR: {e}")
+    sys.exit(1)
+PY
+}
+
 profile_label() {
   case "$1" in
     local) echo "A=ollama-local" ;;
     cloud) echo "B=ollama-cloud" ;;
     gemini) echo "C=google-gemini" ;;
+    groq) echo "D=groq-free" ;;
+    openrouter) echo "E=openrouter-free" ;;
     *) echo "$1" ;;
   esac
 }
@@ -331,6 +452,10 @@ cmd_status() {
   base="$(env_get AI_MEMORY_LLM_BASE_URL)"
   if [[ "$provider" == "gemini" ]]; then
     letter="C"
+  elif [[ "$base" == *"api.groq.com"* ]]; then
+    letter="D"
+  elif [[ "$base" == *"openrouter.ai"* ]]; then
+    letter="E"
   elif [[ "$base" == *"ollama.com"* ]]; then
     letter="B"
   elif [[ "$provider" == "openai-compat" ]]; then
@@ -340,6 +465,8 @@ cmd_status() {
     if [[ $letter == A ]]; then echo local
     elif [[ $letter == B ]]; then echo cloud
     elif [[ $letter == C ]]; then echo gemini
+    elif [[ $letter == D ]]; then echo groq
+    elif [[ $letter == E ]]; then echo openrouter
     else echo unknown; fi
   )")) ==="
   echo "=== .env LLM (redacted) ==="
@@ -363,9 +490,11 @@ PY
     echo "(status unavailable)"
   fi
   echo "=== map ==="
-  echo "  A  local   $OLLAMA_LOCAL_MODEL  @ $OLLAMA_LOCAL_BASE"
-  echo "  B  cloud   $OLLAMA_CLOUD_MODEL  @ $OLLAMA_CLOUD_BASE"
-  echo "  C  google  $GEMINI_MODEL"
+  echo "  A  local       $OLLAMA_LOCAL_MODEL  @ $OLLAMA_LOCAL_BASE"
+  echo "  B  cloud       $OLLAMA_CLOUD_MODEL  @ $OLLAMA_CLOUD_BASE"
+  echo "  C  google      $GEMINI_MODEL"
+  echo "  D  groq        $GROQ_MODEL  @ $GROQ_BASE"
+  echo "  E  openrouter  $OPENROUTER_MODEL  @ $OPENROUTER_BASE"
 }
 
 cmd_switch() {
@@ -375,6 +504,7 @@ cmd_switch() {
   export OLLAMA_LOCAL_MODEL OLLAMA_LOCAL_BASE
   export OLLAMA_CLOUD_MODEL OLLAMA_CLOUD_BASE
   export GEMINI_MODEL EMBED_BASE EMBED_MODEL EMBED_DIM
+  export GROQ_MODEL GROQ_BASE OPENROUTER_MODEL OPENROUTER_BASE
 
   echo "switching to $(profile_label "$profile")..."
 
@@ -399,6 +529,28 @@ cmd_switch() {
     set -e
     if [[ $lrc -ne 0 ]]; then
       die "Ollama local probe failed. Start/fix Ollama or pass --force (model=$OLLAMA_LOCAL_MODEL)"
+    fi
+  fi
+
+  if [[ "$profile" == "groq" && "$force" != "1" ]]; then
+    echo "probing Groq before switch..."
+    set +e
+    probe_groq
+    local grc=$?
+    set -e
+    if [[ $grc -ne 0 ]]; then
+      die "Groq probe failed (rc=$grc). Fix key/model or pass --force (model=$GROQ_MODEL)"
+    fi
+  fi
+
+  if [[ "$profile" == "openrouter" && "$force" != "1" ]]; then
+    echo "probing OpenRouter before switch..."
+    set +e
+    probe_openrouter
+    local orc=$?
+    set -e
+    if [[ $orc -ne 0 ]]; then
+      die "OpenRouter probe failed (rc=$orc). Fix key/model or pass --force (model=$OPENROUTER_MODEL)"
     fi
   fi
 
@@ -477,6 +629,8 @@ case "$cmd" in
   status|s) cmd_status ;;
   probe-gemini|probe|p) probe_gemini ;;
   probe-local|pl) probe_local ;;
+  probe-groq|pg) probe_groq ;;
+  probe-openrouter|po) probe_openrouter ;;
   a|A|local|ollama-local)
     cmd_switch local "$FORCE"
     ;;
@@ -485,6 +639,12 @@ case "$cmd" in
     ;;
   c|C|gemini|google)
     cmd_switch gemini "$FORCE"
+    ;;
+  d|D|groq)
+    cmd_switch groq "$FORCE"
+    ;;
+  e|E|openrouter|openrouter-free)
+    cmd_switch openrouter "$FORCE"
     ;;
   wait-c|wait-gemini|wait|wait-b)
     # wait-b kept as alias for wait-c (old name)
