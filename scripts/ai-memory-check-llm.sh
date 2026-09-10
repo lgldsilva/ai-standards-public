@@ -86,43 +86,44 @@ get_profile_name() {
 
 # OpenAI-compatible probe: args KEY MODEL BASE_URL TIMEOUT
 # rc: 0=ok, 2=429/quota, 1=other error. Error reason goes to stderr (captured by cron log).
+# Uses curl, not urllib: Groq's Cloudflare (error 1010) blocks Python-urllib requests.
 probe_openai_compat() {
   local key="$1" model="$2" base_url="$3" timeout="${4:-25}"
   if [[ -z "$key" ]]; then
     return 1
   fi
-  python3 - "$key" "$model" "$base_url" "$timeout" <<'PY'
-import json, sys, urllib.request, urllib.error
-key, model, base_url, timeout = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
-url = base_url.rstrip("/") + "/chat/completions"
-headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
-if "openrouter.ai" in base_url:
-    headers["HTTP-Referer"] = "https://aimemory.example.com"
-    headers["X-Title"] = "ai-memory-watchdog"
-body = json.dumps({
-    "model": model,
+  local url body_file resp code reason
+  url="${base_url%/}/chat/completions"
+  body_file="$(mktemp)"
+  resp="$(mktemp)"
+  python3 - "$model" > "$body_file" <<'PY'
+import json, sys
+print(json.dumps({
+    "model": sys.argv[1],
     "messages": [{"role": "user", "content": "PING"}],
     "max_tokens": 5,
-}).encode()
-req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-try:
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        json.loads(r.read().decode())
-    sys.exit(0)
-except urllib.error.HTTPError as e:
-    err = e.read().decode(errors="replace")
-    try:
-        msg = json.loads(err).get("error", {}).get("message", err)
-    except Exception:
-        msg = err
-    print(f"probe {model}: HTTP {e.code}: {msg[:200]}", file=sys.stderr)
-    if e.code == 429 or "quota" in msg.lower() or "rate limit" in msg.lower():
-        sys.exit(2)
-    sys.exit(1)
-except Exception as e:
-    print(f"probe {model}: {type(e).__name__}: {e}", file=sys.stderr)
-    sys.exit(1)
+}))
 PY
+  local -a extra=()
+  if [[ "$base_url" == *"openrouter.ai"* ]]; then
+    extra=(-H "HTTP-Referer: https://aimemory.example.com" -H "X-Title: ai-memory-watchdog")
+  fi
+  code="$(curl -s --max-time "$timeout" -o "$resp" -w '%{http_code}' \
+    -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+    ${extra[@]+"${extra[@]}"} \
+    --data-binary @"$body_file" "$url" || true)"
+  rm -f "$body_file"
+  if [[ "$code" == "200" ]]; then
+    rm -f "$resp"
+    return 0
+  fi
+  reason="$(head -c 200 "$resp" 2>/dev/null)"
+  rm -f "$resp"
+  echo "probe $model: HTTP ${code:-000}: $reason" >&2
+  if [[ "$code" == "429" ]]; then
+    return 2
+  fi
+  return 1
 }
 
 probe_tier1_gemini() {

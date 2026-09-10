@@ -265,7 +265,7 @@ PY
 recreate() {
   need docker
   $COMPOSE up -d --force-recreate
-  local i st
+  local st
   for _ in $(seq 1 20); do
     st="$(docker inspect ai-memory --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>/dev/null || echo missing)"
     echo "health=$st"
@@ -361,77 +361,61 @@ except Exception as e:
 PY
 }
 
-probe_groq() {
-  # exit 0 if OK, 2 if 429/quota, 1 other error
-  need python3
-  local key
-  key="$(env_get GROQ_API_KEY)"
-  [[ -n "$key" ]] || die "no GROQ_API_KEY in $ENV_FILE"
-  python3 - "$key" "$GROQ_MODEL" "$GROQ_BASE" <<'PY'
-import json, sys, urllib.request, urllib.error
-key, model, base = sys.argv[1], sys.argv[2], sys.argv[3]
-url = base.rstrip("/") + "/chat/completions"
-body = json.dumps({
-    "model": model,
+# Probe OpenAI-compat via curl (Groq's Cloudflare error 1010 blocks urllib).
+# args: KEY MODEL BASE_URL LABEL; exit 0=ok 2=429 1=other
+_compat_curl_probe() {
+  local key="$1" model="$2" base="$3" label="$4"
+  local url body_file resp code
+  url="${base%/}/chat/completions"
+  body_file="$(mktemp)"
+  resp="$(mktemp)"
+  python3 - "$model" > "$body_file" <<'PY'
+import json, sys
+print(json.dumps({
+    "model": sys.argv[1],
     "messages": [{"role": "user", "content": "Reply with exactly: PONG"}],
     "max_tokens": 8,
     "temperature": 0,
-}).encode()
-req = urllib.request.Request(url, data=body, headers={
-    "Content-Type": "application/json", "Authorization": f"Bearer {key}",
-}, method="POST")
-try:
-    with urllib.request.urlopen(req, timeout=30) as r:
-        d = json.loads(r.read().decode())
-    text = ((d.get("choices") or [{}])[0].get("message") or {}).get("content", "")
-    print(f"groq_probe OK model={model} text={text!r}"[:160])
-    sys.exit(0)
-except urllib.error.HTTPError as e:
-    err = e.read().decode(errors="replace")
-    print(f"groq_probe HTTP {e.code}: {err[:200]}")
-    sys.exit(2 if e.code == 429 else 1)
-except Exception as e:
-    print(f"groq_probe ERR: {e}")
-    sys.exit(1)
+}))
 PY
+  local -a extra=()
+  if [[ "$base" == *"openrouter.ai"* ]]; then
+    extra=(-H "HTTP-Referer: https://aimemory.example.com" -H "X-Title: ai-memory-watchdog")
+  fi
+  code="$(curl -s --max-time 30 -o "$resp" -w '%{http_code}' \
+    -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+    ${extra[@]+"${extra[@]}"} \
+    --data-binary @"$body_file" "$url" || true)"
+  rm -f "$body_file"
+  if [[ "$code" == "200" ]]; then
+    local text
+    text="$(python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1]))["choices"][0]["message"]["content"])
+except Exception: print("?")' "$resp" 2>/dev/null | head -c 60)"
+    rm -f "$resp"
+    echo "${label}_probe OK model=$model text=${text}"
+    return 0
+  fi
+  echo "${label}_probe HTTP ${code:-000}: $(head -c 200 "$resp" 2>/dev/null)" >&2
+  rm -f "$resp"
+  [[ "$code" == "429" ]] && return 2
+  return 1
+}
+
+probe_groq() {
+  # exit 0 if OK, 2 if 429/quota, 1 other error
+  local key
+  key="$(env_get GROQ_API_KEY)"
+  [[ -n "$key" ]] || die "no GROQ_API_KEY in $ENV_FILE"
+  _compat_curl_probe "$key" "$GROQ_MODEL" "$GROQ_BASE" "groq"
 }
 
 probe_openrouter() {
   # exit 0 if OK, 2 if 429/quota, 1 other error
-  need python3
   local key
   key="$(env_get OPENROUTER_API_KEY)"
   [[ -n "$key" ]] || die "no OPENROUTER_API_KEY in $ENV_FILE"
-  python3 - "$key" "$OPENROUTER_MODEL" "$OPENROUTER_BASE" <<'PY'
-import json, sys, urllib.request, urllib.error
-key, model, base = sys.argv[1], sys.argv[2], sys.argv[3]
-url = base.rstrip("/") + "/chat/completions"
-body = json.dumps({
-    "model": model,
-    "messages": [{"role": "user", "content": "Reply with exactly: PONG"}],
-    "max_tokens": 8,
-    "temperature": 0,
-}).encode()
-req = urllib.request.Request(url, data=body, headers={
-    "Content-Type": "application/json",
-    "Authorization": f"Bearer {key}",
-    "HTTP-Referer": "https://aimemory.example.com",
-    "X-Title": "ai-memory-watchdog",
-}, method="POST")
-try:
-    with urllib.request.urlopen(req, timeout=30) as r:
-        d = json.loads(r.read().decode())
-    text = ((d.get("choices") or [{}])[0].get("message") or {}).get("content", "")
-    print(f"openrouter_probe OK model={model} text={text!r}"[:160])
-    sys.exit(0)
-except urllib.error.HTTPError as e:
-    err = e.read().decode(errors="replace")
-    print(f"openrouter_probe HTTP {e.code}: {err[:200]}")
-    sys.exit(2 if e.code == 429 else 1)
-except Exception as e:
-    print(f"openrouter_probe ERR: {e}")
-    sys.exit(1)
-PY
+  _compat_curl_probe "$key" "$OPENROUTER_MODEL" "$OPENROUTER_BASE" "openrouter"
 }
 
 profile_label() {
