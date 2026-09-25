@@ -154,7 +154,7 @@ else
 fi
 
 # Test 7: Caveman isolation — script in dir WITHOUT .caveman-active must NOT show badge
-tmpdir=$(mktemp -d)
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/sl-test.XXXXXX")
 mkdir -p "$tmpdir/gemini" "$tmpdir/claude"
 cp "$SL_CMD" "$tmpdir/gemini/statusline-command.sh"
 cp "$SL_CMD" "$tmpdir/claude/statusline-command.sh"
@@ -194,5 +194,58 @@ else
   fail "statusline-command: Caveman badge missing in Claude harness dir (got: $out_cl)"
 fi
 rm -rf "$tmpdir"
+
+# Test 9: Grok schema — context_tokens without used_percentage, branch hint outside git
+out=$(cat << 'JSON' | bash "$SL_CMD"
+{
+  "workspace": { "current_dir": "/", "branch": "feat/x" },
+  "model": { "display_name": "Grok 4.5" },
+  "context_window": { "context_window_size": 256000, "context_tokens": 64000 }
+}
+JSON
+)
+if echo "$out" | grep -q "25%" && echo "$out" | grep -q "64k/256k, 192k left" && echo "$out" | grep -q "feat/x"; then
+  pass "statusline-command: Grok context_tokens + workspace.branch"
+else
+  fail "statusline-command: Grok schema failed (got: $out)"
+fi
+
+# Test 10: Kimi flat schema — model string, contextUsage ratio, single line
+out=$(cat << 'JSON' | bash "$SL_CMD"
+{ "model": "kimi-k3", "cwd": "/", "gitBranch": "main", "contextUsage": 0.31,
+  "contextTokens": 81000, "maxContextTokens": 262144 }
+JSON
+)
+if echo "$out" | grep -q "kimi-k3" && echo "$out" | grep -q "31%" && echo "$out" | grep -q "81k/262k" && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = "1" ]; then
+  pass "statusline-command: Kimi flat schema (string model, ratio usage, 1 line)"
+else
+  fail "statusline-command: Kimi schema failed (got: $out)"
+fi
+
+# Test 11: Copilot — display_name null falls back to model.id, no dangling separator
+out=$(cat << 'JSON' | bash "$SL_CMD"
+{ "cwd": "/", "workspace": { "current_dir": "/" }, "model": { "id": "gpt-5", "display_name": null },
+  "context_window": { "context_window_size": null, "used_percentage": null } }
+JSON
+)
+if echo "$out" | grep -q "gpt-5" && ! printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -qE '\|[[:space:]]*$'; then
+  pass "statusline-command: Copilot null fields (model.id fallback, no trailing |)"
+else
+  fail "statusline-command: Copilot null handling failed (got: $out)"
+fi
+
+# Test 12: invalid JSON must not crash under set -u
+if out=$(echo 'not json' | bash "$SL_CMD" 2>&1) && ! echo "$out" | grep -q "unbound"; then
+  pass "statusline-command: invalid JSON degrades gracefully"
+else
+  fail "statusline-command: invalid JSON crashed (got: $out)"
+fi
+
+# Test 13: git probe must not take index.lock (agent may be committing concurrently)
+if grep -q -- '--no-optional-locks' "$SL_CMD"; then
+  pass "statusline-command: git runs with --no-optional-locks"
+else
+  fail "statusline-command: git probe may contend for index.lock"
+fi
 
 exit $FAILED
