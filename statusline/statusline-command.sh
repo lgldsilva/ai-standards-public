@@ -2,12 +2,18 @@
 # statusline-command.sh — premium AI-agent status line (context bar, tokens, cost).
 #
 # MANAGED BY ai-standards — bin/sync-agents.sh distribui este arquivo para cada
-# agente presente. NÃO EDITE as cópias geradas (~/.claude, ~/.gemini, …); edite
+# agente presente. NÃO EDITE as cópias geradas (~/.claude, ~/.grok, …); edite
 # statusline/statusline-command.sh no repo ai-standards e rode sync-agents.sh.
 #
-# Consome o schema JSON da statusLine do Claude Code (também usado por Gemini CLI
-# e Antigravity CLI): .model, .workspace.current_dir, .context_window.*, .cost.*.
-# Doc: https://code.claude.com/docs/en/statusline.md
+# Um único script para todos os harnesses com statusline por comando. O jq abaixo
+# NORMALIZA os schemas conhecidos para as mesmas variáveis:
+#   - Claude Code / Gemini / Antigravity / Copilot CLI: .model{}, .workspace.current_dir,
+#     .context_window.{context_window_size,used_percentage,current_usage}, .cost.*
+#     Doc: https://code.claude.com/docs/en/statusline.md
+#   - Grok CLI: mesmo formato + .context_window.context_tokens, .workspace.branch
+#   - Kimi Code: plano — .model (string), .cwd, .gitBranch, .contextUsage (0–1),
+#     .contextTokens, .maxContextTokens. Kimi usa só a 1ª linha e mata em 300 ms.
+#   - pi: payload montado pela extensão pi-extensions/statusline no formato Claude.
 
 unset LC_ALL 2>/dev/null || true
 export LC_NUMERIC=C
@@ -16,10 +22,13 @@ set -uo pipefail
 input=$(cat)
 [ -z "$input" ] && exit 0
 
+# Defaults: se o jq falhar (JSON inválido/jq ausente) a linha sai vazia, sem abortar no set -u.
+CWD="" MODEL="" BRANCH_HINT="" CTX_SIZE=0 USED_INT=0
+FMT_USED="0" FMT_TOTAL="0" FMT_REM="0" FMT_COST=""
+
 # --- Single-pass JQ Parse & Exact Metric Calculation ---
 eval "$(
-  echo "$input" | jq -r '
-    def s: if . == null or . == "" then "" else . end;
+  printf '%s' "$input" | jq -r '
     def n: if . == null or . == "" then 0 else (. | tonumber? // 0) end;
 
     def fmt_tok:
@@ -45,21 +54,26 @@ eval "$(
         end
       end;
 
+    (.context_window // {}) as $cw |
     (.workspace.current_dir // .cwd // "") as $cwd |
-    (.model.display_name // .model.id // "") as $model |
-    ((.context_window.context_window_size // 0) | n) as $ctx_size |
-    ((.context_window.used_percentage // 0) | n) as $raw_pct |
-    ((.context_window.total_input_tokens // 0) | n) as $total_in |
-    ((.context_window.total_output_tokens // 0) | n) as $total_out |
+    (if (.model | type) == "object" then (.model.display_name // .model.id)
+     elif (.model | type) == "string" then .model
+     else null end // "") as $model |
+    (.workspace.branch // .gitBranch // "") as $branch |
+    (($cw.context_window_size // $cw.displayed_context_limit // .maxContextTokens) | n) as $ctx_size |
+    (($cw.used_percentage // (if .contextUsage != null then (.contextUsage | n) * 100 else null end)) | n) as $raw_pct |
     .cost.total_cost_usd as $cost |
-    .context_window.current_usage as $cu |
+    $cw.current_usage as $cu |
 
-    # In-context tokens for the current prompt:
-    # 1. From current_usage if populated with actual input/cache tokens
-    # 2. Or computed from used_percentage * context_window_size
+    # In-context tokens for the current prompt, most precise source first:
+    # 1. current_usage (Claude/Copilot) with actual input/cache tokens
+    # 2. explicit counters (Grok context_tokens, Copilot current_context_tokens, Kimi contextTokens)
+    # 3. used_percentage * context_window_size
     (
       if ($cu | type == "object") and ($cu.input_tokens != null) and ((($cu.input_tokens | n) > 0) or (($cu.cache_read_input_tokens | n) > 0)) then
         (($cu.input_tokens | n) + ($cu.cache_creation_input_tokens | n) + ($cu.cache_read_input_tokens | n))
+      elif (($cw.context_tokens // $cw.current_context_tokens // .contextTokens) | n) > 0 then
+        (($cw.context_tokens // $cw.current_context_tokens // .contextTokens) | n)
       elif $ctx_size > 0 and $raw_pct > 0 then
         (($ctx_size * $raw_pct / 100) | round)
       else
@@ -67,51 +81,28 @@ eval "$(
       end
     ) as $in_ctx_tokens |
 
-    # True context window percentage:
     (
-      if $raw_pct > 0 then
-        $raw_pct
-      elif $ctx_size > 0 and $in_ctx_tokens > 0 then
-        (($in_ctx_tokens / $ctx_size * 1000) | round / 10)
-      else
-        0
+      if $raw_pct > 0 then $raw_pct
+      elif $ctx_size > 0 and $in_ctx_tokens > 0 then (($in_ctx_tokens / $ctx_size * 1000) | round / 10)
+      else 0
       end
     ) as $used_pct |
 
-    (
-      if $used_pct > 100 then 100
-      elif $used_pct < 0 then 0
-      else ($used_pct | round)
-      end
-    ) as $used_int |
-
-    # Remaining context tokens:
-    (
-      if $ctx_size > 0 then
-        ([0, ($ctx_size - $in_ctx_tokens)] | max)
-      else
-        0
-      end
-    ) as $rem_tokens |
-
-    ($total_in + $total_out) as $sess_tokens |
+    ([0, ([100, ($used_pct | round)] | min)] | max) as $used_int |
+    (if $ctx_size > 0 then ([0, ($ctx_size - $in_ctx_tokens)] | max) else 0 end) as $rem_tokens |
 
     [
       "CWD=\($cwd | @sh)",
-      "MODEL=\($model | @sh)",
-      "CTX_SIZE=\($ctx_size)",
-      "USED_PCT=\($used_pct)",
+      "MODEL=\($model | tostring | @sh)",
+      "BRANCH_HINT=\($branch | tostring | @sh)",
+      "CTX_SIZE=\($ctx_size | floor)",
       "USED_INT=\($used_int)",
-      "IN_CTX_TOKENS=\($in_ctx_tokens)",
-      "REM_TOKENS=\($rem_tokens)",
-      "SESS_TOKENS=\($sess_tokens)",
       "FMT_USED=\($in_ctx_tokens | fmt_tok | @sh)",
       "FMT_TOTAL=\($ctx_size | fmt_tok | @sh)",
       "FMT_REM=\($rem_tokens | fmt_tok | @sh)",
-      "FMT_SESS=\($sess_tokens | fmt_tok | @sh)",
       "FMT_COST=\($cost | fmt_cost | @sh)"
     ] | join("\n")
-  '
+  ' 2>/dev/null
 )"
 
 # --- Colors ---
@@ -128,34 +119,37 @@ c_caveman="\033[38;5;172m"  # Caveman Amber
 
 # --- CWD (Directory) ---
 home="$HOME"
-if [ -n "$CWD" ]; then
-  case "$CWD" in
-    "$home")    dir_path="~" ;;
-    "$home"/*)  dir_path="~${CWD#$home}" ;;
-    *)          dir_path="$CWD" ;;
-  esac
-else
-  dir_path="$(pwd | sed "s|^$HOME|~|")"
-fi
+[ -n "$CWD" ] || CWD="$(pwd)"
+case "$CWD" in
+  "$home")    dir_path="~" ;;
+  "$home"/*)  dir_path="~${CWD#"$home"}" ;;
+  *)          dir_path="$CWD" ;;
+esac
 dir_info=" ${c_dir}${dir_path}${c_reset}"
 
 # --- Git Branch ---
+# Uma única chamada (porcelain v2 traz branch + sujeira) e --no-optional-locks:
+# a statusline roda o tempo todo e não pode disputar o index.lock com o git do agente.
 git_info=""
-if [ -n "$CWD" ] && git -C "$CWD" rev-parse --git-dir > /dev/null 2>&1; then
-  branch=$(git -C "$CWD" branch --show-current 2>/dev/null || git -C "$CWD" rev-parse --short HEAD 2>/dev/null || true)
-  if [ -n "$branch" ]; then
-    dirty=""
-    if [ -n "$(git -C "$CWD" status --porcelain 2>/dev/null)" ]; then
-      dirty="*"
-    fi
-    git_info=" ${c_git}${branch}${dirty}${c_reset}"
-  fi
+branch="" dirty="" oid=""
+if [ -d "$CWD" ] && git_out=$(git --no-optional-locks -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
+  while IFS= read -r line; do
+    case "$line" in
+      "# branch.head "*) branch="${line#"# branch.head "}" ;;
+      "# branch.oid "*)  oid="${line#"# branch.oid "}" ;;
+      "#"*) ;;
+      ?*) dirty="*"; break ;;
+    esac
+  done <<< "$git_out"
+  [ "$branch" = "(detached)" ] && branch="${oid:0:7}"
 fi
+[ -z "$branch" ] && branch="$BRANCH_HINT"
+[ -n "$branch" ] && git_info=" ${c_git}${branch}${dirty}${c_reset}"
 
 # --- Model ---
 model_info=""
 if [ -n "$MODEL" ]; then
-  model_compact=$(echo "$MODEL" | sed -E 's/^(Claude|Gemini) //')
+  model_compact=$(printf '%s' "$MODEL" | sed -E 's/^(Claude|Gemini) //')
   model_info=" ${c_model}🤖 ${model_compact}${c_reset}"
 fi
 
@@ -192,7 +186,6 @@ fi
 # --- Context Window & Tokens ---
 ctx_info=""
 if [ "$CTX_SIZE" -gt 0 ] || [ "$USED_INT" -gt 0 ]; then
-  # Dynamic bar color
   if [ "$USED_INT" -ge 80 ]; then
     bar_color="$c_red"
   elif [ "$USED_INT" -ge 50 ]; then
@@ -204,7 +197,6 @@ if [ "$CTX_SIZE" -gt 0 ] || [ "$USED_INT" -gt 0 ]; then
   # Progress bar (10 segments)
   bar_filled=$((USED_INT / 10))
   bar_empty=$((10 - bar_filled))
-
   bar=""
   for ((i=0; i<bar_filled; i++)); do bar="${bar}█"; done
   for ((i=0; i<bar_empty; i++)); do bar="${bar}░"; done
@@ -223,6 +215,9 @@ if [ -n "$FMT_COST" ]; then
   cost_info=" ${c_cost}💵 ${FMT_COST}${c_reset}"
 fi
 
-# --- Print the complete status line ---
-echo -e "${dir_info}${git_info}  ${c_dim}|${c_reset}${model_info}${caveman_info}  ${c_dim}|${c_reset}${ctx_info}${cost_info}"
-
+# --- Print the complete status line (segments vazios não deixam "|" sobrando) ---
+sep="  ${c_dim}|${c_reset}"
+line="${dir_info}${git_info}"
+[ -n "${model_info}${caveman_info}" ] && line="${line}${sep}${model_info}${caveman_info}"
+[ -n "${ctx_info}${cost_info}" ] && line="${line}${sep}${ctx_info}${cost_info}"
+printf '%b\n' "$line"

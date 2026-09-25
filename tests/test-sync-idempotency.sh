@@ -6,10 +6,17 @@
 set -uo pipefail
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-FAKE="$(mktemp -d)"
+FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-sync.XXXXXX")"
 trap 'rm -rf "$FAKE"' EXIT
 mkdir -p "$FAKE/.claude" "$FAKE/.codex" "$FAKE/.gemini" "$FAKE/.pi/agent" \
-         "$FAKE/.config/opencode" "$FAKE/.grok" "$FAKE/.cursor"
+         "$FAKE/.config/opencode" "$FAKE/.grok" "$FAKE/.cursor" \
+         "$FAKE/.kimi-code" "$FAKE/.copilot" "$FAKE/.gemini/antigravity-cli"
+# statusline: grok tem [ui] prévio (deve ser preservado); kimi com comentários do
+# próprio writer; copilot JSON; antigravity com statusLine CUSTOM (não pode ser tocado).
+printf '[ui]\ntheme = "auto"\n\n[privacy]\nx = 1\n' > "$FAKE/.grok/config.toml"
+printf 'theme = "dark"\n\n# [status_line]\n# command = "~/.kimi-code/statusline.sh"\n' > "$FAKE/.kimi-code/tui.toml"
+printf '{"theme":"auto"}\n' > "$FAKE/.copilot/settings.json"
+printf '{"statusLine":{"type":"command","command":"my-own.sh"}}\n' > "$FAKE/.gemini/antigravity-cli/settings.json"
 printf '@old-import.md\n'      > "$FAKE/.claude/CLAUDE.md"   # simula conteúdo legado
 printf '# conteúdo antigo\n'   > "$FAKE/.gemini/GEMINI.md"
 printf '{"instructions":"@%s/AGENTS.md"}\n' "$AIS_HOME" > "$FAKE/.pi/agent/settings.json"
@@ -86,4 +93,23 @@ if [ -d "$AIS_HOME/agents" ]; then
   [ -L "$FAKE/.config/opencode/agents/devops.md" ] || fail "agent opencode deveria ser symlink para o source"
 fi
 
-echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots, subagents pi/claude/opencode"
+# 9) statusline distribuída e ligada em todos os harnesses com suporte a comando
+for f in .claude .grok .kimi-code .copilot .pi/agent; do
+  [ -x "$FAKE/$f/statusline-command.sh" ] || fail "statusline não distribuída para ~/$f"
+done
+grep -qF "command = \"$FAKE/.grok/statusline-command.sh\"" "$FAKE/.grok/config.toml" \
+  || fail "grok [ui.status_line] não ligado"
+grep -q '^type = "command"$' "$FAKE/.grok/config.toml" || fail "grok status_line sem type=command"
+grep -q '^theme = "auto"$' "$FAKE/.grok/config.toml" || fail "grok: chaves do usuário perdidas"
+grep -qF "command = \"bash $FAKE/.kimi-code/statusline-command.sh\"" "$FAKE/.kimi-code/tui.toml" \
+  || fail "kimi [status_line] não ligado"
+if command -v jq >/dev/null 2>&1; then
+  [ "$(jq -r '.statusLine.command' "$FAKE/.copilot/settings.json")" = "bash $FAKE/.copilot/statusline-command.sh" ] \
+    || fail "copilot statusLine não ligado"
+  [ "$(jq -r '.theme' "$FAKE/.copilot/settings.json")" = "auto" ] || fail "copilot: chaves do usuário perdidas"
+  [ "$(jq -r '.statusLine.command' "$FAKE/.gemini/antigravity-cli/settings.json")" = "my-own.sh" ] \
+    || fail "statusLine custom do usuário foi sobrescrito"
+fi
+[ -L "$FAKE/.pi/agent/extensions/statusline" ] || fail "extensão pi statusline não linkada"
+
+echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots, subagents pi/claude/opencode, statusline em todos os harnesses"
