@@ -154,6 +154,36 @@ wire_json_statusline() {
   esac
 }
 
+# Ensures a managed status-line TOML table (Grok [ui.status_line], Kimi [status_line]).
+# Same rule as wire_json_statusline: does not clobber a custom foreign command —
+# only (re)writes the table if absent or if its command already points at
+# statusline-command.sh. Rewriting replaces the whole table (keys we don't manage
+# inside it, e.g. padding, are dropped — the table is ours once wired).
+# Args: TOML_FILE TABLE LABEL BODY   (BODY = the key lines, newline-separated)
+wire_toml_statusline() {
+  local file="$1" table="$2" label="$3" body="$4" want cur cur_cmd tmp
+  [ -f "$file" ] || return 0   # no config file → agent never ran here; nothing to wire
+  want="$(printf '[%s]\n%s' "$table" "$body")"
+  # Current table, without blank/comment lines (Kimi's own writer adds comments).
+  cur="$(awk -v h="[$table]" '$0==h{f=1;print;next} f&&/^\[/{f=0} f' "$file" \
+         | grep -v -E '^[[:space:]]*(#|$)')"
+  [ "$cur" = "$want" ] && { ok "$label: statusline already wired"; return 0; }
+  cur_cmd="$(printf '%s\n' "$cur" | sed -n 's/^command[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p')"
+  case "$cur_cmd" in
+    ""|*statusline-command.sh*) : ;;
+    *) skip "$label: custom status line — not touching ($cur_cmd)"; return 0 ;;
+  esac
+  case "$MODE" in
+    check) chg "$label: would wire [$table]"; return 0 ;;
+    dry)   chg "$label (dry-run): would write [$table] in $file"; return 0 ;;
+    apply)
+      tmp="$(awk -v h="[$table]" '$0==h{f=1;next} f&&/^\[/{f=0} !f' "$file")"
+      cp "$file" "$file.ais-bak"
+      printf '%s\n\n%s\n' "$tmp" "$want" > "$file" && chg "$label: [$table] wired"
+      return 0 ;;
+  esac
+}
+
 # Points a JSON config at the canonical AGENTS.md, idempotently, via jq.
 # SET_FILTER receives the source path as $p and returns the whole new document.
 # Drift is detected by applying the filter and comparing key-sorted documents,
@@ -331,8 +361,12 @@ fi
 [ -d "$HOME/.cagent" ] && skip "cagent: store-based (manual)"
 
 # ── Statusline (managed scripts) ─────────────────────────────────────────
-# Claude, Gemini and Antigravity share the SAME script (Claude Code schema).
-# Cursor has its own schema → its own script. Distributes only where the agent exists.
+# ONE script for every harness with a command status line; the script normalizes
+# each payload schema (Claude-like, Grok, Kimi's flat one). Cursor has its own
+# schema/extras → its own script. pi has no command setting: the managed
+# pi-extensions/statusline pipes a Claude-shaped payload to the deployed copy.
+# Codex (built-in items only), OpenCode/Kilo and Crush expose no hook → not covered.
+# Distributes only where the agent exists.
 SL_PREMIUM="$AIS_HOME/statusline/statusline-command.sh"
 SL_CURSOR="$AIS_HOME/statusline/statusline-cursor.sh"
 if [ -f "$SL_PREMIUM" ]; then
@@ -342,6 +376,19 @@ if [ -f "$SL_PREMIUM" ]; then
   wire_json_statusline "$HOME/.gemini/settings.json" "bash $HOME/.gemini/statusline-command.sh" "gemini/statusline"
   deploy_script "$SL_PREMIUM" "$HOME/.gemini/antigravity-cli/statusline-command.sh" "antigravity/statusline"
   wire_json_statusline "$HOME/.gemini/antigravity-cli/settings.json" "bash $HOME/.gemini/antigravity-cli/statusline-command.sh" "antigravity/statusline"
+  # Copilot CLI: same {type,command} shape in ~/.copilot/settings.json.
+  deploy_script "$SL_PREMIUM" "$HOME/.copilot/statusline-command.sh" "copilot/statusline"
+  wire_json_statusline "$HOME/.copilot/settings.json" "bash $HOME/.copilot/statusline-command.sh" "copilot/statusline"
+  # Grok: [ui.status_line] in config.toml (only the user's own file may set a command).
+  deploy_script "$SL_PREMIUM" "$HOME/.grok/statusline-command.sh" "grok/statusline"
+  wire_toml_statusline "$HOME/.grok/config.toml" "ui.status_line" "grok/statusline" \
+    "$(printf 'type = "command"\ncommand = "%s"' "$HOME/.grok/statusline-command.sh")"
+  # Kimi Code: [status_line] in tui.toml (client prefs; 1st stdout line, 300 ms budget).
+  deploy_script "$SL_PREMIUM" "$HOME/.kimi-code/statusline-command.sh" "kimi/statusline"
+  wire_toml_statusline "$HOME/.kimi-code/tui.toml" "status_line" "kimi/statusline" \
+    "$(printf 'command = "bash %s"' "$HOME/.kimi-code/statusline-command.sh")"
+  # pi: script only; wiring is the pi-extensions/statusline extension (sync_pi_extensions).
+  deploy_script "$SL_PREMIUM" "$HOME/.pi/agent/statusline-command.sh" "pi/statusline"
 else skip "statusline/statusline-command.sh missing from source"; fi
 # Cursor: wiring is in cli-config.json (manual/UI) — here only the script.
 [ -f "$SL_CURSOR" ] && deploy_script "$SL_CURSOR" "$HOME/.cursor/statusline.sh" "cursor/statusline"
