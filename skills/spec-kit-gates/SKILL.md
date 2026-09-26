@@ -24,10 +24,8 @@ Runs before `/speckit.plan`. Advisory (`optional: true`): report and let the use
    under `decisions/`, `_rules/` or `gotchas/`, read them in full with
    `memory_read_page` — a settled decision is not reopened without the user
    saying so ([core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md)).
-2. **semidx before grep.** Search by intent (`semidx_semantic_search`) for how the
-   codebase already solves the problem. Only fall back to grep when semidx has no
-   index for the project or you need an exact literal
-   ([ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md), principle 7).
+2. **Search the code first.** Use grep/ripgrep and read the relevant files to see
+   how the codebase already solves the problem (principle 7; semidx is paused).
 3. **Stack appendix.** Check whether `stacks/{java,go,react}.md` applies; the
    concrete build/test commands live there.
 

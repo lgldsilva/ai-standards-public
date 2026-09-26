@@ -27,11 +27,11 @@ hooks:
   before_plan:
     - extension: ai-standards
       command: spec-kit-gates
-      description: Consult ai-memory and semidx before proposing architecture
+      description: Consult ai-memory and the code before proposing architecture
       prompt: >-
         Before designing: query ai-memory (memory_query) for prior decisions,
-        gotchas and rules on this topic, and use semidx semantic search instead of
-        grep to find how the codebase already solves it. Proposing architecture
+        gotchas and rules on this topic, and search the code (grep/ripgrep) to find
+        how the codebase already solves it. Proposing architecture
         without checking what was already decided is an anti-pattern
         (core/10-memoria.md; AGENTS.md principle 7).
       optional: true
