@@ -1,5 +1,18 @@
 # 90 — Semantic Code Search (semidx)
 
+> **Status: PAUSED since 2026-09-25.** Agents did not adopt it: 2 searches in the
+> 15 days before the pause, 0 `semantic_search` calls vs 242 greps in 30 days of
+> Claude transcripts, even with the MCP enabled. Server-side embeddings on the
+> homelab Ollama took ~6 s cold, and pushed indexes went stale without a manual
+> `semidx push`. Better hardware or a paid embedding provider would fix latency,
+> but the cost outweighs the benefit today.
+>
+> What was turned off: the `semidx` MCP entry in every harness config (Claude,
+> Codex, OpenCode, Cursor, Crush, Pi, Kimi, MiMo) and the six semidx skills,
+> moved to `~/.local/share/semidx-skills-parked/`. To re-enable: flip the MCP
+> entries back on, run `semidx skills install`, and restore principle 7 in
+> `AGENTS.md`. The rest of this document is kept for that case.
+
 The user uses the **semidx** tool for semantic (vector) and keyword (FTS5) search across code and documents. This guide instructs AI agents on how to index projects, perform advanced (composite) searches, and use the tool's features to optimize engineering tasks.
 
 ---

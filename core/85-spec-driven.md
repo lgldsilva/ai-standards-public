@@ -54,7 +54,7 @@ SDD adds phases; it removes no gate. Mapping:
 | spec-kit phase | Rule that still applies |
 |---|---|
 | `/speckit.specify` | Behavior, not implementation — same contract as the "behavior spec" in [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) |
-| `/speckit.plan` | Query **ai-memory** and **semidx** before proposing architecture ([10-memoria.md](~/.config/ai-standards/core/10-memoria.md), principle 7) |
+| `/speckit.plan` | Query **ai-memory** (and search the code) before proposing architecture ([10-memoria.md](~/.config/ai-standards/core/10-memoria.md), principle 7) |
 | `/speckit.tasks` | The task list is a plan → **open a Gitea issue** ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §6) |
 | `/speckit.implement` | Pre-completion checklist (§80.2) + **whoever implements does not review** (§80.3) |
 | `/speckit.analyze` / `/speckit.converge` | Do **not** replace the E2E smoke test (§80.4) nor independent diff review ([90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) Rule 2) |
