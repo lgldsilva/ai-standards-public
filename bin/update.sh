@@ -20,7 +20,7 @@ cd "$AIS_HOME"
 export GIT_TERMINAL_PROMPT=0
 echo "[ai-standards update] $(date)"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  git pull --ff-only --quiet && echo "  ✓ git pull" || echo "  ! git pull failed (offline or conflict)"
+  git -c pull.rebase=false pull --ff-only --quiet && echo "  ✓ git pull" || echo "  ! git pull failed (offline or conflict)"
 else
   echo "  ! $AIS_HOME not a git repo — skipping pull"
 fi
