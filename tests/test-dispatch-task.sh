@@ -10,7 +10,7 @@
 set -uo pipefail
 AIS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$AIS/skills/harness-task-dispatch/scripts/dispatch-task.sh"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/repo"
 REPO="$(cd -P "$T/repo" && pwd -P)"
 cd "$REPO" || exit 1

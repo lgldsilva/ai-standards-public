@@ -215,6 +215,8 @@ hash ≠ indexed hash). A `[stale]` hit means the preview may be outdated —
 
 ## 6. AI Usage Guidelines and Routing (Auto-Index)
 
+> **Paused — applies only after re-enabling semidx.** While paused, use `grep`/`rg` and read files directly.
+
 When starting a development session or entering a project, the AI should follow this decision flow:
 
 1. **Check Status:** Run `semidx status --project .` (or the MCP tool `semantic_status`).

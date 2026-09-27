@@ -87,7 +87,7 @@ curl -s -X POST "https://git.example.com/api/v1/repos/<owner>/<repo>/pulls" \
 - **"abre PR"**: valide gates locais → `git push -u origin feat/X` → crie PR via API Gitea → reporte URL.
 - **"valida gates antes de subir"**: rode build + testes + cobertura + OWASP. Reporte pass/fail de cada.
 - **"revisa PR X"**: pegue diff via API, analise mudanças, rode gates localmente na branch, comente no PR.
-- **"mergia PR X"**: confirme gates verdes no CI (Jenkins) → merge via API → delete branch.
+- **"mergia PR X"**: confirme gates verdes no CI (Gitea Actions) → merge via API → delete branch.
 
 ## Princípios
 
@@ -111,5 +111,5 @@ curl -s -X POST "https://git.example.com/api/v1/repos/<owner>/<repo>/pulls" \
 - Worktree criada: caminho + branch + base (confirme `main` atualizada)
 - Gates locais: build (pass/fail), testes (pass/fail + cobertura), OWASP (pass/fail)
 - PR criado: URL + número + título
-- Status do PR: gates CI (Jenkins) — pending/pass/fail
+- Status do PR: gates CI (Gitea Actions) — pending/pass/fail
 - Veredito: **PRONTO PARA MERGE** / **BLOQUEADO** + motivo

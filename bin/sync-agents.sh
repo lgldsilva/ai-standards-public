@@ -230,6 +230,17 @@ remove_legacy_expanded_agents() {
 
 echo "ai-standards sync  [$MODE]  source: $AIS_HOME"
 
+# ── ai-memory managed block must NOT live in the global AGENTS.md ────────────
+# `ai-memory install-instructions` appends a ~90-line block that duplicates
+# core/10-memoria.md and the MCP server's own routing. Run in ~ it also creates
+# a duplicate ~/AGENTS.md. Report only — the fix is editing/removing by hand.
+if grep -q '<!-- ai-memory:start -->' "$AGENTS_FILE" 2>/dev/null; then
+  chg "AGENTS.md has an ai-memory managed block — replace it with the short summary (see ref/86-ai-memory-ops.md §3b)"
+fi
+if [ -f "$HOME/AGENTS.md" ] && grep -q '<!-- ai-memory:start -->' "$HOME/AGENTS.md" 2>/dev/null; then
+  chg "~/AGENTS.md duplicates the ai-memory block already covered globally — remove it"
+fi
+
 # ── Claude Code ──────────────────────────────────────────────────────────────
 if [ -d "$HOME/.claude" ]; then
   upsert_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
@@ -308,7 +319,7 @@ CRUSH_CFG="$HOME/.config/crush/crush.json"
 if [ -f "$CRUSH_CFG" ]; then
   wire_json_source "$CRUSH_CFG" '.options = ((.options // {}) + {context_paths: [$p]})' "Crush context_paths"
 elif [ -d "$HOME/.crush" ] || [ -d "$HOME/.config/crush" ]; then
-  skip "Crush present but no editable crush.json — see INSTALL.md (best-effort)"
+  skip "Crush present but no editable crush.json — see README (best-effort)"
 else skip "Crush not present"; fi
 
 # ── pi (settings.json: instructions) ─────────────────────────────────────────
@@ -432,6 +443,30 @@ prune_ais_backups() {
   done < <(ls -1d "$bak_dir"/* 2>/dev/null | sort -r)
 }
 
+# Removes DANGLING symlinks in a skill root whose target was a managed tree
+# (this repo's skills/ or opencode-config's skills/). Happens when a skill is
+# deleted/renamed upstream: every machine kept a dead link that agents list as a
+# broken skill. Never touches real dirs, live links, or third-party targets.
+# Args: DIR
+prune_dangling_skills() {
+  local dir="$1" entry target
+  [ -d "$dir" ] || return 0
+  for entry in "$dir"/* "$dir"/.[!.]*; do
+    [ -L "$entry" ] || continue
+    [ -e "$entry" ] && continue
+    target="$(readlink "$entry" 2>/dev/null || true)"
+    case "$target" in
+      *ai-standards/skills/*|*opencode/skills/*) ;;
+      *) continue ;;
+    esac
+    case "$MODE" in
+      check) chg "dangling skill link needs removal: $entry → $target" ;;
+      dry)   chg "dangling skill link (dry-run): would rm $entry" ;;
+      apply) rm -f "$entry" && chg "removed dangling skill link → $entry" ;;
+    esac
+  done
+}
+
 # ── Agent Skills (single source: skills/<name>/ under this repo) ─────────
 # Every harness that reads a skills root gets the same symlinks, so editing
 # happens ONLY here. Third-party skills (e.g. find-skills, self-learning) are
@@ -477,7 +512,10 @@ sync_managed_skills() {
     done
   done
 
-  for root in "${roots[@]}"; do prune_ais_backups "$root"; done
+  for root in "${roots[@]}"; do
+    prune_ais_backups "$root"
+    prune_dangling_skills "$root"
+  done
 }
 sync_managed_skills
 

@@ -16,7 +16,7 @@ Shared view across all agents. (Dynamic memory lives in ai-memory; see [10-memor
 
 ## Infrastructure
 - **homeserver** — `203.0.113.100` (LAN), user `owner`. Docker/Portainer, Gitea (`git.example.com`), ai-memory (`aimemory.example.com`), Ollama (`:11434`).
-- **Oracle Cloud** — `203.0.113.10` (user `ubuntu`).
+- **Oracle Cloud** — `oracle-desktop` `203.0.113.10`, `oracle-aux` `203.0.113.10`, `oracle-home` `203.0.113.10` (user `owner`). Use the `~/.ssh/config` aliases, not raw IPs.
 - **VS Code Code Tunnel** — `macbookprolan` (https://vscode.dev/tunnel/macbookprolan).
 
 ## How to work with the owner

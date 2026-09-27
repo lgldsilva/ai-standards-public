@@ -19,9 +19,11 @@ Here, **you edit in one place** and it propagates to all.
 > **generated/pointed/symlinked** by `bin/sync-agents.sh` to the canonical `AGENTS.md`.
 > Editing those copies is wasted work — the next sync overwrites them.
 >
-> **Agent Skills** live under [`skills/`](./skills/) (e.g. `gitea-pr`, `homelab-cicd`).
+> **Agent Skills** live under [`skills/`](~/.config/ai-standards/skills/) (e.g. `gitea-pr`, `homelab-cicd`).
 > `sync-agents.sh` symlinks them into `~/.claude/skills/`, `~/.agents/skills/`,
-> and `~/.grok/skills/`. **Do not** keep isolated skill trees under the agent homes.
+> `~/.grok/skills/`, `~/.codex/skills/`, `~/.copilot/skills/` and
+> `~/.config/opencode/skills/` (only where the harness exists; Crush reads
+> `~/.agents/skills/`). **Do not** keep isolated skill trees under the agent homes.
 
 ### Absolute paths (required)
 
@@ -35,7 +37,7 @@ relative paths resolve under `~/.grok/` (which does not exist).
 ```
 AGENTS.md            ← universal entry point (index)
 core/                ← essential — loaded by all agents in every session
-ref/                 ← reference — consulted on demand (semidx, tokens, sonar-ce-ci)
+ref/                 ← reference — consulted on demand (tokens, sonar-ce-ci, ai-memory, spec-kit; semidx paused)
 stacks/              ← language appendices — consulted on demand (java, go, react)
 skills/              ← Agent Skills (gitea-pr, homelab-cicd, …) — single source; sync → agents
 scripts/             ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts)
@@ -67,10 +69,7 @@ git clone https://git.example.com/owner/ai-standards ~/.config/ai-standards
 # 3. (optional) edit gate hosts
 $EDITOR ~/.config/ai-standards/standards.env
 
-# The bootstrap schedules the automatic pull (default: daily, 3h). To adjust:
-~/.config/ai-standards/bin/install-schedule.sh weekly   # weekly
-~/.config/ai-standards/bin/install-schedule.sh off      # remove
-# Scales: daily | weekly | hourly | <N>m | <N>h | off
+# The bootstrap schedules the automatic pull — see "GitOps in multiple environments".
 ```
 
 The `bootstrap.sh`:
@@ -100,6 +99,17 @@ optional tools and gates configured.
 | Crush | `~/.config/crush/crush.json` | idem | `options.context_paths: [source]` |
 | Gemini | `~/.gemini/GEMINI.md` | idem | `@…/AGENTS.md` (import) |
 | Copilot CLI | `~/.copilot/copilot-instructions.md` | idem | `@…/AGENTS.md` (best-effort) |
+| Qwen Code | `~/.qwen/QWEN.md` | — | `@…/AGENTS.md` (import) |
+| ZCode | `~/.zcode/AGENTS.md` | — | managed block: "read the source in full" |
+| Kimi CLI | `~/.kimi-code/AGENTS.md` (+ legacy `~/.kimi/`) | — | **symlink** → `AGENTS.md` |
+| Kilo | `~/.config/kilo/kilo.jsonc` | — | `instructions: [source]` |
+| pi | `~/.pi/agent/settings.json` | — | `instructions: "@source"` |
+| Cursor | `~/.cursor/rules/ai-standards.mdc` | — | generated `alwaysApply` rule |
+| Skills | 6 roots (see Golden rule) | — | **symlink** per skill → `skills/<name>` |
+| Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`) |
+| Statusline | Claude, Gemini, Antigravity, Copilot, Grok, Kimi, pi (+ Cursor script only) | — | copied script + settings wiring — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
+| RTK.md | `~/.{claude,codex,zcode,grok,qwen,kimi,kimi-code,kilo}/RTK.md` | — | copied from `templates/RTK.md` |
+| pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
 
 ### Remote server (homeserver)
@@ -130,7 +140,7 @@ ai-standards update      # = git pull + sync-agents.sh   (or via cron)
 | `bin/update.sh` | `git pull` + `sync-agents.sh` (scheduling target) |
 | `bin/install-schedule.sh <when>` | Schedules the pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. The bootstrap already calls it (`daily`) |
 | `bin/new-worktree.sh <name>` | Creates worktree **always from an up-to-date `main`** |
-| `bin/spec-init.sh [--check] [path]` | Wires **spec-kit** (Spec-Driven Development) into a project: scaffold, constitution seeded from ai-standards, gate hooks. See [core/85-spec-driven.md](core/85-spec-driven.md) |
+| `bin/spec-init.sh [--check] [path]` | Wires **spec-kit** (Spec-Driven Development) into a project: scaffold, constitution seeded from ai-standards, gate hooks. See [core/85-spec-driven.md](~/.config/ai-standards/core/85-spec-driven.md) |
 | `bin/bootstrap.sh` | Complete initial installation (includes scheduling) |
 | `bin/provision-remote.sh <user@host> [scale]` | Enables **GitOps** on a remote environment: read-only deploy token + credential + clone + bootstrap |
 
@@ -141,7 +151,8 @@ bin/provision-remote.sh owner@203.0.113.100 daily
 ```
 Creates a dedicated **read-only** token, configures the remote to pull from Gitea, and schedules the pull.
 Prerequisites on the remote: repo at `~/.config/ai-standards`, resolve `git.example.com`
-(`/etc/hosts`) and trust the Gitea CA (trust store) — see the homeserver section in INSTALL.
+(`/etc/hosts`) and trust the Gitea CA (trust store) — see
+[docs/runbook-new-machine.md](~/.config/ai-standards/docs/runbook-new-machine.md).
 
 > The `bootstrap` **schedules the pull automatically** on every machine — **launchd** on macOS, **cron** on Linux, **Scheduled Task** on Windows. Default: **`daily`** (3 AM). Configurable:
 > - scale: `daily` · `weekly` · `hourly` · `30m` · `6h` · `off`
@@ -156,14 +167,26 @@ Prerequisites on the remote: repo at `~/.config/ai-standards`, resolve `git.exam
 | Codex | `@import` in `~/.codex/AGENTS.md` | ✅ |
 | opencode | `instructions[]` in `opencode.jsonc` | ✅ |
 | Gemini CLI | `@import` in `~/.gemini/GEMINI.md` | ✅ |
+| Grok CLI | symlink `~/.grok/AGENTS.md` | ✅ |
+| Kimi CLI | symlink `~/.kimi-code/AGENTS.md` | ✅ |
+| Qwen Code | `@import` in `~/.qwen/QWEN.md` | ✅ |
+| ZCode | managed block in `~/.zcode/AGENTS.md` | ✅ |
+| Kilo | `instructions[]` in `kilo.jsonc` | ✅ |
+| pi | `instructions` in `~/.pi/agent/settings.json` | ✅ |
+| Cursor | generated `~/.cursor/rules/ai-standards.mdc` (`alwaysApply`) | ✅ |
 | Crush | `context_paths` (best-effort) | ⚠️ |
 | GitHub Copilot CLI | `@import` in `~/.copilot/copilot-instructions.md` | ⚠️ |
-| Cursor | User Rules is UI-only; per-project via `.cursor/rules/` | 📄 manual |
+| Antigravity (`agy`) | statusline only; instructions via `~/.gemini/GEMINI.md` | ⚠️ |
 | cagent | store-based; no simple instruction file | 📄 manual |
+
+> **Windows:** `bin/sync-agents.ps1` / `bootstrap.ps1` are **partial** — they wire
+> instruction pointers only (no skills, subagents, statusline, RTK or pi extensions).
 
 ## Machines
 
 - **macbookpro** (macOS) — main development machine.
 - **homeserver** (`203.0.113.100`, Linux, user `owner`) — homeserver with agents integrated with ai-memory.
+- **Linux host desktop x570** and **homeserver3-srv** (fallback node) — same flow; see
+  [docs/runbook-new-machine.md](~/.config/ai-standards/docs/runbook-new-machine.md).
 
 Same source, same `bootstrap.sh`. Scripts are portable (`$HOME`, OS detection) and only touch the agents present on each machine.

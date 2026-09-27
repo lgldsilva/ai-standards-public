@@ -27,4 +27,4 @@ When installed, common commands are automatically rewritten by the agent hook
 (Claude Code: `rtk hook claude` in PreToolUse/Bash).
 Example: `git status` → `rtk git status` (transparent, 0 tokens overhead).
 
-Full background: [ref/20-tokens.md](../ref/20-tokens.md) in ai-standards.
+Full background: [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md) in ai-standards.
