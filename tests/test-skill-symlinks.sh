@@ -30,7 +30,7 @@ if [ -n "$offenders" ]; then
 fi
 
 # --- 2) sync 2x não polui a árvore fonte ------------------------------------
-FAKE="$(mktemp -d)"
+FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"
 trap 'rm -rf "$FAKE"' EXIT
 mkdir -p "$FAKE/.claude" "$FAKE/.agents" "$FAKE/.grok" "$FAKE/.codex" \
          "$FAKE/.config/opencode" "$FAKE/.pi/agent"

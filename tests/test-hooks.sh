@@ -7,7 +7,10 @@
 #  (4) full authorized skip works
 set -uo pipefail
 AIS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# Host git config must not leak in: a global commit.gpgsign=true makes every
+# test commit depend on a reachable gpg-agent (fails in sandboxes/CI).
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false
+T="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"; trap 'rm -rf "$T"' EXIT
 cd "$T" || exit 1
 git init -q -b main
 git config core.hooksPath "$AIS/git-hooks"
@@ -122,8 +125,8 @@ else
 fi
 
 # Coverage floor on gate only must be ≥ 90%
-go test -count=1 -coverprofile=/tmp/ais_cover_test.out ./pkg/gate/... >/dev/null 2>&1
-pct="$(go tool cover -func=/tmp/ais_cover_test.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+go test -count=1 -coverprofile=$T/ais_cover_test.out ./pkg/gate/... >/dev/null 2>&1
+pct="$(go tool cover -func=$T/ais_cover_test.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
 if awk -v p="${pct:-0}" 'BEGIN{exit (p+0 < 90)}'; then
   check "COVER_PKGS gate package ≥90% (got ${pct}%)" 0 0
 else
@@ -131,8 +134,8 @@ else
 fi
 
 # Whole-module coverage must be BELOW 90% (proves why COVER_PKGS is needed)
-go test -count=1 -coverprofile=/tmp/ais_cover_all.out ./... >/dev/null 2>&1
-pct_all="$(go tool cover -func=/tmp/ais_cover_all.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+go test -count=1 -coverprofile=$T/ais_cover_all.out ./... >/dev/null 2>&1
+pct_all="$(go tool cover -func=$T/ais_cover_all.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
 if awk -v p="${pct_all:-100}" 'BEGIN{exit (p+0 >= 90)}'; then
   check "whole-module coverage <90% without COVER_PKGS (got ${pct_all}%)" 0 0
 else
@@ -221,11 +224,11 @@ func B() {
 EOF
 # shellcheck source=/dev/null
 . "$AIS/git-hooks/_lib.sh"
-ais_go_static_checks >/tmp/ais_vet_test.log 2>&1; vrc=$?
+ais_go_static_checks >$T/ais_vet_test.log 2>&1; vrc=$?
 if [ "$vrc" -ne 0 ]; then
   check "ais_go_static_checks blocks on go vet finding" 0 0
 else
-  check "ais_go_static_checks blocks on go vet finding" 0 1; sed 's/^/    /' /tmp/ais_vet_test.log >&2
+  check "ais_go_static_checks blocks on go vet finding" 0 1; sed 's/^/    /' $T/ais_vet_test.log >&2
 fi
 
 C="$T/vetclean"; mkdir -p "$C/clean"; cd "$C" || exit 1
@@ -239,11 +242,11 @@ package clean
 
 func C() int { return 1 }
 EOF
-ais_go_static_checks >/tmp/ais_vetclean.log 2>&1; crc=$?
+ais_go_static_checks >$T/ais_vetclean.log 2>&1; crc=$?
 if [ "$crc" -eq 0 ]; then
   check "ais_go_static_checks clean module proceeds (govulncheck absent warns)" 0 0
 else
-  check "ais_go_static_checks clean module proceeds (govulncheck absent warns)" 0 1; sed 's/^/    /' /tmp/ais_vetclean.log >&2
+  check "ais_go_static_checks clean module proceeds (govulncheck absent warns)" 0 1; sed 's/^/    /' $T/ais_vetclean.log >&2
 fi
 
 cd "$T" || exit 1

@@ -1,10 +1,11 @@
 # Agent Skills — single source
 
 > **Edit skills only here** (`~/.config/ai-standards/skills/<name>/SKILL.md`).
-> Copies under `~/.claude/skills/`, `~/.agents/skills/`, `~/.grok/skills/`,
-> `~/.codex/skills/`, `~/.copilot/skills/`, `~/.config/crush/skills/` and
-> `~/.config/opencode/skills/` are **synced links** (hardlink or symlink)
-> created by `bin/sync-agents.sh`. Do not maintain parallel trees.
+> Entries under `~/.claude/skills/`, `~/.agents/skills/`, `~/.grok/skills/`,
+> `~/.codex/skills/`, `~/.copilot/skills/` and `~/.config/opencode/skills/` are
+> **symlinks** created by `bin/sync-agents.sh` (Crush reads `~/.agents/skills/`).
+> Dangling links left by removed skills are pruned on every sync. Do not
+> maintain parallel trees.
 
 ## Layout
 
@@ -30,7 +31,7 @@ points at this tree.
 | `model-routing` | Direct vs. delegate: pick the right roster agent per task |
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
-| `harness-task-dispatch` | Launch tasks on a chosen host, harness, model, and tmux session |
+| `harness-task-dispatch` | Launch tasks on a chosen host, harness, model, and Herdr or tmux session |
 | `reviewable-commits` | Rebuild a branch/PR into logical reviewable commits (from glrodasz/dotfiles) |
 | `skill-best-practices-sync` | Keep the skill-authoring rubric in sync with upstream sources |
 | `skills-audit` | Audit/lint/standardize every SKILL.md against best practices + house style |
@@ -44,10 +45,10 @@ Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
 
 semidx's own skills (`semantic-search`, `auto-index`, `code-intel`,
 `impact-before-refactor`, `semantic-graph`, `workspace-agent`) are **not** kept
-here on purpose: they are tool-managed and installed/refreshed per harness with
-`semidx skills install` (marker `semidx-managed: skill`). Keeping a copy in this
-repo collided with the tool-installed one (e.g. pi scans both
-`~/.pi/agent/skills/` and `~/.agents/skills/`). Ops reference: `ref/90-semidx.md`.
+here: they are tool-managed, and semidx is **paused since 2026-09-25** — its
+skills are parked, not installed. Do **not** run `semidx skills install` unless
+the user asks. History and re-enable steps:
+[ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md).
 
 ## Adding a skill
 

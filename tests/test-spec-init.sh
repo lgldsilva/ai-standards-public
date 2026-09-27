@@ -17,7 +17,7 @@ fail() { echo "  ✗ $1"; failed=$((failed+1)); }
 command -v specify >/dev/null 2>&1 || {
   echo "  · specify CLI ausente — pulando test-spec-init.sh"; exit 0; }
 
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"; trap 'rm -rf "$T"' EXIT
 
 # Projeto com .specify/ já existente: spec-init não deve chamar `specify init`,
 # só semear a constitution e instalar os hooks.

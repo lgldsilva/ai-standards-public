@@ -2,24 +2,34 @@
 # check-aimemory-llm — Automated 5-tier failover & quota watchdog for ai-memory
 #
 # Source of truth: ~/.config/ai-standards/scripts/ai-memory-check-llm.sh
-# Installed copy : ~/.local/bin/check-aimemory-llm (keep in sync after edits!)
+# Install (host running the ai-memory stack only — homeserver today):
+#   ln -sfn ~/.config/ai-standards/scripts/ai-memory-check-llm.sh ~/.local/bin/check-aimemory-llm
+# A symlink (not a copy) keeps it in sync with `ai-standards update`.
 #
 # Cascading Tiers:
 #   Tier 1: Google Gemini    (gemini-2.5-flash)            - free quota; resets midnight Pacific
 #   Tier 2: Groq             (qwen/qwen3.8-27b)            - free tier (~14.4k req/day)
 #   Tier 3: OpenRouter Free  (google/gemma-4-31b-it:free)  - 50 req/day free; skipped while key is empty
 #   Tier 4: Ollama Cloud     (gemma4:31b)                  - cloud fallback
-#   Tier 5: Ollama Local     (qwen3:8b-16k @ 203.0.113.100) - 100% offline
+#   Tier 5: Ollama Local     (qwen3:8b-16k @ $OLLAMA_LOCAL_URL) - 100% offline
 #
 # Profiles: A=local B=cloud C=gemini D=groq E=openrouter
 # Env overrides (also read from $DEPLOY_DIR/.env): GROQ_MODEL, OPENROUTER_MODEL
+# Host overrides: AIMEM_DEPLOY_DIR, AIMEM_WATCHDOG_STATE, AIMEM_WATCHDOG_LOG,
+#                 OLLAMA_LOCAL_URL (default http://203.0.113.100:11434/v1)
 #
 set -euo pipefail
 
-DEPLOY_DIR="/home/owner/deploy/ai-memory"
-STATE_FILE="/home/owner/.local/share/ai-memory/watchdog-state.json"
-LOG_FILE="/home/owner/logs/aimemory-watchdog.log"
-LOCK_FILE="/tmp/check-aimemory-llm.lock"
+DEPLOY_DIR="${AIMEM_DEPLOY_DIR:-$HOME/deploy/ai-memory}"
+STATE_FILE="${AIMEM_WATCHDOG_STATE:-$HOME/.local/share/ai-memory/watchdog-state.json}"
+LOG_FILE="${AIMEM_WATCHDOG_LOG:-$HOME/logs/aimemory-watchdog.log}"
+LOCK_FILE="${TMPDIR:-/tmp}/check-aimemory-llm.lock"
+OLLAMA_LOCAL_URL="${OLLAMA_LOCAL_URL:-http://203.0.113.100:11434/v1}"
+
+if [ ! -f "$DEPLOY_DIR/.env" ]; then
+  echo "check-aimemory-llm: $DEPLOY_DIR/.env not found — run on the host with the ai-memory stack (or set AIMEM_DEPLOY_DIR)." >&2
+  exit 2
+fi
 
 export OLLAMA_LOCAL_MODEL="qwen3:8b-16k"
 
@@ -52,9 +62,14 @@ notify_telegram() {
   fi
 }
 
-# Prevent concurrent runs
-exec 200>"$LOCK_FILE"
-flock -n 200 || { echo "Watchdog already running. Exiting."; exit 0; }
+# Prevent concurrent runs — flock on Linux; mkdir lock where flock is absent (macOS).
+if command -v flock >/dev/null 2>&1; then
+  exec 200>"$LOCK_FILE"
+  flock -n 200 || { echo "Watchdog already running. Exiting."; exit 0; }
+else
+  mkdir "$LOCK_FILE.d" 2>/dev/null || { echo "Watchdog already running. Exiting."; exit 0; }
+  trap 'rmdir "$LOCK_FILE.d" 2>/dev/null' EXIT
+fi
 
 get_active_profile() {
   local provider base
@@ -188,7 +203,7 @@ probe_tier4_cloud() {
 }
 
 probe_tier5_local() {
-  probe_openai_compat "ollama-local" "$OLLAMA_LOCAL_MODEL" "http://203.0.113.100:11434/v1" 60
+  probe_openai_compat "ollama-local" "$OLLAMA_LOCAL_MODEL" "$OLLAMA_LOCAL_URL" 60
 }
 
 read_state() {

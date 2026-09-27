@@ -144,7 +144,10 @@ After a major upgrade:
 
 1. Pin/deploy `akitaonrails/ai-memory:2.0.0` (do not drift across majors on `:latest`).
 2. Re-run `ai-memory install-hooks --agent <X> --apply` for **every** agent, then
-   `ai-memory install-skills` and `ai-memory install-instructions --target AGENTS.md`.
+   `ai-memory install-skills`. Run `ai-memory install-instructions` **only inside
+   individual project repos** that want the snippet — **never** in `~` (creates a
+   duplicate `~/AGENTS.md`) nor in `~/.config/ai-standards` (the global `AGENTS.md`
+   keeps a short summary pointing to `core/10-memoria.md` instead of the managed block).
 3. Verify `ai-memory status --json` (providers ok, spool draining) and that a
    SessionStart handoff still injects on Claude Code.
 
@@ -292,7 +295,7 @@ Keys stay in `~/deploy/ai-memory/.env` (`OLLAMA_CLOUD_API_KEY`, `GEMINI_API_KEY`
 | As needed | `ai-memory forget-sweep --dry-run` then real sweep for cold episodic pages |
 | As needed | `ai-memory audit-contamination` (before/after marker or project moves) |
 | Before destructive ops | `ai-memory backup --output-path ~/backups/ai-memory-$(date +%Y%m%d).tar.gz` |
-| After CLI upgrades | Re-run `install-hooks --agent <X> --apply` / `install-skills`; after majors also `install-instructions` (see §3b) |
+| After CLI upgrades | Re-run `install-hooks --agent <X> --apply` / `install-skills`; after majors also `install-instructions` in project repos only (see §3b) |
 
 Noise sources to avoid:
 
