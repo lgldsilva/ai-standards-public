@@ -105,7 +105,19 @@ export default function (pi: ExtensionAPI) {
 	let requestRender: (() => void) | null = null;
 	let installed = false;
 
+	// ctx.hasUI is a getter that throws once the session is gone. In print mode
+	// (`pi -p`) the session ends before the async script run resolves, so the
+	// check must happen synchronously at event time and never be allowed to throw.
+	const hasUI = (ctx: ExtensionContext): boolean => {
+		try {
+			return ctx.hasUI;
+		} catch {
+			return false;
+		}
+	};
+
 	const refresh = (ctx: ExtensionContext) => {
+		if (!hasUI(ctx)) return; // print/RPC mode: no footer to draw, no script to run
 		if (inFlight) {
 			pending = ctx;
 			return;
@@ -125,7 +137,7 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	const install = (ctx: ExtensionContext) => {
-		if (installed || !ctx.hasUI) return;
+		if (installed || !hasUI(ctx)) return;
 		installed = true;
 		ctx.ui.setFooter((tui, _theme, footerData) => {
 			requestRender = () => tui.requestRender();
