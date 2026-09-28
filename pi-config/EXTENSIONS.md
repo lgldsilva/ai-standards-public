@@ -88,9 +88,9 @@ git** — regenerar com o comando, nunca versionar.
 | Item | `macbookpro` | `x570aorusultra` (desktop) |
 |---|---|---|
 | `subagent/` (fork local) | não tem — usa o pacote `pi-subagents` | **tem**: `agents.ts`/`index.ts` modificados → fornece a ferramenta `subagent`. Manter. |
-| pacotes npm extras | — | `pi-subagent-workflows` (órfãos `pi-subagents`/`pi-sandbox` removidos em 2026-09-28) |
-| `settings.json` → `defaultProvider`/`defaultModel` | `openrouter` / `stealth/ox-alpha` | `zai` / `glm-5.3` |
-| `settings.json` → `defaultProjectTrust` | `ask` | `always` (desktop pessoal) |
+| extensões só do Mac (arquivos reais) | `mac-system-theme.ts`, `herdr-agent-state.ts` | — |
+| `settings.json` | **arquivo local** (não symlink): `zai`/`glm-5.3`, thinking `off`, trust `ask`; compaction.modelOverrides injetado manualmente em 28/09/2026 | symlink do `pi-config/settings.json`: `zai`/`glm-5.3`, thinking `high`, trust `always` |
+| pacotes npm | pins antigos (atualização pendente: `npm install --legacy-peer-deps` em `~/.pi/agent/npm` após subir os pins) | pins novos (mcp-adapter 3.1.0 etc.) |
 | `models.json` → providers | só `ollama` | + `b-ai`, `alibaba`, `deepseek`, `kilo-gateway`, `ollama-local`, `openrouter` |
 | caminhos | `/Users/tester/...` | `/home/owner/...` |
 
@@ -178,10 +178,12 @@ extensões em `pi-extensions/` e config em `pi-config/` — ver
 de `pi-config/` são **symlinks** para o checkout do repo; editar é commitar.
 
 - Fluxo: editar → branch → PR no Gitea → merge → `git pull` nas máquinas.
+- **Layout por host (convertido em 28/09/2026):** no desktop os 4 arquivos de
+  `pi-config/` são symlinks; no Mac só `EXTENSIONS.md`, `presets.json` e
+  `subagent-models.json` são symlinks — o `settings.json` do Mac é **arquivo
+  local** (campos por-host) que recebe à mão os blocos comuns (compaction,
+  packages). Estado do Mac em `pi-config/README.md`.
 - **Nunca versionar** `auth.json`, `models.json` (tem apiKey), `models-store.json`,
   `mcp.json` (tokens), sessões, nem `ai-memory-pi.ts` (gerado).
-- `settings.json` tem campos por-host (caminho do `instructions`,
-  `defaultProvider`/`defaultModel`, `defaultProjectTrust`) — ajustá-los ao pular
-  de host antes de commitar (tabela no `pi-config/README.md`).
 - Instalação em host novo: clone do repo em `~/.config/ai-standards`, depois os
   symlinks conforme `pi-config/README.md`.
