@@ -5,12 +5,12 @@
 
 ## O que há aqui
 
-| Arquivo | Papel | Instalação (symlink) |
+| Arquivo | Papel | Instalação |
 |---|---|---|
-| `EXTENSIONS.md` | Inventário/plano de remoção das extensões e equivalências do catálogo | `~/.pi/agent/EXTENSIONS.md` |
-| `settings.json` | Settings do pi (packages, compaction, subagents, tema) | `~/.pi/agent/settings.json` |
-| `presets.json` | Presets (`/preset`, `--preset`, Ctrl+Shift+U) | `~/.pi/agent/presets.json` |
-| `subagent-models.json` | Overrides de modelo por subagente | `~/.pi/agent/subagent-models.json` |
+| `EXTENSIONS.md` | Inventário/plano de remoção das extensões e equivalências do catálogo | symlink → `~/.pi/agent/EXTENSIONS.md` (2 hosts) |
+| `settings.json` | Settings do pi (packages, compaction, subagents, tema) | **snapshot do desktop**; o Mac mantém `settings.json` **local** (ver "Campos por host") |
+| `presets.json` | Presets (`/preset`, `--preset`, Ctrl+Shift+U) | symlink → `~/.pi/agent/presets.json` (2 hosts) |
+| `subagent-models.json` | Overrides de modelo por subagente | symlink → `~/.pi/agent/subagent-models.json` (2 hosts) |
 
 As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlink).
 
@@ -29,12 +29,15 @@ As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlin
 | Campo | `macbookpro` | `x570aorusultra` (desktop) |
 |---|---|---|
 | `instructions` | `@/Users/tester/.config/ai-standards/AGENTS.md` | `@/home/owner/.config/ai-standards/AGENTS.md` |
-| `defaultProvider`/`defaultModel` | `openrouter` / `stealth/ox-alpha` | `zai` / `glm-5.3` |
+| `defaultProvider`/`defaultModel` | `zai` / `glm-5.3` (igual ao desktop desde 28/09/2026) | `zai` / `glm-5.3` |
+| `defaultThinkingLevel` | `off` | `high` |
 | `defaultProjectTrust` | `ask` | `always` |
+| pacotes npm | pins antigos (mcp-adapter 2.26, web-access 0.23, lens 4.0.1, context-view 0.4.2, + `pi-subagents@0.50.0` intencional) | pins novos (mcp-adapter 3.1.0 etc. — `npm install --legacy-peer-deps` pendente no Mac) |
 
-Ao pular de host, ajuste esses 3 campos antes de commitar de volta. O resto é
-comum e o ganho do versionamento é justamente compartilhá-lo (packages,
-compaction.modelOverrides, subagent overrides, tema).
+Como o `settings.json` do Mac é arquivo **local**, mudanças comuns (compaction,
+packages) precisam ser replicadas à mão no Mac — feito manualmente em
+28/09/2026 (bloco `compaction.modelOverrides` injetado). Se um dia os campos
+por-host convergirem, vale symlinkar o arquivo e deletar esta tabela.
 
 ## Diferenças intencionais vs upstream dos exemplos do pi
 
