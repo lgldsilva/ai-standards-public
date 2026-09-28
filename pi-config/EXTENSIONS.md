@@ -85,14 +85,14 @@ git** — regenerar com o comando, nunca versionar.
 
 ## Diferenças por host (intencionais, não "sincronizar")
 
-| Item | `macbookpro` | `x570aorusultra` (desktop) |
-|---|---|---|
-| `subagent/` (fork local) | não tem — usa o pacote `pi-subagents` | **tem**: `agents.ts`/`index.ts` modificados → fornece a ferramenta `subagent`. Manter. |
-| extensões só do Mac (arquivos reais) | `mac-system-theme.ts`, `herdr-agent-state.ts` | — |
-| `settings.json` | **arquivo local** (não symlink): `zai`/`glm-5.3`, thinking `off`, trust `ask`; compaction.modelOverrides injetado manualmente em 28/09/2026 | symlink do `pi-config/settings.json`: `zai`/`glm-5.3`, thinking `high`, trust `always` |
-| pacotes npm | pins antigos (atualização pendente: `npm install --legacy-peer-deps` em `~/.pi/agent/npm` após subir os pins) | pins novos (mcp-adapter 3.1.0 etc.) |
-| `models.json` → providers | só `ollama` | + `b-ai`, `alibaba`, `deepseek`, `kilo-gateway`, `ollama-local`, `openrouter` |
-| caminhos | `/Users/tester/...` | `/home/owner/...` |
+| Item | `macbookpro` | `x570aorusultra` (desktop) | `homelab` (homeserver) |
+|---|---|---|---|
+| `subagent/` (fork local) | não tem — usa o pacote `pi-subagents` | **tem**: `agents.ts`/`index.ts` modificados → fornece a ferramenta `subagent`. Manter. | não tem — usa o pacote `pi-subagents` |
+| extensões locais (arquivos reais) | `mac-system-theme.ts`, `herdr-agent-state.ts` | — | `herdr-agent-state.ts` (mac-system-theme/trigger-compact foram p/ backup: no-op/obsoletos no Linux) |
+| `settings.json` | **arquivo local** (não symlink): `zai`/`glm-5.3`, thinking `off`, trust `ask`; compaction.modelOverrides injetado em 28/09/2026 | symlink do `pi-config/settings.json`: `zai`/`glm-5.3`, thinking `high`, trust `always` | **arquivo local** (não symlink): `zai`/`glm-5.3`, thinking `xhigh`, trust `ask`; compaction.modelOverrides injetado em 28/09/2026 |
+| pacotes npm | pins antigos (atualização pendente: `npm install --legacy-peer-deps` em `~/.pi/agent/npm` após subir os pins) | pins novos (mcp-adapter 3.1.0 etc.) | pins antigos, iguais aos do Mac (atualização pendente) |
+| `models.json` → providers | só `ollama` | + `b-ai`, `alibaba`, `deepseek`, `kilo-gateway`, `ollama-local`, `openrouter` | conferir no host |
+| caminhos | `/Users/tester/...` | `/home/owner/...` | `/home/owner/...` |
 
 ## Pacotes npm (estado em 2026-09-28, pi 0.87.1)
 
@@ -179,10 +179,10 @@ de `pi-config/` são **symlinks** para o checkout do repo; editar é commitar.
 
 - Fluxo: editar → branch → PR no Gitea → merge → `git pull` nas máquinas.
 - **Layout por host (convertido em 28/09/2026):** no desktop os 4 arquivos de
-  `pi-config/` são symlinks; no Mac só `EXTENSIONS.md`, `presets.json` e
-  `subagent-models.json` são symlinks — o `settings.json` do Mac é **arquivo
+  `pi-config/` são symlinks; no Mac e no homelab só `EXTENSIONS.md`, `presets.json`
+  e `subagent-models.json` são symlinks — o `settings.json` deles é **arquivo
   local** (campos por-host) que recebe à mão os blocos comuns (compaction,
-  packages). Estado do Mac em `pi-config/README.md`.
+  packages). Estado por host em `pi-config/README.md`.
 - **Nunca versionar** `auth.json`, `models.json` (tem apiKey), `models-store.json`,
   `mcp.json` (tokens), sessões, nem `ai-memory-pi.ts` (gerado).
 - Instalação em host novo: clone do repo em `~/.config/ai-standards`, depois os
