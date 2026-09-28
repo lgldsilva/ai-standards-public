@@ -1,6 +1,6 @@
 # Runbook — new machine / re-sync an existing one
 
-Applies to every host (macbookpro, homeserver, Linux host desktop,
+Applies to every host (macbookpro, homeserver, CachyOS desktop,
 homeserver3-srv, WSL). Everything is **GitOps**: clone the repos, run their
 bootstrap, never `scp` configs between hosts — the repos are the source of truth.
 
@@ -10,7 +10,7 @@ Supersedes the 2026-09 Linux host hand-sync notes (they installed semidx and cop
 ## 1. Prerequisites
 
 ```bash
-# Linux host/Arch
+# CachyOS/Arch
 sudo pacman -S --needed base-devel git jq python nodejs npm openssh
 # Debian/DietPi
 sudo apt install -y git jq python3 nodejs npm openssh-client

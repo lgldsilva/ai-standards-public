@@ -3,7 +3,7 @@
 > **This is the universal entry point for ANY agent** (Claude Code, Codex,
 > Grok CLI, OpenCode, Crush, Gemini CLI / Antigravity, GitHub Copilot, Cursor,
 > Kimi, pi, Qwen, Kilo, ZCode, cagent) running on the owner's machines
-> (`macbookpro`, `homeserver`, Linux host desktop, `homeserver3-srv`).
+> (`macbookpro`, `homeserver`, CachyOS desktop, `homeserver3-srv`).
 >
 > ⚠️ **DO NOT edit the copies/pointers in each agent's directory**
 > (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`, etc.).

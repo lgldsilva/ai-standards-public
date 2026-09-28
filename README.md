@@ -186,7 +186,7 @@ Prerequisites on the remote: repo at `~/.config/ai-standards`, resolve `git.exam
 
 - **macbookpro** (macOS) — main development machine.
 - **homeserver** (`203.0.113.100`, Linux, user `owner`) — homeserver with agents integrated with ai-memory.
-- **Linux host desktop x570** and **homeserver3-srv** (fallback node) — same flow; see
+- **CachyOS desktop x570** and **homeserver3-srv** (fallback node) — same flow; see
   [docs/runbook-new-machine.md](~/.config/ai-standards/docs/runbook-new-machine.md).
 
 Same source, same `bootstrap.sh`. Scripts are portable (`$HOME`, OS detection) and only touch the agents present on each machine.
