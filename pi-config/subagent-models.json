@@ -1,0 +1,50 @@
+{
+  "scout": {
+    "provider": "qwen-token-plan",
+    "model": "deepseek-v4-flash-0731",
+    "thinkingLevel": "high",
+    "source": "explorer/simple"
+  },
+  "planner": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-terra",
+    "thinkingLevel": "max",
+    "source": "plan/complex"
+  },
+  "reviewer": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-terra",
+    "thinkingLevel": "max",
+    "source": "oracle/complex"
+  },
+  "tester": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-luna",
+    "thinkingLevel": "max",
+    "source": "build/medium"
+  },
+  "devops": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-luna",
+    "thinkingLevel": "max",
+    "source": "build/medium"
+  },
+  "git-ops": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-terra",
+    "thinkingLevel": "max",
+    "source": "build/complex"
+  },
+  "security": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-terra",
+    "thinkingLevel": "max",
+    "source": "oracle/complex"
+  },
+  "worker": {
+    "provider": "openai-codex",
+    "model": "gpt-5.6-terra",
+    "thinkingLevel": "max",
+    "source": "build/complex"
+  }
+}

@@ -1,0 +1,47 @@
+# pi-config — configuração versionada do pi
+
+> Criado em 2026-09-28. Fonte canônica da config do pi (desktop + Mac).
+> Fluxo: editar aqui → commit → PR no Gitea → merge → `git pull` nas máquinas.
+
+## O que há aqui
+
+| Arquivo | Papel | Instalação (symlink) |
+|---|---|---|
+| `EXTENSIONS.md` | Inventário/plano de remoção das extensões e equivalências do catálogo | `~/.pi/agent/EXTENSIONS.md` |
+| `settings.json` | Settings do pi (packages, compaction, subagents, tema) | `~/.pi/agent/settings.json` |
+| `presets.json` | Presets (`/preset`, `--preset`, Ctrl+Shift+U) | `~/.pi/agent/presets.json` |
+| `subagent-models.json` | Overrides de modelo por subagente | `~/.pi/agent/subagent-models.json` |
+
+As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlink).
+
+## NUNCA versionar (fica local em `~/.pi/agent/`)
+
+- `auth.json` — segredos de providers
+- `models.json` — tem `apiKey` (kilo-gateway, ollama*) e catálogo por host
+- `models-store.json` — cache de catálogos (grande, volátil)
+- `mcp.json` — tokens/segredos de servidores MCP
+- `sessions/`, `logs/`, `crashes.json`
+- `ai-memory-pi.ts` (em `extensions/`) — **gerado** por `ai-memory install-hooks --agent pi --apply`;
+  o header do arquivo proíbe edição manual. Regenerar com o comando, não versionar.
+
+## Campos por host em `settings.json` (não sincronizar às cegas)
+
+| Campo | `macbookpro` | `x570aorusultra` (desktop) |
+|---|---|---|
+| `instructions` | `@/Users/tester/.config/ai-standards/AGENTS.md` | `@/home/owner/.config/ai-standards/AGENTS.md` |
+| `defaultProvider`/`defaultModel` | `openrouter` / `stealth/ox-alpha` | `zai` / `glm-5.3` |
+| `defaultProjectTrust` | `ask` | `always` |
+
+Ao pular de host, ajuste esses 3 campos antes de commitar de volta. O resto é
+comum e o ganho do versionamento é justamente compartilhá-lo (packages,
+compaction.modelOverrides, subagent overrides, tema).
+
+## Diferenças intencionais vs upstream dos exemplos do pi
+
+- `pi-extensions/plan-mode/` — versão endurecida com `UNSAFE_COMPOSITION_PATTERNS`
+  (bloqueia pipes/`;`/`&`/`$()`/backticks/newline/interpretadores/`curl`/`wget`).
+  O exemplo upstream do pi NÃO tem esse guard — não sobrescrever.
+- `pi-extensions/undo.ts` — usa `execFileSync` com array de args (sem shell).
+- `pi-extensions/subagent/agents.ts` — guard de fronteira de path na descoberta
+  de agentes (exigência do scanner Mimosa).
+- Backups dos upstreams em `~/.pi/agent/extensions-backup/` (fora do git).
