@@ -26,17 +26,17 @@ As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlin
 
 ## Campos por host em `settings.json` (não sincronizar às cegas)
 
-| Campo | `macbookpro` | `x570aorusultra` (desktop) |
-|---|---|---|
-| `instructions` | `@/Users/tester/.config/ai-standards/AGENTS.md` | `@/home/owner/.config/ai-standards/AGENTS.md` |
-| `defaultProvider`/`defaultModel` | `zai` / `glm-5.3` (igual ao desktop desde 28/09/2026) | `zai` / `glm-5.3` |
-| `defaultThinkingLevel` | `off` | `high` |
-| `defaultProjectTrust` | `ask` | `always` |
-| pacotes npm | pins antigos (mcp-adapter 2.26, web-access 0.23, lens 4.0.1, context-view 0.4.2, + `pi-subagents@0.50.0` intencional) | pins novos (mcp-adapter 3.1.0 etc. — `npm install --legacy-peer-deps` pendente no Mac) |
+| Campo | `macbookpro` | `x570aorusultra` (desktop) | `homelab` (homeserver) |
+|---|---|---|---|
+| `instructions` | `@/Users/tester/.config/ai-standards/AGENTS.md` | `@/home/owner/.config/ai-standards/AGENTS.md` | `@/home/owner/.config/ai-standards/AGENTS.md` |
+| `defaultProvider`/`defaultModel` | `zai` / `glm-5.3` (igual ao desktop desde 28/09/2026) | `zai` / `glm-5.3` | `zai` / `glm-5.3` |
+| `defaultThinkingLevel` | `off` | `high` | `xhigh` |
+| `defaultProjectTrust` | `ask` | `always` | `ask` |
+| pacotes npm | pins antigos (mcp-adapter 2.26, web-access 0.23, lens 4.0.1, context-view 0.4.2, + `pi-subagents@0.50.0` intencional) | pins novos (mcp-adapter 3.1.0 etc.) | pins antigos, iguais aos do Mac (atualização pendente) |
 
-Como o `settings.json` do Mac é arquivo **local**, mudanças comuns (compaction,
-packages) precisam ser replicadas à mão no Mac — feito manualmente em
-28/09/2026 (bloco `compaction.modelOverrides` injetado). Se um dia os campos
+Como o `settings.json` do Mac e do homelab é arquivo **local**, mudanças comuns
+(compaction, packages) precisam ser replicadas à mão neles — feito em 28/09/2026
+(bloco `compaction.modelOverrides` injetado nos dois). Se um dia os campos
 por-host convergirem, vale symlinkar o arquivo e deletar esta tabela.
 
 ## Diferenças intencionais vs upstream dos exemplos do pi
