@@ -15,10 +15,7 @@ permission:
     "file *": allow
     "head *": allow
     "tail *": allow
-  edit: deny
-model: zai-coding-plan/glm-5.2
-variant: fast
----
+  edit: deny---
 
 # Explorer — Reconhecimento Rápido de Codebase
 

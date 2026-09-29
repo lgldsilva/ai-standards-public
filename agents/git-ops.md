@@ -26,10 +26,7 @@ permission:
     "curl *gitea*": allow
     "curl *homeserver*": allow
     "jq *": allow
-  edit: allow
-model: zai-coding-plan/glm-5.3
-variant: max
----
+  edit: allow---
 
 # Git-Ops — Worktrees, Commits e PRs no Gitea
 

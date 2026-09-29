@@ -8,10 +8,7 @@ permission:
     "*": ask
     "git log *": allow
     "git remote *": allow
-  edit: deny
-model: zai-coding-plan/glm-5.2
-variant: max
----
+  edit: deny---
 
 # Librarian — Pesquisa Externa e Documentação
 

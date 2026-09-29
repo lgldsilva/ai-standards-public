@@ -26,10 +26,7 @@ permission:
     "coverage *": allow
     "lcov *": allow
     "genhtml *": allow
-  edit: allow
-model: zai-coding-plan/glm-5.3
-variant: max
----
+  edit: allow---
 
 # Tester — Especialista em Testes e Cobertura
 

@@ -19,10 +19,7 @@ permission:
     "syft *": allow
     "cyclonedx *": allow
     "jq *": allow
-  edit: deny
-model: zai-coding-plan/glm-5.3
-variant: max
----
+  edit: deny---
 
 # Security — Triagem de Vulnerabilidades e Gates
 
