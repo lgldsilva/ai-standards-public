@@ -21,10 +21,7 @@ permission:
     "make *": allow
     "find *": allow
     "wc *": allow
-  edit: allow
-model: zai-coding-plan/glm-5.2
-variant: max
----
+  edit: allow---
 
 # Implementer — Engenheiro de Implementação
 

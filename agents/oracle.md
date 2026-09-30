@@ -12,10 +12,7 @@ permission:
     "git ls-files *": allow
     "find *": allow
     "wc *": allow
-  edit: deny
-model: zai-coding-plan/glm-5.2
-variant: max
----
+  edit: deny---
 
 # Oracle — Consultor de Arquitetura e Design
 
