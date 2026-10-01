@@ -443,10 +443,11 @@ prune_ais_backups() {
   done < <(ls -1d "$bak_dir"/* 2>/dev/null | sort -r)
 }
 
-# Removes DANGLING symlinks in a skill root whose target was a managed tree
-# (this repo's skills/ or opencode-config's skills/). Happens when a skill is
-# deleted/renamed upstream: every machine kept a dead link that agents list as a
-# broken skill. Never touches real dirs, live links, or third-party targets.
+# Removes DANGLING symlinks in a managed skill root, whatever the target used
+# to be (managed tree or third-party, e.g. ~/.agents/skills). Happens when a
+# skill is deleted/renamed upstream: every machine kept a dead link that agents
+# list as a broken skill. A dangling link in a skill root is never load-bearing,
+# so no target filtering is applied. Never touches real dirs or live links.
 # Args: DIR
 prune_dangling_skills() {
   local dir="$1" entry target
@@ -455,10 +456,6 @@ prune_dangling_skills() {
     [ -L "$entry" ] || continue
     [ -e "$entry" ] && continue
     target="$(readlink "$entry" 2>/dev/null || true)"
-    case "$target" in
-      *ai-standards/skills/*|*opencode/skills/*) ;;
-      *) continue ;;
-    esac
     case "$MODE" in
       check) chg "dangling skill link needs removal: $entry → $target" ;;
       dry)   chg "dangling skill link (dry-run): would rm $entry" ;;
