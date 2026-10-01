@@ -1,5 +1,11 @@
 # ai-memory + ZCode: `fetch failed` (GET stream trava no servidor)
 
+> **✅ RESOLVIDO (2026-09-28):** este diagnóstico ficou obsoleto. O servidor em
+> **2.4.1** responde o handshake Streamable HTTP completo e o MCP `ai-memory`
+> funciona no ZCode — hooks nativos (`install-hooks --agent zcode`), MCP
+> (`install-mcp --client zcode`) e injeção de handoff no SessionStart
+> verificados. Mantido como registro histórico.
+
 > Diagnóstico técnico — 2026-07-16 (rev. 2, pós-redeploy). Documenta por que o
 > MCP `ai-memory` conecta no **opencode** mas falha com `fetch failed` no
 > **ZCode**, após a CA interna e o `NODE_EXTRA_CA_CERTS` já estarem corretos.

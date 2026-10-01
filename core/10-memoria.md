@@ -34,6 +34,11 @@ If MCP is unavailable, use that ref (or `ai-memory --help`) — do not invent to
    `scopes=[{workspace, project}, …]` (named siblings).
 4. Default-scoped `memory_query` returns `global_scope_hits` (`_global` prefs).
    **Treat those as always-on.**
+5. **Client identity (server 2.4):** rule 1 assumes a **session-aware** client
+   (forwards the hook session id on MCP requests). **Static clients** — plain
+   HTTP MCP with separate hooks; ZCode confirmed — resolve via the server's
+   shared-slot fallback; pass `workspace` + `project` explicitly when precision
+   matters (exact names from the nearest `.ai-memory.toml`).
 
 ---
 
@@ -98,7 +103,7 @@ in code, git history, or [stacks/](~/.config/ai-standards/stacks).
 
 | Don't | Do |
 |---|---|
-| Pass `project=…` "to be safe" | Omit; cwd resolution |
+| Pass `project=…` "to be safe" | Omit (session-aware); static clients scope per rule 5 |
 | Re-accept handoff after inject | Trust prepended block |
 | Handoff for permanent notes | `memory_write_page` |
 | Ignore `global_scope_hits` | Apply standing prefs |

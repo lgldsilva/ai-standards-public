@@ -8,7 +8,7 @@ this page is for install, health, and hygiene.
 
 | Piece | Value |
 |---|---|
-| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:2.0.0` (pinned; SemVer from 2.0) |
+| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:2.4.1` (pinned; SemVer from 2.0) |
 | Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy, cert valid externally) |
 | Direct HTTP API | `http://aimemory.example.com:49374` — **server loopback only**; NOT reachable from LAN clients (verified 2026-08). Remote clients use the https URL. |
 | Data volume | Docker volume `ai-memory-data` → `/data` (OKF v0.2 wiki, SQLite db, `backups/`) |
@@ -73,6 +73,9 @@ ai-memory install-mcp --client grok --apply \
 ai-memory install-mcp --client opencode --apply \
   --server-url "https://aimemory.example.com/mcp" \
   --auth-token "$AI_MEMORY_AUTH_TOKEN"
+ai-memory install-mcp --client zcode --apply \
+  --server-url "https://aimemory.example.com/mcp" \
+  --auth-token "$AI_MEMORY_AUTH_TOKEN"
 ```
 
 **pi does NOT support `install-mcp`** ("Pi has no native mcp.json; refusing to
@@ -103,6 +106,9 @@ ai-memory install-hooks --agent opencode --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
 ai-memory install-hooks --agent pi --apply \
+  --server-url "https://aimemory.example.com" \
+  --project-strategy repo-root
+ai-memory install-hooks --agent zcode --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
 
@@ -173,6 +179,14 @@ provenance, typed edges (`causes` / `fixes` / `contradicts`), handoffs single-us
 per owner with opt-in `shared: true`, and an opt-in cross-session managed workstream
 (`ai-memory run` / `show` / `continue` / `resume`) that adds the portable visible-event
 ledger on top of hook capture.
+
+MCP-side 2.4 additions: cross-project messaging (`memory_message_send` / `list` /
+`pop` / `cancel` + the `ai-memory-messaging` Agent Skill), `pin_first`,
+`include_superseded`, and opt-in `answer: true` + `reasoning` synthesis. Scope
+resolution now distinguishes **session-aware** clients (hook session id forwarded
+on MCP requests) from **static** clients (plain HTTP MCP — ZCode confirmed), which
+fall back to the server's shared slot and should pass `workspace` + `project`
+explicitly when precision matters.
 
 ## 4. Markers (`.ai-memory.toml`)
 
