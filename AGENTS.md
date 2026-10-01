@@ -49,6 +49,7 @@ an explicit exception is registered.
 
 | Topic | Document |
 | --- | --- |
+| CLI install hygiene (vendor coding CLIs, installer-in-PATH) | [ref/15-cli-install-hygiene.md](~/.config/ai-standards/ref/15-cli-install-hygiene.md) |
 | Sonar CE in CI (ephemeral + artifacts) | [ref/80-sonar-ce-ci.md](~/.config/ai-standards/ref/80-sonar-ce-ci.md) |
 | Deepwork ops checklist | [ref/deepwork-ops.md](~/.config/ai-standards/ref/deepwork-ops.md) |
 | ai-memory ops (CLI, hooks, markers, LLM) | [ref/86-ai-memory-ops.md](~/.config/ai-standards/ref/86-ai-memory-ops.md) |

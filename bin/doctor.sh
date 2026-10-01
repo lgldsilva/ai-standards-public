@@ -65,6 +65,28 @@ fi
 echo; echo "Agent propagation (sync --check):"
 "$AIS_HOME/bin/sync-agents.sh" --check || warn "drift detected — run sync-agents.sh"
 
+# Vendor coding CLIs are installed by curl|bash scripts that write into
+# ~/.local/bin. When the installer itself is saved at the binary path it
+# self-detects as "already installed", exits 0, and the command is dead while
+# looking installed. Read-only structural audit; Tier B can be a legitimate
+# launcher, so this warns instead of failing.
+echo; echo "CLI binaries on PATH (installer-in-bin, broken/shadowed links):"
+if [ -x "$AIS_HOME/bin/audit-cli-binaries.sh" ]; then
+  audit_out="$("$AIS_HOME/bin/audit-cli-binaries.sh" 2>&1)"; audit_rc=$?
+  if [ "$audit_rc" -eq 0 ]; then
+    ok "$(printf '%s' "$audit_out" | tail -1)"
+  else
+    hard=$(printf '%s\n' "$audit_out" | grep -cE '^(INSTALLER-A|PROBE|BROKEN)\s' || true)
+    soft=$(printf '%s\n' "$audit_out" | grep -cE '^(INSTALLER-B|SHADOW)\s' || true)
+    if [ "${hard:-0}" -gt 0 ]; then bad "$hard hard finding(s) (installer-in-bin / broken link)"; fi
+    if [ "${soft:-0}" -gt 0 ]; then warn "$soft soft finding(s) (needs human confirmation)"; fi
+    printf '%s\n' "$audit_out" | grep -E '^(INSTALLER-A|PROBE|BROKEN)\s' | sed 's/^/      /'
+    warn "See ref/15-cli-install-hygiene.md (run with --probe for behavioural proof)"
+  fi
+else
+  warn "bin/audit-cli-binaries.sh missing or not executable"
+fi
+
 echo; echo "Optional token tools:"
 command -v rtk     >/dev/null 2>&1 && ok "rtk present" || warn "rtk missing (optional — github.com/rtk-ai/rtk)"
 command -v caveman >/dev/null 2>&1 && ok "caveman present" || warn "caveman missing (optional — github.com/juliusbrussee/caveman)"
