@@ -8,7 +8,7 @@ AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-sync.XXXXXX")"
 trap 'rm -rf "$FAKE"' EXIT
-mkdir -p "$FAKE/.claude" "$FAKE/.codex" "$FAKE/.gemini" "$FAKE/.pi/agent" \
+mkdir -p "$FAKE/.claude" "$FAKE/.agents" "$FAKE/.codex" "$FAKE/.gemini" "$FAKE/.pi/agent" \
          "$FAKE/.config/opencode" "$FAKE/.grok" "$FAKE/.cursor" \
          "$FAKE/.kimi-code" "$FAKE/.copilot" "$FAKE/.gemini/antigravity-cli"
 # statusline: grok tem [ui] prévio (deve ser preservado); kimi com comentários do
@@ -61,10 +61,17 @@ fi
 #    (antes era um .mdc escrito à mão com path Linux hardcoded, rsync'd para o Mac)
 grep -qF "$SOURCE" "$FAKE/.cursor/rules/ai-standards.mdc" || fail "regra do Cursor não aponta para AGENTS.md"
 
-# 7) skills chegam a TODOS os roots presentes, não só a ~/.claude
-for root in .claude .codex .grok .config/opencode; do
+# 7) skills chegam à raiz PRIMÁRIA de cada harness — e `opencode` é a primária
+#    que só ele lê (grok/codex têm raiz própria). Raízes que o opencode apenas
+#    co-lê (~/.claude/skills, ~/.agents/skills) NÃO recebem link gerenciado, senão
+#    o opencode avisa "duplicate skill name" e multiplica o scan de boot.
+for root in .grok .codex .config/opencode; do
   [ -L "$FAKE/$root/skills/gitea-pr" ] \
     || fail "skill gitea-pr não chegou a ~/$root/skills (symlink ausente)"
+done
+for mirror in .claude .agents; do
+  [ -e "$FAKE/$mirror/skills/gitea-pr" ] \
+    && fail "raiz espelho ~/$mirror/skills recebeu link gerenciado (duplicata p/ opencode)"
 done
 
 # 8) agents gerados a partir do source canônico (se agents/ existir no source)

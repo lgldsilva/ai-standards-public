@@ -464,43 +464,134 @@ prune_dangling_skills() {
   done
 }
 
+# Removes only THIS repo's managed skill links (→ ai-standards/skills/…, or a
+# relative hop landing there) from a secondary mirror root. Third-party skills
+# and the harness's own skills stay untouched. No-op when the root is absent.
+# Args: DIR
+prune_managed_skills() {
+  local dir="$1" entry target resolved
+  [ -d "$dir" ] || return 0
+  for entry in "$dir"/* "$dir"/.[!.]*; do
+    [ -L "$entry" ] || continue
+    target="$(readlink "$entry" 2>/dev/null || true)"
+    case "$target" in
+      /*) resolved="$target" ;;
+      *)  resolved="$(dirname "$entry")/$target" ;;
+    esac
+    # Match the canonical managed tree by structure, not by a substring: the
+    # link target must be <repo>/skills/<name> where <repo> is either this
+    # checkout (any AIS_HOME, worktree included) or the opencode-config repo.
+    # Unlike prune_dangling_skills(), only managed targets are removed here —
+    # a live third-party link in a mirror root stays.
+    case "$resolved" in
+      "$AIS_HOME"/skills/*|*opencode-config/skills/*|*opencode/skills/*) ;;
+      *) continue ;;
+    esac
+    case "$MODE" in
+      check) chg "managed skill link in mirror root needs removal: $entry" ;;
+      dry)   chg "managed skill link in mirror root (dry-run): would rm $entry" ;;
+      apply) rm -f "$entry" && chg "removed managed skill link from mirror root → $entry" ;;
+    esac
+  done
+}
+
+# Reads "label|home|primary|mirror|co-reads" lines on stdin and prints one
+# "<label>|<root>|<role>" per usable root: role is "primary" for a root we
+# manage directly, "mirror" for a root that is read by a harness only because
+# it shares another harness's root (or because a different harness owns it).
+# Mirror status wins over primary, so a root that is co-read by ANY installed
+# harness is never also written as primary — that is exactly what produced the
+# "duplicate skill name" warnings. A primary root is emitted only once. Missing
+# harness homes make the line a no-op. Appending a harness later is one line.
+resolve_skill_roots() {
+  local entry label home root _mirror co ins dir
+  local -a all_entries=()
+  local -A mirror_set=() emitted=()
+  # A co-read root counts even when it does not exist yet: the harness still
+  # reads it, and creating a managed link there is exactly what we must avoid.
+  # Key on the parent harness home, which is what the caller checked.
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    all_entries+=("$entry")
+    IFS='|' read -r label home root _mirror co <<<"$entry"
+    [ -d "$home" ] || continue
+    for ins in ${co:-}; do
+      mirror_set["$ins"]=1
+    done
+  done < /dev/stdin
+  # Emit each mirror root once, then each primary root not also a mirror.
+  for entry in "${all_entries[@]}"; do
+    IFS='|' read -r label home root _mirror co <<<"$entry"
+    [ -d "$home" ] || continue
+    for ins in ${co:-}; do
+      [ -n "${emitted[$ins]:-}" ] && continue
+      emitted["$ins"]=1
+      printf '%s|%s|mirror\n' "$label" "$ins"
+    done
+  done
+  for entry in "${all_entries[@]}"; do
+    IFS='|' read -r label home root _mirror co <<<"$entry"
+    [ -d "$home" ] || continue
+    [ -n "${emitted[$root]:-}" ] && continue
+    [ -n "${mirror_set[$root]:-}" ] && continue
+    emitted["$root"]=1
+    printf '%s|%s|primary\n' "$label" "$root"
+  done
+}
+
 # ── Agent Skills (single source: skills/<name>/ under this repo) ─────────
-# Every harness that reads a skills root gets the same symlinks, so editing
-# happens ONLY here. Third-party skills (e.g. find-skills, self-learning) are
-# left alone if they are not present under $AIS_HOME/skills/.
+# The primary root of each installed harness gets the symlinks; roots that are
+# only co-read (because another harness shares them) get this repo's links
+# pruned instead. Editing still happens ONLY here. Third-party skills (e.g.
+# find-skills, self-learning) are left alone — they are not under
+# $AIS_HOME/skills/.
 sync_managed_skills() {
   local skills_src="$AIS_HOME/skills"
   [ -d "$skills_src" ] || { skip "skills/ missing from source"; return 0; }
 
-  # "<harness label>|<root path>". A root is only used when the harness home
-  # exists — we never create a skills dir for a CLI that is not installed.
+  # "<harness label>|<harness home>|<primary root>|<mirror root>|<co-read roots>".
+  #
+  # OpenCode reads THREE global skill roots — ~/.config/opencode/skills,
+  # ~/.claude/skills and ~/.agents/skills — and warns "duplicate skill name"
+  # for every name it finds in more than one. The per-root count stays one;
+  # the harness itself indexes each root, so N mirrored roots multiply the
+  # bookkeeping and the boot scan. So OpenCode's own skills root gets the
+  # links, and the Claude/agents roots it merely co-reads get this repo's
+  # links pruned instead. Mirror = a root that is read only because another
+  # harness shares it; we never create it for a harness that is not installed.
   local candidates=(
-    "claude|$HOME/.claude|$HOME/.claude/skills"
-    "agents|$HOME/.agents|$HOME/.agents/skills"
-    "grok|$HOME/.grok|$HOME/.grok/skills"
-    "codex|$HOME/.codex|$HOME/.codex/skills"
-    "copilot|$HOME/.copilot|$HOME/.copilot/skills"
+    "claude|$HOME/.claude|$HOME/.claude/skills||"
+    "agents|$HOME/.agents|$HOME/.agents/skills|$HOME/.claude/skills|"
+    "grok|$HOME/.grok|$HOME/.grok/skills||"
+    "codex|$HOME/.codex|$HOME/.codex/skills||"
+    "copilot|$HOME/.copilot|$HOME/.copilot/skills||"
     # crush reads ~/.agents/skills/ directly; syncing here would duplicate
-    "opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills"
+    "opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills|$HOME/.claude/skills $HOME/.agents/skills|$HOME/.claude/skills $HOME/.agents/skills"
   )
-  local labels=() roots=() entry label home root
-  for entry in "${candidates[@]}"; do
-    IFS='|' read -r label home root <<<"$entry"
-    [ -d "$home" ] || continue
-    labels+=("$label"); roots+=("$root")
-  done
+
+  local labels=() roots=() role=() entry label root r
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    IFS='|' read -r label root r <<<"$line"
+    labels+=("$label"); roots+=("$root"); role+=("$r")
+  done < <(printf '%s\n' "${candidates[@]}" | resolve_skill_roots)
 
   if [ "${#roots[@]}" -eq 0 ]; then
     skip "no agent skill roots present"
     return 0
   fi
 
-  local name skill_src i
+  local i name skill_src
+  for i in "${!roots[@]}"; do
+    [ "${role[$i]}" = mirror ] && prune_managed_skills "${roots[$i]}"
+  done
+
   for skill_src in "$skills_src"/*/; do
     [ -d "$skill_src" ] || continue
     [ -f "${skill_src}SKILL.md" ] || continue
     name="$(basename "$skill_src")"
     for i in "${!roots[@]}"; do
+      [ "${role[$i]}" = primary ] || continue
       case "$MODE" in
         apply) mkdir -p "${roots[$i]}" ;;
       esac
@@ -509,9 +600,9 @@ sync_managed_skills() {
     done
   done
 
-  for root in "${roots[@]}"; do
-    prune_ais_backups "$root"
-    prune_dangling_skills "$root"
+  for i in "${!roots[@]}"; do
+    prune_ais_backups "${roots[$i]}"
+    prune_dangling_skills "${roots[$i]}"
   done
 }
 sync_managed_skills
