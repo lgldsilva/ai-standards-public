@@ -84,7 +84,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
     FAIL=1
   fi
 
-  curl -sk -X POST "$SONAR_URL/api/projects/delete" \
+  curl -s -X POST "$SONAR_URL/api/projects/delete" \
     -u "admin:${SONAR_TOKEN}" -d "project=$PROJECT_KEY" &>/dev/null || true
   rm -f /tmp/validade-sonar.log
 else

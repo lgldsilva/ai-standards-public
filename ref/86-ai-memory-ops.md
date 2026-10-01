@@ -19,11 +19,16 @@ this page is for install, health, and hygiene.
 
 **CLI vs MCP URL:** remote clients (Mac, desktop) point the CLI at
 `AI_MEMORY_SERVER_URL=https://aimemory.example.com` — the macOS
-Rust binary trusts the dev CA from the system keychain (no `SSL_CERT_FILE`
-needed; do NOT export `SSL_CERT_FILE` globally, it breaks other tools). The
+Rust binary uses the system trust store (no `SSL_CERT_FILE` needed; do NOT
+export `SSL_CERT_FILE` globally, it breaks other tools). The
 `http://…:49374` URL only works from the server itself. MCP clients keep
-`https://aimemory.example.com/mcp`; Node-based agents (pi) need
-`NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/development-ca.crt`.
+`https://aimemory.example.com/mcp`. No agent needs a
+`NODE_EXTRA_CA_CERTS` any more: the internal hosts serve Let's Encrypt, which the
+system trust store already covers (measured 2026-09-01 with `curl` →
+`ssl_verify_result=0` and `node fetch` with the variable unset). The self-signed
+`_Development CA` is gone; if a private CA ever comes back, export the var in the
+**machine's** rc (never in a shared file), guarded by `[ -r ]` — see
+`dotfiles-scripts/shell/ca-trust.sh`.
 
 ## 2. Shell env (Mac)
 
@@ -36,7 +41,10 @@ if [ -f "$HOME/.local/share/ai-memory/hook.env" ]; then
   . "$HOME/.local/share/ai-memory/hook.env"
 fi
 export AI_MEMORY_SERVER_URL="${AI_MEMORY_SERVER_URL:-https://aimemory.example.com}"
-export NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-/usr/local/share/ca-certificates/development-ca.crt}"
+# No NODE_EXTRA_CA_CERTS: Let's Encrypt is in the system store. (If a private CA
+# is ever needed again, set it per machine with a readability guard:
+#   [ -r "$HOME/.config/ca/dev-ca.crt" ] \
+#     && export NODE_EXTRA_CA_CERTS="$HOME/.config/ca/dev-ca.crt"
 # AI_MEMORY_AUTH_TOKEN comes from hook.env
 # AI_MEMORY_HOOK_URL stays https://aimemory.example.com for lifecycle hooks
 ```

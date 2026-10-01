@@ -8,7 +8,13 @@
 
 > Diagnóstico técnico — 2026-07-16 (rev. 2, pós-redeploy). Documenta por que o
 > MCP `ai-memory` conecta no **opencode** mas falha com `fetch failed` no
-> **ZCode**, após a CA interna e o `NODE_EXTRA_CA_CERTS` já estarem corretos.
+> **ZCode**, com a então CA interna e o `NODE_EXTRA_CA_CERTS` já corretos.
+>
+> **Estado em 2026-09-01:** a CA auto-assinada saiu de uso — os hosts internos
+> servem Let's Encrypt e nada mais exporta `NODE_EXTRA_CA_CERTS`. As seções
+> abaixo que descrevem a instalação da CA são **registro do que foi feito em
+> 2026-07**, não instrução vigente; não as siga. O conteúdo diagnóstico (o hang em
+> `GET /mcp`) continua válido.
 >
 > **Atualização (rev. 2):** após redeploy do servidor, ele passou a enviar
 > `mcp-session-id` + `text/event-stream` (antes era stateless). Mas o **endpoint
@@ -64,7 +70,7 @@ Comprovado por `curl` e por `node` fetch do sistema, do mesmo host:
 | TLS / CA interna | ✅ confia | `curl` → `ssl_verify_result=0` |
 | Auth (Bearer) | ✅ válido | POST com Bearer → 200; sem Bearer → 401 |
 | Servidor MCP `initialize` | ✅ JSON-RPC válido | retorna `serverInfo` + `tools` |
-| `node` fetch (undici) + `NODE_EXTRA_CA_CERTS` | ✅ HTTP 200 | body JSON-RPC correto |
+| `node` fetch (undici), com a então `NODE_EXTRA_CA_CERTS` | ✅ HTTP 200 | body JSON-RPC correto |
 
 ```bash
 # POST que FUNCIONA (HTTP 200) — curl e Node fetch idênticos:
@@ -179,14 +185,23 @@ Toda a camada de infraestrutura foi corrigida e **persiste entre reboots**.
 Estas correções são necessárias e suficientes para qualquer client MCP moderno
 que venha a suportar o servidor:
 
-1. **CA interna instalada** em `/usr/local/share/ca-certificates/development-ca.crt`
-   (raiz auto-assinada `_Development CA`, perms 644, owner root).
-2. **CA importada no Keychain do macOS** como trust root
+**Estas quatro peças não existem mais** (CA auto-assinada fora de uso desde
+2026-09; mantidas aqui como histórico do diagnóstico, não como procedimento):
+
+1. CA interna instalada em `/usr/local/share/ca-certificates/development-ca.crt`
+   (raiz auto-assinada `_Development CA`, 644, owner root).
+2. CA importada no Keychain do macOS como trust root
    (`security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain`).
-3. **`NODE_EXTRA_CA_CERTS`** exportado em `~/.zshrc` (shells/CLI).
-4. **LaunchAgent persistente** `~/Library/LaunchAgents/com.tester.node-extra-ca-certs.plist`
-   que roda `launchctl setenv NODE_EXTRA_CA_CERTS ...` no login da GUI
-   (estilo `bin/install-schedule.sh`), para apps Dock/Finder-launched herdarem.
+3. `NODE_EXTRA_CA_CERTS` exportado em `~/.zshrc` (shells/CLI).
+4. LaunchAgent `~/Library/LaunchAgents/com.tester.node-extra-ca-certs.plist` rodando
+   `launchctl setenv NODE_EXTRA_CA_CERTS ...` no login da GUI, para apps
+   Dock/Finder-launched herdarem.
+
+O que ocupa o lugar disso hoje: Let's Encrypt nos hosts `*.internal` (verificação
+de TLS ON em `curl`, `node`, `python urllib` — medido 2026-09-01) e nenhuma
+variável exportada. Para o dia de uma CA privada voltar, o flow está documentado
+em `ref/86-ai-memory-ops.md` §1 e em `dotfiles-scripts/shell/ca-trust.sh`.
+
 5. **Config MCP do ZCode** em `~/.zcode/cli/config.json` com `ai-memory`
    (`type: http`, `url`, `headers.Authorization`).
 

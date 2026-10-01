@@ -30,7 +30,11 @@ Projects live on **self-hosted Gitea** (`git.example.com`). No `gh`. Everything 
 GT=$(grep -m1 'Gitea API token:' /Volumes/owner/private-infra/credentials.md \
   | sed 's/.*token: *//' | tr -d ' `')
 API=https://git.example.com/api/v1/repos/owner/<REPO>
-# curl always: -sk  (self-signed)
+# TLS verificado por padrão: *.internal serve Let's Encrypt (conferido
+# 2026-09-01: ssl_verify_result=0 em gitea/sonar/aimemory). Não use -k/-s+k
+# nem desabilite verificação — foi assim que um alerta de certificado virou
+# ruído aceitável. `-k` só como último recurso documentado, e nunca em código
+# de produção.
 # Auth header: Authorization: token $GT
 ```
 
@@ -146,7 +150,7 @@ Shell `-d '{"body":"…\n…"}'` breaks on newlines/control chars. Prefer:
 
 ```python
 #!/usr/bin/env python3
-import json, ssl, subprocess, urllib.request, urllib.error
+import json, subprocess, urllib.request, urllib.error
 
 def token():
     return subprocess.check_output(
@@ -163,8 +167,10 @@ def api(repo, method, path, body=None):
         headers={"Authorization": f"token {token()}", "Content-Type": "application/json"},
         method=method,
     )
-    ctx = ssl._create_unverified_context()
-    with urllib.request.urlopen(req, context=ctx) as r:
+    # sem ctx customizado: verificação ON (LE cobre *.internal). Se um dia a CA
+    # voltar a ser própria, instale-a no trust store do SO em vez de aceitar
+    # qualquer certificado aqui.
+    with urllib.request.urlopen(req) as r:
         raw = r.read()
         return r.status, json.loads(raw) if raw else {}
 
@@ -256,14 +262,14 @@ tells you nothing about *which* job is still running.
 ### Logs when red
 
 ```bash
-curl -sk -H "Authorization: token $GT" "$API/actions/runs?limit=5"
+curl -s -H "Authorization: token $GT" "$API/actions/runs?limit=5"
 # then jobs + logs for the failing run (see Gitea UI path or API jobs endpoint)
 ```
 
 Manual dispatch if CI never starts:
 
 ```bash
-curl -sk -X POST -H "Authorization: token $GT" -H 'Content-Type: application/json' \
+curl -s -X POST -H "Authorization: token $GT" -H 'Content-Type: application/json' \
   "$API/actions/workflows/.gitea/workflows/ci.yml/dispatches" \
   -d '{"ref":"<BRANCH>"}'
 ```
@@ -295,7 +301,7 @@ API UI is instant; `git fetch` may still see old `main` for a few seconds:
 ```bash
 for i in $(seq 1 30); do
   S=$(git ls-remote origin refs/heads/main | awk '{print substr($1,1,7)}')
-  AS=$(curl -sk -H "Authorization: token $GT" "$API/branches/main" \
+  AS=$(curl -s -H "Authorization: token $GT" "$API/branches/main" \
     | python3 -c "import json,sys;print(json.load(sys.stdin)['commit']['id'][:7])")
   [ "$S" = "$AS" ] && break
   sleep 4

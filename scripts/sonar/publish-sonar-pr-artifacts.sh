@@ -95,7 +95,7 @@ API_BASE="${SERVER%/}/api/v1/repos/${REPO}"
 COMMENT_API="${API_BASE}/issues/${PR_NUMBER}/comments"
 echo "→ posting Sonar report comment to PR #${PR_NUMBER}"
 HTTP_CODE="$(
-  curl -sk -o "$REPORT_DIR/_comment-response.json" -w "%{http_code}" \
+  curl -s -o "$REPORT_DIR/_comment-response.json" -w "%{http_code}" \
     -X POST "$COMMENT_API" \
     -H "Authorization: token ${TOKEN}" \
     -H "Content-Type: application/json" \
@@ -133,7 +133,7 @@ upload_asset() {
   esac
   out="$REPORT_DIR/_upload-$(basename "$file")-${target}.json"
   http="$(
-    curl -sk -o "$out" -w "%{http_code}" \
+    curl -s -o "$out" -w "%{http_code}" \
       -X POST "$url" \
       -H "Authorization: token ${TOKEN}" \
       -F "attachment=@${file}"

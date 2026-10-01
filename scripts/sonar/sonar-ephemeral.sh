@@ -30,7 +30,9 @@
 #   SCANNER           [auto]   — sonar-scanner | npx
 #   GENERATE_PDF      [0]
 #   PDF_CMD           [empty]  — e.g. 'python -m md_converter "$REPORT_DIR/sonar-report.md" -f pdf -o "$REPORT_DIR/sonar-report.pdf"'
-#   NODE_EXTRA_CA_CERTS
+#   NODE_EXTRA_CA_CERTS      [unset] — OPTIONAL, e só se você exportar. Os
+#                            hosts internos servem Let's Encrypt; ver a nota
+#                            no bloco de definição abaixo para o dia de uma CA própria.
 #
 # Local quality floors (fail-closed; Sonar CE ephemeral often returns QG=OK with
 # empty conditions even when bugs/smells/coverage are bad):
@@ -68,7 +70,22 @@ PDF_CMD="${PDF_CMD:-}"
 # When 1, only pass host/token/projectKey/name; rely on sonar-project.properties
 # for sources/tests/exclusions (CLI -D would override those keys).
 USE_PROJECT_PROPERTIES="${USE_PROJECT_PROPERTIES:-0}"
-NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-/usr/local/share/ca-certificates/gitea-ca.crt}"
+# Sem default de caminho de CA. Os hosts do lab (Gitea/Sonar/ai-memory) servem
+# Let's Encrypt e o bundle do sistema cobre — um default apontando para
+# /usr/local/share/ca-certificates/gitea-ca.crt, que NÃO existe neste host, só
+# servia para o Node reclamar em toda conexão TLS
+# ("Ignoring extra certs from ...: Permission denied" / "no such file").
+# Se um dia voltar uma CA privada: exporte NODE_EXTRA_CA_CERTS no shell da máquina
+# (ou no unit do systemd que chama este script) apontando para um arquivo 644 —
+# não aqui, porque o caminho de CA é escolha de host, não de workflow.
+NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-}"
+if [ -n "$NODE_EXTRA_CA_CERTS" ] &&
+   { [ ! -f "$NODE_EXTRA_CA_CERTS" ] || [ ! -r "$NODE_EXTRA_CA_CERTS" ] || [ ! -s "$NODE_EXTRA_CA_CERTS" ]; }; then
+  # ausente / ilegível / vazio: o scanner não precisa disto, e o aviso do Node é
+  # mais caro que o benefício de tentar. Descarta e avisa UMA vez, em fd 2.
+  echo "⚠ NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS está ausente/ilegível/vazio — descartado" >&2
+  NODE_EXTRA_CA_CERTS=""
+fi
 if [ -z "$SONAR_TOKEN" ]; then
   echo "✘ SONAR_TOKEN not set"
   exit 1
@@ -84,7 +101,10 @@ export SONAR_HOST_URL SONAR_TOKEN PROJECT_KEY PROJECT_NAME EPHEMERAL REPORT_DIR 
 api() {
   local method="$1" path="$2"
   shift 2
-  curl -sk -X "$method" -H "Authorization: Bearer ${SONAR_TOKEN}" "${SONAR_HOST_URL}${path}" "$@"
+  # sem -k: o Sonar do stack serve Let's Encrypt e o sistema já confia (medido:
+  # `curl` sem -k → 200 em /api/system/status). Se um dia aparecer endpoint com
+  # CA própria, o lugar de resolvê-lo é o trust store do host, não este script.
+  curl -s -X "$method" -H "Authorization: Bearer ${SONAR_TOKEN}" "${SONAR_HOST_URL}${path}" "$@"
 }
 
 cleanup() {
@@ -119,7 +139,7 @@ if [ -n "$COVERAGE_FILE" ]; then
   fi
 fi
 
-if [ -f "$NODE_EXTRA_CA_CERTS" ]; then
+if [ -n "$NODE_EXTRA_CA_CERTS" ]; then
   export NODE_EXTRA_CA_CERTS
 fi
 
@@ -198,14 +218,14 @@ api GET "/api/measures/component?component=${PROJECT_KEY}&metricKeys=bugs,vulner
   >"$REPORT_DIR/_measures.json" || echo '{}' >"$REPORT_DIR/_measures.json"
 
 python3 - <<'PY'
-import json, os, ssl, urllib.parse, urllib.request
+import json, os, urllib.parse, urllib.request
 from pathlib import Path
 
 host = os.environ["SONAR_HOST_URL"].rstrip("/")
 token = os.environ["SONAR_TOKEN"]
 key = os.environ["PROJECT_KEY"]
 report_dir = Path(os.environ["REPORT_DIR"])
-ctx = ssl._create_unverified_context()
+# verificação de certificado LIGADA (antes: ssl._create_unverified_context()).
 
 page, ps = 1, 100
 all_issues, components, rules = [], [], []
@@ -220,7 +240,7 @@ while True:
         headers={"Authorization": f"Bearer {token}"},
     )
     try:
-        with urllib.request.urlopen(req, context=ctx, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:
             data = json.load(resp)
     except Exception as exc:  # noqa: BLE001
         error = str(exc)
