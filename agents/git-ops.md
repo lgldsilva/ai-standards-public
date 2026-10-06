@@ -1,5 +1,5 @@
 ---
-description: Operações Git e PRs no Gitea self-hosted — worktrees, branches, commits Conventional, validação de gates locais antes do push, criação/revisão/merge de PRs. Use para criar worktree, abrir PR no Gitea, validar gates antes de subir, ou seguir o fluxo de PR completo.
+description: Operações Git e PRs no Gitea self-hosted — worktrees, branches, commits Conventional, validação de gates locais antes do push, criação/revisão/merge de PRs. Executor do playbook da skill gitea-pr (consulte-a para checklist/API). Use para criar worktree, abrir PR no Gitea, validar gates antes de subir, ou seguir o fluxo de PR completo.
 mode: subagent
 temperature: 0.2
 color: info

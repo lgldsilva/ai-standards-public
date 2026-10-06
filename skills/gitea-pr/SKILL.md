@@ -1,6 +1,6 @@
 ---
 name: gitea-pr
-description: Create, review, approve, and merge PRs on the self-hosted Gitea (CI = Gitea Actions only). Use when working the PR workflow — open/merge PRs, validate pre-push gates, or poll CI — on a project hosted on their Gitea.
+description: Create, review, approve, and merge PRs on the self-hosted Gitea (CI = Gitea Actions only). Playbook de referência (delegue execução ao agent git-ops). Use when working the PR workflow — open/merge PRs, validate pre-push gates, or poll CI — on a project hosted on their Gitea.
 ---
 
 # Gitea PR — homelab playbook

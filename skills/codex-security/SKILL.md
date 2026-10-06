@@ -1,6 +1,6 @@
 ---
 name: codex-security
-description: Run OpenAI's codex-security scans (find/validate/fix vulnerabilities) billed to the owner's inference plans instead of an OpenAI key. Use when the user asks to run codex-security or a security scan on a repo.
+description: Codex-runtime vulnerability scan only (find/validate/fix via @openai/codex-security on the owner's inference plans, no OpenAI key). For dependency/CVE triage (OWASP, Trivy, SBOM) use the security agent instead.
 ---
 
 # codex-security on the owner's inference plans

@@ -1,5 +1,5 @@
 ---
-description: Triagem de vulnerabilidades (OWASP dependency-check, Trivy, SBOM) e validação de gates de segurança antes do merge. Use para analisar CVEs, sugerir mitigação, validar dependency-check, escanear imagens Docker, e revisar dependências suspeitas.
+description: Triagem de vulnerabilidades (OWASP dependency-check, Trivy, SBOM) e validação de gates de segurança antes do merge. Use para analisar CVEs, sugerir mitigação, validar dependency-check, escanear imagens Docker, e revisar dependências suspeitas. Para scan com runtime Codex (find/validate/fix) use a skill codex-security.
 mode: subagent
 temperature: 0.2
 color: error
