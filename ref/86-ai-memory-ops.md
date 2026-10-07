@@ -8,7 +8,7 @@ this page is for install, health, and hygiene.
 
 | Piece | Value |
 |---|---|
-| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:2.4.1` (pinned; SemVer from 2.0) |
+| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:2.6.0` (pinned; SemVer from 2.0) |
 | Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy, cert valid externally) |
 | Direct HTTP API | `http://aimemory.example.com:49374` — **server loopback only**; NOT reachable from LAN clients (verified 2026-08). Remote clients use the https URL. |
 | Data volume | Docker volume `ai-memory-data` → `/data` (OKF v0.2 wiki, SQLite db, `backups/`) |
@@ -195,6 +195,17 @@ resolution now distinguishes **session-aware** clients (hook session id forwarde
 on MCP requests) from **static** clients (plain HTTP MCP — ZCode confirmed), which
 fall back to the server's shared slot and should pass `workspace` + `project`
 explicitly when precision matters.
+
+MCP and CLI-side 2.6 additions:
+- **Cross-project profile (`profile/`)**: shared user habits delivered as a fenced digest at session start. Commands: `ai-memory profile status | list | show | forget | review | rebuild | apply`. Scopes: `scope: "profile"` in `memory_write_page` / `memory_delete_page`. Opt out a repository via `[profile] contribute = false` / `consume = false` in `.ai-memory.toml`.
+- **`ai-memory-wikisync`**: read-only tool companion to mirror allowlisted wiki pages into project repositories.
+- **Prefix cache ordering**: consolidation prompts reordered for prefix-cache reuse in LLM providers.
+- **Agent session consolidation**: `memory_write_page` with `session_id` stamps `observation_generation`, preserving agent-consolidated pages without server background overwrite.
+- **Query intent routing**: Portuguese session recall phrases (`"última sessão"`, `"onde paramos ontem"`, `"decisão anterior"`).
+- **Project coordinate aliases & identity**: `.ai-memory.toml` `aliases = ["former-name"]` and `identity_style = "path" | "host_path"`.
+- **Copilot CLI support**: `install-hooks --agent copilot-cli` and `install-mcp --client copilot-cli`.
+- **Claude Code project hooks**: `install-hooks --agent claude-code --scope project`.
+- **`[handoff].create_on_session_end`**: server configuration to control automatic handoff creation.
 
 ## 4. Markers (`.ai-memory.toml`)
 

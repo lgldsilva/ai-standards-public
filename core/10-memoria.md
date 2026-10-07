@@ -4,18 +4,18 @@ The MCP server **ai-memory** at `https://aimemory.example.com` is the long-term
 memory for every agent CLI on the owner's machines. Lifecycle hooks capture prompts and
 tool events automatically — **do not write routine notes by hand**.
 
-> **v2.0 baseline:** the server and CLI track **SemVer** from 2.0 onward; the wiki is
-> stored in **OKF v0.2** format. Embeddings default to a local provider upstream, but
-> this homelab keeps its explicit Ollama provider (`mxbai-embed-large`, 1024d) — installs
-> with a configured provider are unaffected by the new default.
+> **v2.6 baseline:** the server and CLI track **SemVer** from 2.0 onward; the wiki is
+> stored in **OKF v0.2** format. Embeddings use the homelab Ollama provider
+> (`mxbai-embed-large`, 1024d).
 
-> **Three layers (do not confuse them):**
+> **Four layers of knowledge (do not confuse them):**
 >
-> | Layer | What it holds | How it changes |
-> |---|---|---|
-> | **ai-memory** | Dynamic facts, decisions, gotchas, session continuity | Conversation + hooks + consolidation |
-> | **Agent Skill** (`self-learning`) | Repeatable procedures / golden paths | Distill after hard-won workflows |
-> | **ai-standards** (this repo) | Normative rules for every project | Commit + PR only |
+> | Layer | What it holds | How it changes | Precedence |
+> |---|---|---|---|
+> | **ai-standards** (this repo) | Normative rules for every project | Commit + PR only | Highest (rules) |
+> | **ai-memory: decisions/** | Project architecture decisions (ADRs) | Conversation + `memory_write_page` | High (project memory) |
+> | **ai-memory: profile/** (2.6) | Cross-project user habits & defaults | `scope: "profile"` / auto-harvest | Defaults (fallback) |
+> | **Agent Skill** (`self-learning`) | Repeatable procedures / golden paths | Distill after hard-won workflows | On trigger |
 
 Tool schemas and full MCP routing are **injected by the ai-memory MCP server** at
 session start. Operator install, CLI, hooks, markers, LLM health:
@@ -51,14 +51,16 @@ If MCP is unavailable, use that ref (or `ai-memory --help`) — do not invent to
 | Grok-class client (no SessionStart inject) + continuing work | `memory_handoff_accept` only if no block present |
 | Catch-up / away days | `memory_explore` or `memory_briefing` (not handoff) |
 | Mid-session status | `memory_briefing` — **never** `memory_handoff_begin` |
-| End of session / switch agent | `memory_handoff_begin` (2–3 sentence summary; detail in `next_steps` / `open_questions`). Handoffs are **single-use** and owned by the creator — pass `shared: true` to hand the baton to whoever opens the project next |
-| "Remember permanently" / standing prefs | `memory_write_page` (+ `scope: "global"` for every-project prefs). **Not** a handoff |
+| End of session / switch agent | `memory_handoff_begin` (2–3 sentence summary; detail in `next_steps` / `open_questions`). Handoffs are **single-use** and owned by the creator — pass `shared: true` to hand the baton to whoever opens the project next. (Agent session consolidation: `memory_write_page` with `session_id` stamps `observation_generation` so background worker preserves it) |
+| "Remember permanently" / personal defaults | `memory_write_page` (`scope: "profile"` for cross-project defaults; `scope: "global"` for every-project facts). **Not** a handoff |
 | Durable lessons / wiki hygiene | `memory_auto_improve`, `memory_lint`, `memory_forget_sweep` (dry-run first) |
 | Time-travel a past wiki state | `memory_query` (and reads) with `as_of` |
 | Why did this page rank? | `memory_query` with `explain: true` (bounded score provenance) |
 
-**Search semantics (2.0):** default/project search is **hybrid** (FTS + entity +
+**Search semantics (2.0/2.6):** default/project search is **hybrid** (FTS + entity +
 vector + graph RRF); `global=true` is **FTS-only** and reports no per-hit RRF details.
+Retrieval query routing recognizes session recall phrases in English and Portuguese
+(`"última sessão"`, `"onde paramos ontem"`, `"decisão anterior"`).
 Pages can carry **typed edges** (`causes` / `fixes` / `contradicts`) — prefer them over
 prose when recording causal or conflicting knowledge. Multi-user attribution resolves
 from the caller's API key (operator-side: `ai-memory user` / `ai-memory api-key`).
