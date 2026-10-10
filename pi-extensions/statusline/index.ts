@@ -40,6 +40,9 @@ const RATE_LIMIT_HEADER = /^(anthropic-ratelimit-|x-codex-|x-ratelimit-|ratelimi
 const PROVIDER_ID = /^[a-z0-9_-]+$/;
 /** A failed route → id lookup is retried after this, not for the whole session. */
 const RESOLVE_RETRY_MS = 60_000;
+/** Re-render after a cold usage cache, and the periodic re-render for quota/resets. */
+const FOLLOW_UP_MS = 6_000;
+const TICK_MS = 60_000;
 
 /** Route of the active model: the fields `ai-usage resolve` reads. No credentials. */
 interface Route {
@@ -328,9 +331,32 @@ export default function (pi: ExtensionAPI) {
 			.catch(() => {});
 	};
 
-	pi.on("session_start", async (_e, ctx) => refresh(ctx));
-	for (const ev of ["turn_end", "agent_end", "model_select", "session_compact"] as const) {
-		pi.on(ev, async (_e, ctx) => refresh(ctx));
+	// A cold usage cache only starts ai-usage's background fetch, so the first draw has
+	// no quota: look again shortly, then periodically so balances/resets stay current.
+	let lastCtx: ExtensionContext | null = null;
+	let followUp: ReturnType<typeof setTimeout> | undefined;
+	const refreshSoon = (ctx: ExtensionContext) => {
+		lastCtx = ctx;
+		refresh(ctx);
+		if (followUp) clearTimeout(followUp);
+		followUp = setTimeout(() => {
+			followUp = undefined;
+			if (lastCtx) refresh(lastCtx);
+		}, FOLLOW_UP_MS);
+		followUp.unref?.();
+	};
+	const ticker = setInterval(() => {
+		if (lastCtx) refresh(lastCtx);
+	}, TICK_MS);
+	ticker.unref?.();
+
+	pi.on("session_start", async (_e, ctx) => refreshSoon(ctx));
+	pi.on("model_select", async (_e, ctx) => refreshSoon(ctx));
+	for (const ev of ["turn_end", "agent_end", "session_compact"] as const) {
+		pi.on(ev, async (_e, ctx) => {
+			lastCtx = ctx;
+			refresh(ctx);
+		});
 	}
 
 	// Sync handler on purpose: pi awaits each handler before the provider stream is
