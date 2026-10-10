@@ -1,0 +1,48 @@
+{
+  "code": 200,
+  "msg": "Operation successful",
+  "data": {
+    "limits": [
+      {
+        "type": "TOKENS_LIMIT",
+        "unit": 3,
+        "number": 5,
+        "percentage": 9,
+        "nextResetTime": 1791605138782
+      },
+      {
+        "type": "TOKENS_LIMIT",
+        "unit": 6,
+        "number": 1,
+        "percentage": 44,
+        "nextResetTime": 1792072128983
+      },
+      {
+        "type": "TIME_LIMIT",
+        "unit": 5,
+        "number": 1,
+        "usage": 1000,
+        "currentValue": 90,
+        "remaining": 910,
+        "percentage": 9,
+        "nextResetTime": 1792461824979,
+        "usageDetails": [
+          {
+            "modelCode": "search-prime",
+            "usage": 88
+          },
+          {
+            "modelCode": "web-reader",
+            "usage": 2
+          },
+          {
+            "modelCode": "zread",
+            "usage": 0
+          }
+        ]
+      }
+    ],
+    "level": "pro"
+  },
+  "success": true
+}

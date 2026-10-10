@@ -283,32 +283,32 @@ codex_toml_has_root_tui_definition() {
   ' "$1"
 }
 
-# Codex exposes a native item picker only. Preserve any explicit user list;
-# write the shared directory/branch/model/context fields when none is set.
+# Codex has a native item picker only ([tui] status_line = ["item-id", ...]; ids from
+# openai/codex codex-rs/tui/src/bottom_pane/status_line_setup.rs). Writes the managed
+# list when absent, migrates exactly the previous managed default, and never touches
+# any other user list. Args: CONFIG_TOML LABEL
+CODEX_SL_DESIRED='status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size", "five-hour-limit", "weekly-limit"]'
+CODEX_SL_LEGACY='status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]'
 wire_codex_native_statusline() {
-  local file="$1" label="$2" desired cur tmp
+  local file="$1" label="$2" cur action msg tmp
   [ -d "$(dirname "$file")" ] || return 0
-  desired='status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]'
   if [ ! -f "$file" ]; then
     case "$MODE" in
       check) chg "$label: would create native statusline config"; return 0 ;;
       dry)   chg "$label (dry-run): would create $file with native tui.status_line"; return 0 ;;
       apply)
-        printf '[tui]\n%s\n' "$desired" > "$file" && chg "$label: native tui.status_line created"
+        printf '[tui]\n%s\n' "$CODEX_SL_DESIRED" > "$file" && chg "$label: native tui.status_line created"
         return 0 ;;
     esac
   fi
   if ! codex_toml_validate_if_supported "$file"; then
-    skip "$label: invalid TOML — not touching"
-    return 0
+    skip "$label: invalid TOML — not touching"; return 0
   fi
   if [ -n "$(codex_toml_requires_manual_editing "$file")" ]; then
-    skip "$label: complex TOML form requires manual status_line wiring"
-    return 0
+    skip "$label: complex TOML form requires manual status_line wiring"; return 0
   fi
   if [ -n "$(codex_toml_has_root_tui_definition "$file")" ]; then
-    skip "$label: root-level tui setting uses inline/dotted TOML — not touching"
-    return 0
+    skip "$label: root-level tui setting uses inline/dotted TOML — not touching"; return 0
   fi
   cur="$(awk '
     /^[[:space:]]*\[[[:space:]]*(tui|"tui"|\047tui\047)[[:space:]]*\][[:space:]]*(#.*)?$/ { in_tui=1; next }
@@ -317,33 +317,62 @@ wire_codex_native_statusline() {
       sub(/^[[:space:]]*/, ""); print; exit
     }
   ' "$file")"
-  [ "$cur" = "$desired" ] && { ok "$label: native status_line already wired"; return 0; }
-  [ -n "$cur" ] && { skip "$label: custom tui.status_line — not touching"; return 0; }
+  case "$cur" in
+    "$CODEX_SL_DESIRED") ok "$label: native status_line already wired"; return 0 ;;
+    "")                  action=insert ;;
+    "$CODEX_SL_LEGACY")  action=migrate ;;
+    *)                   skip "$label: custom tui.status_line — not touching"; return 0 ;;
+  esac
   case "$MODE" in
-    check) chg "$label: would set native tui.status_line"; return 0 ;;
-    dry)   chg "$label (dry-run): would set native tui.status_line"; return 0 ;;
+    check) chg "$label: would ${action} native tui.status_line"; return 0 ;;
+    dry)   chg "$label (dry-run): would ${action} native tui.status_line"; return 0 ;;
+  esac
+  tmp="$(mktemp "${file}.tmp.XXXXXX")" || return 0
+  awk -v want="$CODEX_SL_DESIRED" -v mode="$action" '
+    /^[[:space:]]*\[[[:space:]]*(tui|"tui"|\047tui\047)[[:space:]]*\][[:space:]]*(#.*)?$/ { seen=1; in_tui=1; print; next }
+    /^[[:space:]]*\[/ && in_tui { if (mode == "insert") print want; in_tui=0 }
+    in_tui && mode == "migrate" && /^[[:space:]]*(status_line|"status_line"|\047status_line\047)[[:space:]]*=/ { print want; next }
+    { print }
+    END {
+      if (in_tui && mode == "insert") print want
+      else if (!seen) { print ""; print "[tui]"; print want }
+    }
+  ' "$file" > "$tmp"
+  if ! codex_toml_validate_if_supported "$tmp"; then
+    rm -f "$tmp"; skip "$label: generated TOML failed validation — not touching"; return 0
+  fi
+  # Write through the existing file so its permissions are kept (mktemp is 0600).
+  cat "$tmp" > "$file"; rm -f "$tmp"
+  msg="wired"; [ "$action" = migrate ] && msg="migrated to the usage-limit list"
+  grep -qF "$CODEX_SL_DESIRED" "$file" && chg "$label: native tui.status_line $msg"
+  return 0
+}
+
+# Copilot CLI footer: the quota item (footer.showQuota, boolean) is set only when the
+# key is absent/null. An explicit true or false is the user's choice and is kept.
+# Only acts on an existing settings.json. Args: SETTINGS_JSON LABEL
+wire_copilot_footer_quota() {
+  local file="$1" label="$2" state tmp
+  [ -f "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — set footer.showQuota=true manually"; return 0; fi
+  if ! jq -e . "$file" >/dev/null 2>&1; then chg "$label: settings.json invalid for jq — footer unchanged"; return 0; fi
+  state="$(jq -r '
+    if (type != "object") then "foreign"
+    elif (.footer == null) then "absent"
+    elif ((.footer | type) != "object") then "foreign"
+    elif (.footer.showQuota == null) then "absent"
+    else "set" end
+  ' "$file")"
+  case "$state" in
+    set)     ok "$label: footer.showQuota set by user — preserved"; return 0 ;;
+    foreign) skip "$label: footer is not an object — not touching"; return 0 ;;
+  esac
+  case "$MODE" in
+    check) chg "$label: would enable footer.showQuota"; return 0 ;;
+    dry)   chg "$label (dry-run): would set .footer.showQuota=true"; return 0 ;;
     apply)
-      tmp="$(mktemp "${file}.tmp.XXXXXX")" || return 0
-      awk -v want="$desired" '
-        /^[[:space:]]*\[[[:space:]]*(tui|"tui"|\047tui\047)[[:space:]]*\][[:space:]]*(#.*)?$/ { seen=1; in_tui=1; print; next }
-        /^[[:space:]]*\[/ && in_tui { print want; in_tui=0 }
-        { print }
-        END {
-          if (in_tui) print want
-          else if (!seen) { print ""; print "[tui]"; print want }
-        }
-      ' "$file" > "$tmp"
-      if ! codex_toml_validate_if_supported "$tmp"; then
-        rm -f "$tmp"
-        skip "$label: generated TOML failed validation — not touching"
-        return 0
-      fi
-      mv "$tmp" "$file"
-      if [ -f "$file" ] && grep -qF "$desired" "$file"; then
-        chg "$label: native tui.status_line wired"
-      else
-        rm -f "$tmp"
-      fi
+      tmp="$(jq '.footer = ((.footer // {}) | .showQuota = true)' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: footer.showQuota enabled"
       return 0 ;;
   esac
 }
@@ -596,6 +625,8 @@ if [ -f "$SL_PREMIUM" ]; then
 else skip "statusline/statusline-command.sh missing from source"; fi
 # Codex has a native item list rather than a command hook.
 wire_codex_native_statusline "$HOME/.codex/config.toml" "codex/statusline"
+# Copilot CLI: native footer quota. Set on only when the user has no value.
+wire_copilot_footer_quota "$HOME/.copilot/settings.json" "copilot/quota"
 # Cursor: wiring is in cli-config.json (manual/UI) — here only the script.
 [ -f "$SL_CURSOR" ] && deploy_script "$SL_CURSOR" "$HOME/.cursor/statusline.sh" "cursor/statusline"
 # OpenCode v2 uses a TUI plugin. cli.json identifies its V2 terminal config;

@@ -25,7 +25,7 @@ input=$(cat)
 [ -z "$input" ] && exit 0
 
 # Defaults: se o jq falhar (JSON inválido/jq ausente) a linha sai vazia, sem abortar no set -u.
-CWD="" MODEL="" BRANCH_HINT="" CACHE_TTL="" CTX_SIZE=0 USED_INT=0
+CWD="" MODEL="" BRANCH_HINT="" HARNESS_HINT="" CACHE_TTL="" CTX_SIZE=0 USED_INT=0
 FMT_USED="0" FMT_TOTAL="0" FMT_REM="0" FMT_COST=""
 
 # --- Single-pass JQ Parse & Exact Metric Calculation ---
@@ -62,6 +62,7 @@ eval "$(
      elif (.model | type) == "string" then .model
      else null end // "") as $model |
     (.workspace.branch // .git.branch // .gitBranch // "") as $branch |
+    (if (.harness | type) == "string" then (.harness | ascii_downcase | gsub("[^a-z0-9_-]"; "")) else "" end) as $harness |
     (.prompt_cache.ttl // .cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "") as $cache_ttl |
     (($cw.context_window_size // $cw.displayed_context_limit // .maxContextTokens) | n) as $ctx_size |
     (($cw.used_percentage // (if .contextUsage != null then (.contextUsage | n) * 100 else null end)) | n) as $raw_pct |
@@ -98,6 +99,7 @@ eval "$(
       "CWD=\($cwd | @sh)",
       "MODEL=\($model | tostring | @sh)",
       "BRANCH_HINT=\($branch | tostring | @sh)",
+      "HARNESS_HINT=\($harness | @sh)",
       "CACHE_TTL=\($cache_ttl | tostring | @sh)",
       "CTX_SIZE=\($ctx_size | floor)",
       "USED_INT=\($used_int)",
@@ -237,9 +239,33 @@ if [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
   cache_info=" ${c_dim}cache ${CACHE_TTL}${c_reset}"
 fi
 
+# --- Usage segment (cota/saldo do provider ativo, via ai-usage; só lê cache) ---
+# Harness: .harness do payload; sem ele, pelo diretório de instalação do script.
+harness="$HARNESS_HINT"
+if [ -z "$harness" ]; then
+  if [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$script_dir" = "${CLAUDE_CONFIG_DIR%/}" ]; then harness=claude; fi
+  case "$script_dir" in
+    */.claude)                 harness=claude ;;
+    */.gemini/antigravity-cli) harness=antigravity ;;
+    */.copilot)                harness=copilot ;;
+    */.grok)                   harness=grok ;;
+    */.kimi-code)              harness=kimi ;;
+    */.pi/agent)               harness=pi ;;
+    */.qwen)                   harness=qwen ;;
+  esac
+fi
+usage_seg=""
+AI_USAGE="${AI_STANDARDS_HOME:-$HOME/.config/ai-standards}/statusline/usage/ai-usage"
+# off esconde tudo, inclusive a cota nativa do payload (que o ai-usage mostraria mesmo sem provider).
+if [ -x "$AI_USAGE" ] && [ "${AI_STATUSLINE_USAGE_PROVIDER:-}" != off ]; then
+  usage_info=$(printf '%s' "$input" | AI_USAGE_HARNESS="$harness" "$AI_USAGE" segment --harness "$harness" 2>/dev/null) || usage_info=""
+  if [ -n "$usage_info" ]; then usage_seg=" ${usage_info}"; fi
+fi
+
 # --- Print the complete status line (segments vazios não deixam "|" sobrando) ---
 sep="  ${c_dim}|${c_reset}"
 line="${dir_info}${git_info}"
 [ -n "${model_info}${caveman_info}" ] && line="${line}${sep}${model_info}${caveman_info}"
-[ -n "${ctx_info}${cost_info}${cache_info}" ] && line="${line}${sep}${ctx_info}${cost_info}${cache_info}"
+group="${ctx_info}${cost_info}${cache_info}${usage_seg}"
+[ -n "$group" ] && line="${line}${sep}${group}"
 printf '%b\n' "$line"

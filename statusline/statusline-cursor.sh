@@ -172,7 +172,15 @@ if [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
   CACHE_INFO="  \033[38;5;244mcache ${CACHE_TTL}\033[0m"
 fi
 
+# Cota/saldo via ai-usage (só lê cache); harness fixo = cursor. off esconde tudo.
+USAGE_INFO=""
+AI_USAGE="${AI_STANDARDS_HOME:-$HOME/.config/ai-standards}/statusline/usage/ai-usage"
+if [ -x "$AI_USAGE" ] && [ "${AI_STATUSLINE_USAGE_PROVIDER:-}" != off ]; then
+  USAGE_INFO=$(printf '%s' "$input" | AI_USAGE_HARNESS=cursor "$AI_USAGE" segment --harness cursor 2>/dev/null) || USAGE_INFO=""
+  if [ -n "$USAGE_INFO" ]; then USAGE_INFO="  ${USAGE_INFO}"; fi
+fi
+
 DIR_NAME="${DIR##*/}"
 printf "\033[38;5;86m%s\033[0m\033[38;5;244m%s\033[0m" "$LABEL" "$EXTRAS"
 printf "  \033[38;5;75m%s%s\033[0m" "$DIR_NAME$BRANCH" "$DIRTY"
-printf "  \033[38;5;244m|\033[0m %s󰘚 [%s] %s%%\033[0m%b%b%b\n" "$BAR_COLOR" "$BAR" "$PCT_INT" "$TOKEN_METRICS" "$COST_INFO" "$CACHE_INFO"
+printf "  \033[38;5;244m|\033[0m %s󰘚 [%s] %s%%\033[0m%b%b%b%s\n" "$BAR_COLOR" "$BAR" "$PCT_INT" "$TOKEN_METRICS" "$COST_INFO" "$CACHE_INFO" "$USAGE_INFO"

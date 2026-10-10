@@ -1,8 +1,11 @@
 /** @jsxImportSource @opentui/solid */
 
 import { Plugin } from "@opencode/plugin/tui"
+import { createSignal } from "solid-js"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { formatUsage } from "./usage-format.ts"
+import { createUsageSource } from "./usage-source.ts"
 
 function cacheTTL(): string {
   const value =
@@ -46,7 +49,22 @@ export default Plugin.define({
     const location = context.location ?? context.data.location.default()
     if (location) void context.data.location.vcs.sync(location).catch(() => {})
 
-    return context.ui.slot({
+    const [tick, setTick] = createSignal(0)
+    const usage = createUsageSource(() => setTick((n) => n + 1))
+    // Best-effort teardown (timer is unref'd, so a missing hook is harmless).
+    ;(context as any).onDispose?.(() => usage.dispose())
+
+    function providerOf(sessionID: string | undefined, current: any): string {
+      if (typeof current?.providerID === "string" && current.providerID) return current.providerID
+      try {
+        const p = (context.data.session as any).get?.(sessionID)?.model?.providerID
+        if (typeof p === "string" && p) return p
+      } catch {}
+      const id = typeof current?.id === "string" ? current.id : ""
+      return id.includes("/") ? id.split("/")[0] : ""
+    }
+
+    const slot = context.ui.slot({
       append: "prompt.footer.status",
       render: ({ sessionID }) => {
         const parts: string[] = []
@@ -58,7 +76,8 @@ export default Plugin.define({
           : undefined
         if (branch) parts.push(`⎇ ${branch}`)
 
-        const model = context.ui.model.current()?.id
+        const current = context.ui.model.current() as any
+        const model = current?.id
         if (model) parts.push(`🤖 ${model}`)
 
         if (sessionID) {
@@ -69,11 +88,16 @@ export default Plugin.define({
         const ttl = cacheTTL()
         if (ttl) parts.push(`cache ${ttl}`)
 
+        tick() // re-render when async usage data arrives
+        usage.setProvider(providerOf(sessionID, current))
+        parts.push(...formatUsage(usage.current(), Math.floor(Date.now() / 1000)))
+
         const badge = cavemanBadge()
         if (badge) parts.push(`🪨 ${badge}`)
 
         return parts.length ? <text>{parts.join("  |  ")}</text> : null
       },
     })
+    return slot
   },
 })

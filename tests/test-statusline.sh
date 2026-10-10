@@ -11,6 +11,15 @@ pass() { printf '  %s✓%s %s\n' "$c_g" "$c_0" "$*"; }
 fail() { printf '  %s✗%s %s\n' "$c_r" "$c_0" "$*"; FAILED=1; }
 FAILED=0
 
+# Segmento de cota (ai-usage): cache temporário, sem refresh em background, sem rede,
+# ai-usage real deste worktree. Env do usuário que mudaria o resolver é limpa.
+ROOT="$(cd "$DIR/.." && pwd)"
+USAGE_T=$(mktemp -d "$(d=${TMPDIR:-/tmp}; echo "${d%/}")/sl-usage.XXXXXX")
+trap 'rm -rf "$USAGE_T"' EXIT
+export AI_STANDARDS_HOME="$ROOT" AI_USAGE_CACHE_DIR="$USAGE_T/cache" AI_USAGE_NO_BG=1
+unset AI_STATUSLINE_USAGE_PROVIDER ANTHROPIC_BASE_URL OPENAI_BASE_URL
+NOW_EPOCH=$(date +%s)
+
 # Test 1: Long session token accounting (context occupancy vs cumulative)
 out=$(cat << 'JSON' | bash "$SL_CMD"
 {
@@ -306,6 +315,118 @@ if echo "$out" | grep -q 'cache 1h'; then
   pass "statusline-command: Claude prompt_cache.ttl from documented payload"
 else
   fail "statusline-command: Claude prompt_cache.ttl was ignored (got: $out)"
+fi
+
+# --- Segmento de cota (ai-usage) ---
+# Script copiado para ~/.claude/ de mentira: o harness sai do diretório de instalação.
+CLAUDE_HOME="$USAGE_T/home/.claude"
+mkdir -p "$CLAUDE_HOME" && cp "$SL_CMD" "$CLAUDE_HOME/statusline-command.sh"
+RL_PAYLOAD=$(cat << JSON
+{
+  "model": { "display_name": "Claude Sonnet" },
+  "workspace": { "current_dir": "/" },
+  "rate_limits": {
+    "five_hour": { "used_percentage": 23, "resets_at": $((NOW_EPOCH + 7980)) },
+    "seven_day": { "used_percentage": 41, "resets_at": $((NOW_EPOCH + 300000)) }
+  }
+}
+JSON
+)
+PLAIN_PAYLOAD='{"model":{"display_name":"Claude Sonnet"},"workspace":{"current_dir":"/"}}'
+
+# Test 18: native Claude rate_limits render as the last group, on one line
+out=$(printf '%s' "$RL_PAYLOAD" | bash "$CLAUDE_HOME/statusline-command.sh")
+if echo "$out" | grep -q "5h 77%" && echo "$out" | grep -q "sem 59%" && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ]; then
+  pass "statusline-command: Claude rate_limits -> usage segment (5h 77%, sem 59%, 1 line)"
+else
+  fail "statusline-command: Claude rate_limits usage segment missing (got: $out)"
+fi
+
+# Test 19: AI_STATUSLINE_USAGE_PROVIDER=off hides the segment, native rate_limits included
+out=$(printf '%s' "$RL_PAYLOAD" | AI_STATUSLINE_USAGE_PROVIDER=off bash "$CLAUDE_HOME/statusline-command.sh")
+if echo "$out" | grep -q "Sonnet" && ! echo "$out" | grep -q "5h 77%" && ! echo "$out" | grep -q "⏳"; then
+  pass "statusline-command: AI_STATUSLINE_USAGE_PROVIDER=off hides native usage"
+else
+  fail "statusline-command: off did not hide usage (got: $out)"
+fi
+
+# Test 20: no usage data and empty cache -> no usage text, no dangling separator
+out=$(printf '%s' "$PLAIN_PAYLOAD" | bash "$CLAUDE_HOME/statusline-command.sh")
+if echo "$out" | grep -q "Sonnet" && ! echo "$out" | grep -qE "⏳|💰" \
+   && ! printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -qE '\|[[:space:]]*$'; then
+  pass "statusline-command: no usage data -> no segment, no dangling |"
+else
+  fail "statusline-command: empty usage left residue (got: $out)"
+fi
+
+# Test 21: pre-seeded cache for the dummy provider shows in both renderers
+mkdir -p "$USAGE_T/cache"
+printf '{"v":1,"provider":"dummy","source":"active","fetched_at":%s,"ok":true,"error":null,"plan":null,"windows":[{"label":"5h","remaining_pct":77,"resets_at":%s}],"balance":null}' \
+  "$NOW_EPOCH" "$((NOW_EPOCH + 7980))" >"$USAGE_T/cache/dummy.json"
+out_sl=$(printf '%s' "$PLAIN_PAYLOAD" | AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_PROVIDERS_DIR="$DIR/usage/fixtures/providers" bash "$SL_CMD")
+out_cu=$(cat << 'JSON' | AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_PROVIDERS_DIR="$DIR/usage/fixtures/providers" bash "$SL_CURSOR"
+{ "model": { "display_name": "Claude Sonnet" }, "workspace": { "current_dir": "/" },
+  "context_window": { "context_window_size": 200000, "used_percentage": 10 } }
+JSON
+)
+if echo "$out_sl" | grep -q "5h 77%" && echo "$out_cu" | grep -q "5h 77%"; then
+  pass "statusline-command + statusline-cursor: cached dummy provider segment shown"
+else
+  fail "dummy cache segment missing (sl: $out_sl | cursor: $out_cu)"
+fi
+
+# Test 22: AI_STANDARDS_HOME without ai-usage -> segment skipped, renderers print normally
+out=$(printf '%s' "$RL_PAYLOAD" | AI_STANDARDS_HOME=/nonexistent bash "$CLAUDE_HOME/statusline-command.sh" 2>&1); rc=$?
+out_cu=$(cat << 'JSON' | AI_STANDARDS_HOME=/nonexistent bash "$SL_CURSOR" 2>&1
+{ "model": { "display_name": "Claude Sonnet" }, "workspace": { "current_dir": "/" },
+  "context_window": { "context_window_size": 200000, "used_percentage": 10 } }
+JSON
+)
+if [ "$rc" = 0 ] && echo "$out" | grep -q "Sonnet" && ! echo "$out" | grep -q "5h 77%" \
+   && echo "$out_cu" | grep -q "10%"; then
+  pass "renderers print normally when ai-usage is missing"
+else
+  fail "missing ai-usage broke a renderer (rc=$rc got: $out | cursor: $out_cu)"
+fi
+
+# Test 23: harness passed to ai-usage. A stub ai-usage echoes AI_USAGE_HARNESS.
+STUB_HOME="$USAGE_T/stub-home"; mkdir -p "$STUB_HOME/statusline/usage"
+cat > "$STUB_HOME/statusline/usage/ai-usage" << 'STUB'
+#!/usr/bin/env bash
+cat >/dev/null
+printf '[usage:%s]' "$AI_USAGE_HARNESS"
+STUB
+chmod +x "$STUB_HOME/statusline/usage/ai-usage"
+seen_harness() { # script payload [VAR=val...] -> saída do renderer
+  local script=$1 payload=$2; shift 2
+  printf '%s' "$payload" | env -u CLAUDE_CONFIG_DIR AI_STANDARDS_HOME="$STUB_HOME" "$@" bash "$script" 2>/dev/null
+}
+mism=""
+for pair in claude:.claude antigravity:.gemini/antigravity-cli copilot:.copilot grok:.grok \
+            kimi:.kimi-code pi:.pi/agent qwen:.qwen; do
+  want=${pair%%:*}; rel=${pair#*:}
+  mkdir -p "$USAGE_T/inst/$rel" && cp "$SL_CMD" "$USAGE_T/inst/$rel/statusline-command.sh"
+  seen_harness "$USAGE_T/inst/$rel/statusline-command.sh" "$PLAIN_PAYLOAD" | grep -qF "[usage:$want]" \
+    || mism="$mism $rel->$want"
+done
+mkdir -p "$USAGE_T/cfg" && cp "$SL_CMD" "$USAGE_T/cfg/statusline-command.sh"
+seen_harness "$USAGE_T/cfg/statusline-command.sh" "$PLAIN_PAYLOAD" CLAUDE_CONFIG_DIR="$USAGE_T/cfg" \
+  | grep -qF "[usage:claude]" || mism="$mism CLAUDE_CONFIG_DIR->claude"
+seen_harness "$USAGE_T/inst/.claude/statusline-command.sh" '{"harness":"Kimi","model":{"id":"x"}}' \
+  | grep -qF "[usage:kimi]" || mism="$mism payload.harness"
+seen_harness "$SL_CMD" "$PLAIN_PAYLOAD" | grep -qF "[usage:]" || mism="$mism repo->empty"
+printf '%s' "$PLAIN_PAYLOAD" | env -u CLAUDE_CONFIG_DIR AI_STANDARDS_HOME="$STUB_HOME" bash "$SL_CURSOR" 2>/dev/null \
+  | grep -qF "[usage:cursor]" || mism="$mism cursor"
+if [ -z "$mism" ]; then
+  pass "harness detection: payload > install dir > CLAUDE_CONFIG_DIR; cursor fixed"
+else
+  fail "harness detection mismatch:$mism"
+fi
+if seen_harness "$CLAUDE_HOME/statusline-command.sh" "$PLAIN_PAYLOAD" AI_STATUSLINE_USAGE_PROVIDER=off \
+   | grep -qF "[usage:"; then
+  fail "off still calls ai-usage"
+else
+  pass "off skips the ai-usage call (renderer does not spawn it)"
 fi
 
 exit $FAILED
