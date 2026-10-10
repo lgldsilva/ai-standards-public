@@ -11,6 +11,9 @@
 | Native footer | Gemini CLI | Gemini-provided model and context percentage |
 | Native item list | Codex CLI | Current directory, Git branch, model/reasoning, context used/remaining percentages, context-window size |
 | `statusline/opencode/` plugin | OpenCode v2 CLI | Directory, branch, selected model, session USD cost when available, Caveman badge, optional cache TTL |
+| Usage limits (`statusline/usage/ai-usage`) | Claude Code, Antigravity CLI, Copilot CLI, Grok CLI, Kimi Code, pi, Qwen Code, Cursor CLI, OpenCode v2 CLI | Remaining quota windows (`⏳ 5h 77% ↻2h13 · sem 59%`) and balance (`💰 $12.34`) from the harness payload or a cached provider adapter; empty when no provider resolves |
+
+Provider usage limits, per-harness sources, provider endpoints, cache, and limitations: [statusline/docs/usage-limits.md](~/.config/ai-standards/statusline/docs/usage-limits.md).
 
 No renderer invents unavailable data. Cache TTL means configured prompt-cache lifetime, not a live countdown. Claude Code's documented `prompt_cache.ttl` payload field is displayed directly; command renderers also accept `AI_STATUSLINE_CACHE_TTL` when inherited (positive number plus `s`, `m`, `h`, or `d`, for example `5m` or `1h`). Claude Code's `CLAUDE_CODE_PROMPT_CACHE_TTL=5m|1h`, `ENABLE_PROMPT_CACHING_1H=1`, and `FORCE_PROMPT_CACHING_5M=1` are also recognized. Provider cache-token counts do not reveal expiry.
 
