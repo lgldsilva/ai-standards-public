@@ -24,7 +24,7 @@ cursor_uid() {
   local claims uid
   claims=$(cursor_jwt_payload "$1") || return 0
   uid=$(printf '%s' "$claims" | jq -r --argjson now "$(usage_now)" \
-    'if (type == "object") and ((.exp // 0) > $now) and ((.sub // "") != "")
+    'if (type == "object") and ((.exp // 0) > ($now + 60)) and ((.sub // "") != "")
      then (.sub | split("|") | last) else empty end' 2>/dev/null)
   case "$uid" in ""|*[!A-Za-z0-9._-]*) return 0 ;; esac
   printf '%s' "$uid"
@@ -51,6 +51,18 @@ cursor_session() {
     cursor_try_token "$t" && return 0
   done
   return 1
+}
+
+# cursor-agent (auth.json) = default; sem ele, o app (state.vscdb) = "app".
+provider_account() {
+  local db re='"accessToken"[[:space:]]*:[[:space:]]*"[^"]+"'
+  usage_slurp "${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json"
+  if [[ $USAGE_SLURP =~ $re ]]; then echo default; return 0; fi
+  for db in "${XDG_CONFIG_HOME:-$HOME/.config}/Cursor/User/globalStorage/state.vscdb" \
+            "$HOME/Library/Application Support/Cursor/User/globalStorage/state.vscdb"; do
+    [ -f "$db" ] && { echo app; return 0; }
+  done
+  echo default
 }
 
 provider_fetch() {

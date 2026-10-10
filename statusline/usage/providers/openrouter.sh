@@ -19,6 +19,8 @@ openrouter_key() {
   printf '%s' "$k"
 }
 
+provider_account() { usage_key_account openrouter OPENROUTER_API_KEY; }
+
 provider_fetch() {
   local key body
   key=$(openrouter_key)

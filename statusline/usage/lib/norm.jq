@@ -46,8 +46,11 @@ def clamp_pct:
   if . == null then null
   else (if . < 0 then 0 elif . > 100 then 100 else . end) | round end;
 
+# Texto seguro para o terminal: sem controles C0/DEL/C1 (nem ESC), truncado em $n caracteres.
+def safe_text($n): (. // "") | tostring | explode | map(select(. >= 32 and . != 127 and (. < 128 or . > 159))) | .[0:$n] | implode;
+
 # Janela canônica: {label, remaining_pct (0-100 inteiro), resets_at (epoch|null)}.
 def window($label; $remaining_pct; $resets_at):
-  { label: $label,
+  { label: ($label | safe_text(8)),
     remaining_pct: ($remaining_pct | (tonumber? // null) | clamp_pct),
     resets_at: ($resets_at | to_epoch) };

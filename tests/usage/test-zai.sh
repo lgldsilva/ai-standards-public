@@ -73,16 +73,16 @@ printf '{"zai":{"type":"api_key","key":"%s"}}' "$K_PI" >"$CREDS/.pi/agent/auth.j
 printf '{"zai":{"type":"api","key":"%s"}}' "$K_OC" >"$CREDS/.local/share/opencode/auth.json"
 reset_cache
 iso "$CREDS" AI_USAGE_HARNESS=pi ZAI_API_KEY="$K_ENV" STUB_EXPECT="$K_PI" "$AIU" refresh zai
-check "harness pi: auth.json do pi antes do env" "true" "$(jq -r .ok "$CACHE/zai.json")"
+check "harness pi: auth.json do pi antes do env" "true" "$(jq -r .ok "$CACHE/zai@pi.json")"
 reset_cache
 iso "$CREDS" AI_USAGE_HARNESS=opencode ZAI_API_KEY="$K_ENV" STUB_EXPECT="$K_OC" "$AIU" refresh zai
-check "harness opencode: auth.json do opencode antes do env" "true" "$(jq -r .ok "$CACHE/zai.json")"
+check "harness opencode: auth.json do opencode antes do env" "true" "$(jq -r .ok "$CACHE/zai@opencode.json")"
 reset_cache
 iso "$CREDS" ZAI_API_KEY="$K_ENV" STUB_EXPECT="$K_ENV" "$AIU" refresh zai
 check "sem harness: env antes dos arquivos" "true" "$(jq -r .ok "$CACHE/zai.json")"
 reset_cache
 iso "$CREDS" STUB_EXPECT="$K_PI" "$AIU" refresh zai
-check "sem harness e sem env: cai no auth.json do pi" "true" "$(jq -r .ok "$CACHE/zai.json")"
+check "sem harness e sem env: cai no auth.json do pi" "true" "$(jq -r .ok "$CACHE/zai@pi.json")"
 
 echo "== sem credencial (exit 3 / nocred) =="
 reset_cache

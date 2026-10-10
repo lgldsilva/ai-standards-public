@@ -55,7 +55,7 @@ codex_wham_ok() {
 # Fallback de rede. Credencial só é lida; o token vai por stdin do curl (-H @-), nunca em argv.
 codex_wham() {
   local f tok acc
-  if [ "$(usage_harness)" = pi ]; then
+  if [ "$(provider_account)" = pi ]; then
     f="$HOME/.pi/agent/auth.json"
     tok=$(usage_cred_json "$f" '.["openai-codex"].access')
     acc=$(usage_cred_json "$f" '.["openai-codex"].accountId')
@@ -72,11 +72,23 @@ codex_wham() {
   } | usage_http "https://chatgpt.com/backend-api/wham/usage"
 }
 
+# Credencial do pi (harness pi, openai-codex com access válido) → conta "pi"; senão a do Codex CLI.
+provider_account() {
+  if [ "${AI_USAGE_HARNESS:-}" = pi ] && usage_auth_has "$HOME/.pi/agent/auth.json" openai-codex access \
+     && usage_obj_expires_ok; then
+    echo pi
+  else
+    echo default
+  fi
+}
+
 # Regra: local só se TODAS as janelas (primary e secondary) ainda não resetaram.
 # Caso contrário, wham. Se o wham falhar, usa o parcial local (codex.jq descarta o expirado no render).
 provider_fetch() {
   local rl body rc
-  rl=$(codex_local_rate_limits) || rl=""
+  rl=""
+  # rollouts locais são da conta do Codex CLI: com a conta do pi só vale o wham
+  [ "$(provider_account)" = pi ] || rl=$(codex_local_rate_limits) || rl=""
   if [ -n "$rl" ] && codex_all_fresh "$rl"; then
     codex_wrap "$rl"; return 0
   fi

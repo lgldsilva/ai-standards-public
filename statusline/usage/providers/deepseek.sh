@@ -17,6 +17,8 @@ deepseek_key() {
   printf '%s' "$k"
 }
 
+provider_account() { usage_key_account deepseek DEEPSEEK_API_KEY; }
+
 provider_fetch() {
   local key
   key=$(deepseek_key)

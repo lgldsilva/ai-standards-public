@@ -20,6 +20,8 @@ zai_key() {
   printf '%s' "$k"
 }
 
+provider_account() { usage_key_account zai ZAI_API_KEY Z_AI_API_KEY; }
+
 provider_fetch() {
   local key; key=$(zai_key)
   [ -n "$key" ] || return 3

@@ -26,6 +26,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -37,6 +38,8 @@ export const USAGE_BIN = join(
 const TIMEOUT_MS = 2000;
 const RATE_LIMIT_HEADER = /^(anthropic-ratelimit-|x-codex-|x-ratelimit-|ratelimit-)/;
 const PROVIDER_ID = /^[a-z0-9_-]+$/;
+/** A failed route → id lookup is retried after this, not for the whole session. */
+const RESOLVE_RETRY_MS = 60_000;
 
 /** Route of the active model: the fields `ai-usage resolve` reads. No credentials. */
 interface Route {
@@ -157,6 +160,51 @@ export function filterRateLimitHeaders(headers: Record<string, unknown>): Record
 	return kept;
 }
 
+/** Same resolution as ai-usage's usage_cache_dir (statusline/usage/lib/common.sh). */
+export function usageCacheDir(): string {
+	return (
+		process.env.AI_USAGE_CACHE_DIR ||
+		join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "ai-standards", "usage")
+	);
+}
+
+/**
+ * Fingerprint of the id's cache files (`<id>.json`, `<id>@<tag>.json`): count, newest
+ * mtime and total size. Changes whenever ingest writes one; "" when there is none.
+ */
+export async function cacheStamp(id: string): Promise<string> {
+	const dir = usageCacheDir();
+	let names: string[];
+	try {
+		names = await readdir(dir);
+	} catch {
+		return "";
+	}
+	let count = 0;
+	let newest = 0;
+	let size = 0;
+	for (const name of names) {
+		const mine = name === `${id}.json` || (name.startsWith(`${id}@`) && name.endsWith(".json"));
+		if (!mine) continue;
+		try {
+			const st = await stat(join(dir, name));
+			count++;
+			newest = Math.max(newest, st.mtimeMs);
+			size += st.size;
+		} catch {
+			// removed between readdir and stat: not part of the stamp
+		}
+	}
+	return count === 0 ? "" : `${count}:${newest}:${size}`;
+}
+
+/** Runs `ai-usage ingest`; true only when the id's cache files changed while it ran. */
+async function ingestChangedCache(id: string, headersJson: string): Promise<boolean> {
+	const before = await cacheStamp(id);
+	await runProcess("bash", [USAGE_BIN, "ingest", id], headersJson);
+	return (await cacheStamp(id)) !== before;
+}
+
 export default function (pi: ExtensionAPI) {
 	if (!existsSync(SCRIPT)) return; // not deployed yet → keep pi's default footer
 
@@ -224,26 +272,41 @@ export default function (pi: ExtensionAPI) {
 	// latest headers are kept and sent next. Ingest does not need UI: the cache is shared
 	// with the other harnesses' statuslines, so it is written in print mode too.
 	const usageReady = existsSync(USAGE_BIN);
-	const routeIds = new Map<string, Promise<string | null>>();
+	const routeIds = new Map<string, string>(); // non-null ids only: cached for the session
+	const routeMiss = new Map<string, number>(); // route → Date.now() of a failed lookup
+	const resolving = new Map<string, Promise<string | null>>(); // in-flight lookups, deduped
 	const ingesting = new Set<string>();
 	const ingestNext = new Map<string, string>();
 
 	const resolveId = (route: Route): Promise<string | null> => {
 		const key = JSON.stringify([route.provider ?? null, route.base_url ?? null, route.auth ?? null]);
-		let id = routeIds.get(key);
-		if (!id) {
-			const payload = {
-				harness: "pi",
-				model: { provider: route.provider, base_url: route.base_url },
-				auth: route.auth,
-			};
-			id = runProcess("bash", [USAGE_BIN, "resolve", "--harness", "pi"], JSON.stringify(payload)).then((out) => {
+		const known = routeIds.get(key);
+		if (known) return Promise.resolve(known);
+		const running = resolving.get(key);
+		if (running) return running;
+		const missedAt = routeMiss.get(key);
+		if (missedAt !== undefined && Date.now() - missedAt < RESOLVE_RETRY_MS) return Promise.resolve(null);
+		const payload = {
+			harness: "pi",
+			model: { provider: route.provider, base_url: route.base_url },
+			auth: route.auth,
+		};
+		const lookup = runProcess("bash", [USAGE_BIN, "resolve", "--harness", "pi"], JSON.stringify(payload)).then(
+			(out) => {
 				const v = out?.trim() ?? "";
-				return PROVIDER_ID.test(v) ? v : null;
-			});
-			routeIds.set(key, id);
-		}
-		return id;
+				const id = PROVIDER_ID.test(v) ? v : null;
+				resolving.delete(key);
+				if (id) {
+					routeIds.set(key, id);
+					routeMiss.delete(key);
+				} else {
+					routeMiss.set(key, Date.now()); // timeout or unmapped route: retry after the cooldown
+				}
+				return id;
+			},
+		);
+		resolving.set(key, lookup);
+		return lookup;
 	};
 
 	const ingest = (id: string, headersJson: string, ctx: ExtensionContext): void => {
@@ -252,12 +315,14 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		ingesting.add(id);
-		void runProcess("bash", [USAGE_BIN, "ingest", id], headersJson)
-			.then((out) => {
+		void ingestChangedCache(id, headersJson)
+			.catch(() => false)
+			.then((changed) => {
 				ingesting.delete(id);
 				const next = ingestNext.get(id);
 				ingestNext.delete(id);
-				if (out !== null) refresh(ctx); // new cache written → footer redraws with it
+				// Redraw only if the cache changed: ingest exits 0 without writing when the provider has no headers.jq.
+				if (changed) refresh(ctx);
 				if (next !== undefined) ingest(id, next, ctx);
 			})
 			.catch(() => {});

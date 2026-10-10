@@ -1,7 +1,8 @@
 include "norm";
 
-# Headers unificados (chaves minúsculas). utilization vem como fração 0-1
-# (ex. 0.23 = 23% usado) ou 0-100; ≤ 1 é tratado como fração. Ausente → sem janela.
+# Headers unificados (chaves minúsculas). Semântica Anthropic: utilization é FRAÇÃO 0-1
+# (0.23 = 23% usado; 1 = 100%). Só valores claramente percentuais (> 1.0) são tratados
+# como 0-100. Ausente → sem janela.
 def used_pct:
   (tonumber? // null) as $v
   | if $v == null then null

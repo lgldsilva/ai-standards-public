@@ -37,6 +37,21 @@ copilot_token() {
   return 0
 }
 
+# Primeira fonte que existe (mesma ordem de provider_fetch): cli/apps/env/gh = default.
+provider_account() {
+  local re='"(token|oauth_token)"[[:space:]]*:[[:space:]]*"[^"]+"'
+  usage_slurp "$HOME/.copilot/config.json"; [[ $USAGE_SLURP =~ $re ]] && { echo default; return 0; }
+  usage_slurp "$HOME/.config/github-copilot/apps.json"; [[ $USAGE_SLURP =~ $re ]] && { echo default; return 0; }
+  if [ "${AI_USAGE_HARNESS:-}" = pi ] && usage_auth_has "$HOME/.pi/agent/auth.json" github-copilot refresh; then
+    echo pi; return 0
+  fi
+  if [ "${AI_USAGE_HARNESS:-}" = opencode ] \
+     && usage_auth_has "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json" github-copilot refresh; then
+    echo opencode; return 0
+  fi
+  echo default
+}
+
 # copilot_get ESQUEMA TOKEN → corpo em stdout (headers só via stdin)
 copilot_get() {
   {

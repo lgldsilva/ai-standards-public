@@ -6,11 +6,10 @@
 #   ANTHROPIC_BASE_URL/OPENAI_BASE_URL → default do harness.
 # Provider explícito ou host conhecido-ausente => para sem inventar outro.
 
-usage_lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
-
 # alias → id canônico (vazio se desconhecido)
 usage_alias() {
-  case "$(usage_lc "$1")" in
+  usage_lc "$1"
+  case "$USAGE_LC" in
     zai|zai-coding-plan|z-ai|zhipu) echo zai ;;
     kimi|kimi-coding|kimi-for-coding|kimi-code|moonshot-coding) echo kimi ;;
     deepseek) echo deepseek ;;
@@ -26,7 +25,7 @@ usage_alias() {
 usage_host_of() {
   local h=$1
   h=${h#*://}; h=${h%%/*}; h=${h##*@}; h=${h%%:*}
-  usage_lc "$h"
+  usage_lc "$h"; printf '%s' "$USAGE_LC"
 }
 
 usage_host_id() {
@@ -54,7 +53,7 @@ usage_resolve() {
   override=${AI_STATUSLINE_USAGE_PROVIDER:-}
   if [ "$override" = off ]; then return 0; fi
   if [ -n "$override" ]; then
-    id=$(usage_alias "$override"); [ -n "$id" ] || id=$(usage_lc "$override")
+    id=$(usage_alias "$override"); if [ -z "$id" ]; then usage_lc "$override"; id=$USAGE_LC; fi
     usage_emit "$id"; return 0
   fi
 

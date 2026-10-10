@@ -59,8 +59,9 @@ uenv() {
 }
 reset() { rm -rf "$CACHE" "$HOMEX" "$T/count"; : >"$T/argv"; mkdir -p "$HOMEX"; }
 calls() { [ -f "$T/count" ] && wc -l <"$T/count" | tr -d ' ' || echo 0; }
-cache_field() { jq -c "$1" "$CACHE/copilot.json" 2>/dev/null; }
-cache_raw() { jq -r "$1" "$CACHE/copilot.json" 2>/dev/null; }
+CFILE=copilot.json
+cache_field() { jq -c "$1" "$CACHE/$CFILE" 2>/dev/null; }
+cache_raw() { jq -r "$1" "$CACHE/$CFILE" 2>/dev/null; }
 body_fixture() { cp "$FIX/copilot.json" "$T/body.json"; }
 # premium_interactions com cota: body_quota ENTITLEMENT REMAINING PERCENT|null
 body_quota() {
@@ -128,12 +129,15 @@ check "pi sem harness pi: nocred (fonte não se aplica)" "false nocred" "$(cache
 check "pi sem harness: nenhuma chamada HTTP" 0 "$(calls)"
 reset; home_pi "$TK_PI"; body_fixture
 STUB_OK="Authorization: token $TK_PI" uenv "$AIU" refresh copilot --harness pi
+CFILE=copilot@pi.json
 check "pi com harness pi: refresh ok (refresh token, esquema token)" "true" "$(cache_field .ok)"
 
 reset; home_oc "$TK_OC"; body_fixture
 STUB_OK="Authorization: token $TK_OC" uenv "$AIU" refresh copilot --harness opencode
+CFILE=copilot@opencode.json
 check "opencode com harness opencode: ok" "true" "$(cache_field .ok)"
 
+CFILE=copilot.json
 reset; body_fixture
 STUB_OK="Authorization: token $TK_ENV" uenv GH_TOKEN="$TK_ENV" "$AIU" refresh copilot
 check "env GH_TOKEN: ok" "true" "$(cache_field .ok)"

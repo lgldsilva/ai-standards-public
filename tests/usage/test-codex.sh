@@ -181,7 +181,7 @@ cp "$FIX/codex-wham.json" "$STUB_BODY"
 STUB_EXPECT="$PI_TOKEN" uenv "$AIU" refresh codex --harness pi
 check "pi: 1 chamada HTTP" 1 "$(calls)"
 check "pi: token do pi usado" "token-ok" "$(sed -n 2p "$STUB_LOG")"
-check "pi: cache ok" "true" "$(jq -r .ok "$CACHE/codex.json")"
+check "pi: cache ok (conta pi: codex@pi.json)" "true" "$(jq -r .ok "$CACHE/codex@pi.json")"
 check "pi: token fora do cache" "clean" "$(no_token_in_cache)"
 
 echo "== ingest passivo (headers) =="

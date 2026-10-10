@@ -6,12 +6,12 @@
 include "norm";
 
 def key_label:
-  (ascii_downcase) as $k
+  (safe_text(64) | ascii_downcase) as $k
   | if ($k | test("week")) then "sem"
     elif ($k | test("day|daily")) then "dia"
     elif ($k | test("5h|five")) then "5h"
     elif ($k | test("month")) then "mês"
-    else .[0:8] end;
+    else safe_text(8) end;
 
 def claude_windows:
   (.rate_limits | if type == "object" then . else {} end) as $r
@@ -39,7 +39,7 @@ else
       { v: 1,
         provider: (if ($c | length) > 0 then "claude" else "antigravity" end),
         source: "native", fetched_at: $now, ok: true, error: null,
-        plan: (if (.plan_tier | type) == "string" then .plan_tier else null end),
+        plan: (if (.plan_tier | type) == "string" then (.plan_tier | safe_text(32)) else null end),
         windows: $w, balance: null }
     end
 end

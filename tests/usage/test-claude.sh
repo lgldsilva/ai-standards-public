@@ -90,6 +90,9 @@ out=$(echo '{"anthropic-ratelimit-unified-5h-utilization":"23","anthropic-rateli
   | jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.headers.jq")
 check "headers: escala 0-100 (23) também → 77%" \
   '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791604800}]}' "$out"
+out=$(echo '{"anthropic-ratelimit-unified-5h-utilization":"1","anthropic-ratelimit-unified-7d-utilization":"0.01"}' \
+  | jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.headers.jq" | jq -c '[.windows[].remaining_pct]')
+check "headers: 1 = 100% usado (fração) → 0%; 0.01 → 99%" '[0,99]' "$out"
 out=$(echo '{"content-type":"application/json"}' | jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.headers.jq")
 check "headers ausentes → saída vazia (no-op)" "" "$out"
 
@@ -139,6 +142,17 @@ check "pi expirado: cai para o Claude Code" "auth-claude beta-ok" "$(log)"
 reset; claude_creds "FAKE-CLAUDE-OK-3" "$(ms 3600)"; pi_auth api_key "FAKE-PI-KEY-1" "$(ms 3600)"; body_fixture
 uenv "$AIU" refresh claude --harness pi
 check "pi type api_key não é assinatura: ignorado" "auth-claude beta-ok" "$(log)"
+reset; claude_creds "FAKE-CLAUDE-OK-3" "$(ms 3600)"; pi_auth oauth "FAKE-PI-SKEW-1" "$(ms 9)"; body_fixture
+uenv "$AIU" refresh claude --harness pi
+check "pi a 9 s de expirar (skew 60 s) cai para o Claude Code" "auth-claude beta-ok" "$(log)"
+check "skew: conta default (claude.json)" "true" "$(cache_field .ok)"
+reset; pi_auth oauth "FAKE-PI-OK-1" "$(ms 3600)"; body_fixture
+uenv "$AIU" refresh claude --harness pi
+check "pi válido: cache em claude@pi.json" "true" "$(jq -r .ok "$CACHE/claude@pi.json")"
+check "pi válido: claude.json não é tocado" "no" "$([ -e "$CACHE/claude.json" ] && echo yes || echo no)"
+reset; claude_creds "FAKE-CLAUDE-SKEW" "$(ms 30)"
+uenv "$AIU" refresh claude
+check "Claude Code a 30 s de expirar → nocred" "false nocred" "$(cache_field '[.ok, .error] | join(" ")')"
 reset; pi_auth oauth "FAKE-PI-OLD-2" "$(ms -5)"
 uenv "$AIU" refresh claude --harness pi
 check "pi expirado sem outra fonte → nocred" "false nocred" "$(cache_field '[.ok, .error] | join(" ")')"

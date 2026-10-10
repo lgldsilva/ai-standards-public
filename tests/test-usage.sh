@@ -27,6 +27,7 @@ cat >"$T/http" <<'STUB'
 #!/usr/bin/env bash
 echo x >>"$STUB_COUNT"
 cat >/dev/null
+[ -n "${STUB_SLEEP:-}" ] && sleep "$STUB_SLEEP"
 [ "${STUB_FAIL:-}" = 1 ] && exit 22
 cat "$STUB_BODY"
 STUB
@@ -38,7 +39,7 @@ calls() { [ -f "$STUB_COUNT" ] && wc -l <"$STUB_COUNT" | tr -d ' ' || echo 0; }
 uenv() {
   env -i PATH="$PATH" HOME="$T" AI_USAGE_CACHE_DIR="$CACHE" AI_USAGE_PROVIDERS_DIR="$PROV" \
     AI_USAGE_HTTP="$T/http" AI_USAGE_NOW="$NOW" STUB_COUNT="$STUB_COUNT" STUB_BODY="$STUB_BODY" \
-    STUB_FAIL="${STUB_FAIL:-}" "$@"
+    STUB_FAIL="${STUB_FAIL:-}" STUB_SLEEP="${STUB_SLEEP:-}" "$@"
 }
 reset_cache() { rm -rf "$CACHE" "$STUB_COUNT"; }
 body() { # remaining reset-epoch
@@ -200,7 +201,102 @@ else
   s=$(date +%s); for _ in 1 2 3 4 5 6 7 8 9 10; do printf '%s' "$PAY" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 "$AIU" segment >/dev/null; done; e=$(date +%s)
   ms=$(( (e - s) * 100 ))
 fi
-if [ "$ms" -lt 150 ]; then pass "segment com cache quente: ${ms} ms/chamada (< 150)"; else fail "segment lento: ${ms} ms"; fi
+if [ "$ms" -lt 100 ]; then pass "segment com cache quente: ${ms} ms/chamada (< 100)"; else fail "segment lento: ${ms} ms"; fi
+
+
+echo "-- sanitização (ESC/controles)"
+reset_cache; mkdir -p "$CACHE"
+printf '{"v":1,"provider":"dummy","source":"active","fetched_at":%s,"ok":true,"error":null,"plan":null,"windows":[{"label":"5\\u001b[2Jh\\u0007x","remaining_pct":50,"resets_at":null}],"balance":{"amount":1,"currency":"x\\u001b[2Jy"}}' "$NOW" >"$CACHE/dummy.json"
+out=$(sg --plain)
+check "plain: sem ESC/BEL com label e moeda hostis" "0" "$(printf '%s' "$out" | LC_ALL=C grep -c $'[\033\007]')"
+check "moeda inválida omitida; label saneado e cortado em 8" "⏳ 5[2Jhx 50% 💰 1.00" "$out"
+out=$(sg)
+check "colorido: só as sequências de cor próprias (sem \\e[2J)" "0" "$(printf '%s' "$out" | grep -c $'\033\\[2J')"
+out=$(printf '%s' '{"rate_limits":{"five_hour":{"used_percentage":10}},"plan_tier":"p\u001b[2Jx"}' | uenv "$AIU" segment --plain)
+check "nativo: sem ESC" "0" "$(printf '%s' "$out" | LC_ALL=C grep -c $'\033')"
+out=$(printf '%s' '{"quota":{"we\u001b[2Jek\u001b[0mly":{"remaining_fraction":0.4},"a\u001b[2Jbcdefghijkl":{"remaining_fraction":0.5}}}' | uenv "$AIU" segment --plain)
+check "antigravity: key_label sem ESC" "0" "$(printf '%s' "$out" | LC_ALL=C grep -c $'\033')"
+check "norm window(): label saneado/cortado" '"5[2Jh123"' "$(nj 'window("5\u001b[2Jh\u0007123456"; 50; null) | .label | tojson')"
+
+echo "-- dado preservado velho (AI_USAGE_MAX_STALE)"
+reset_cache; mkdir -p "$CACHE"
+mkcache() { # fetched_at data_at ok
+  printf '{"v":1,"provider":"dummy","source":"active","fetched_at":%s,"data_at":%s,"ok":%s,"error":"http","plan":null,"windows":[{"label":"5h","remaining_pct":40,"resets_at":null}],"balance":null}' \
+    "$1" "$2" "$3" >"$CACHE/dummy.json"
+}
+mkcache "$NOW" "$((NOW - 600))" false
+check "erro com dado de 10 min: mostra com ~" "⏳ 5h 40%~" "$(sg --plain)"
+mkcache "$NOW" "$((NOW - 4000))" false
+check "erro com dado > 3600 s: nada" "" "$(sg --plain)"
+check "AI_USAGE_MAX_STALE ajustável" "⏳ 5h 40%~" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 AI_USAGE_MAX_STALE=9000 "$AIU" segment --plain)"
+reset_cache; body 77 $((NOW + 7980)); dseg >/dev/null
+d0=$(jq -r .data_at "$CACHE/dummy.json")
+NOW=$((NOW + 500)); STUB_FAIL=1 dseg >/dev/null
+check "erro preserva data_at, avança fetched_at" "$d0 $NOW false" "$(jq -r '[.data_at, .fetched_at, .ok] | join(" ")' "$CACHE/dummy.json")"
+NOW=$((NOW - 500))
+
+echo "-- locks concorrentes"
+reset_cache; body 77 $((NOW + 7980))
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  printf '%s' "$PL" | uenv STUB_SLEEP=0.3 AI_STATUSLINE_USAGE_PROVIDER=dummy DUMMY_API_KEY=k AI_USAGE_BG_SYNC=1 "$AIU" segment --harness pi --plain >/dev/null &
+done
+wait
+check "10 segments concorrentes em cache vazio: 1 fetch" 1 "$(calls)"
+check "lock liberado ao fim" "no" "$([ -d "$CACHE/dummy.lock" ] && echo yes || echo no)"
+reset_cache; body 77 $((NOW + 7980)); mkdir -p "$CACHE/dummy.lock"; echo "$((NOW - 500))" >"$CACHE/dummy.lock/epoch"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  printf '%s' "$PL" | uenv STUB_SLEEP=0.3 AI_STATUSLINE_USAGE_PROVIDER=dummy DUMMY_API_KEY=k AI_USAGE_BG_SYNC=1 "$AIU" segment --harness pi --plain >/dev/null &
+done
+wait
+check "10 segments sobre lock VELHO: takeover race-safe, 1 fetch" 1 "$(calls)"
+check "sem restos de lock.old" "0" "$(find "$CACHE" -name "*lock.old*" | wc -l | tr -d " ")"
+# re-checagem sob o lock: refresh em bg com cache já fresco não busca
+c0=$(calls); uenv AI_USAGE_BG=1 AI_STATUSLINE_USAGE_PROVIDER=dummy DUMMY_API_KEY=k "$AIU" refresh dummy
+check "refresh em bg re-checa frescor sob o lock" "$c0" "$(calls)"
+uenv AI_STATUSLINE_USAGE_PROVIDER=dummy DUMMY_API_KEY=k "$AIU" refresh dummy
+check "refresh manual força" "$((c0 + 1))" "$(calls)"
+
+echo "-- prev: plan/balance (chave ausente preserva, null limpa)"
+cat >"$PROV/pp.sh" <<'EOS'
+provider_kind() { echo windows; }
+provider_fetch() { cat >/dev/null </dev/null; cat "$PP_BODY"; }
+EOS
+echo '.' >"$PROV/pp.jq"
+export PP_BODY="$T/pp.json"
+ppr() { env -i PATH="$PATH" HOME="$T" AI_USAGE_CACHE_DIR="$CACHE" AI_USAGE_PROVIDERS_DIR="$PROV" AI_USAGE_NOW="$NOW" PP_BODY="$PP_BODY" "$AIU" refresh pp; }
+reset_cache
+echo '{"plan":"pro","windows":[{"label":"5h","remaining_pct":70,"resets_at":null}],"balance":{"amount":3,"currency":"USD"}}' >"$PP_BODY"; ppr
+echo '{"windows":[{"label":"5h","remaining_pct":60,"resets_at":null}]}' >"$PP_BODY"; ppr
+check "parcial sem plan/balance: preserva" "pro 3 60" "$(jq -r '[.plan, .balance.amount, .windows[0].remaining_pct] | map(tostring) | join(" ")' "$CACHE/pp.json")"
+echo '{"plan":null,"balance":null,"windows":[{"label":"5h","remaining_pct":55,"resets_at":null}]}' >"$PP_BODY"; ppr
+check "null explícito limpa plan/balance" "null null 55" "$(jq -r '[.plan, .balance, .windows[0].remaining_pct] | map(tostring) | join(" ")' "$CACHE/pp.json")"
+
+echo "-- ingest com lock ocupado"
+reset_cache; mkdir -p "$CACHE/dummy.lock"; echo "$NOW" >"$CACHE/dummy.lock/epoch"
+echo '{"x-dummy-remaining":"40","x-dummy-reset":"'$((NOW + 3600))'"}' | uenv "$AIU" ingest dummy
+check "lock ocupado: ingest pula" "no" "$([ -e "$CACHE/dummy.json" ] && echo yes || echo no)"
+rm -rf "$CACHE/dummy.lock"
+echo '{"x-dummy-remaining":"40","x-dummy-reset":"'$((NOW + 3600))'"}' | uenv "$AIU" ingest dummy
+check "sem lock: ingest grava" "40" "$(jq -r '.windows[0].remaining_pct' "$CACHE/dummy.json")"
+check "ingest libera o lock" "no" "$([ -d "$CACHE/dummy.lock" ] && echo yes || echo no)"
+
+echo "-- conta por credencial (provider_account)"
+cat >"$PROV/acct.sh" <<'EOS'
+provider_kind() { echo windows; }
+provider_account() { case "${AI_USAGE_HARNESS:-}" in pi) echo pi ;; opencode) echo 'Bad Tag!' ;; *) echo default ;; esac; }
+provider_fetch() { cat "$PP_BODY"; }
+EOS
+echo '.' >"$PROV/acct.jq"
+cp "$FIX/providers/dummy.headers.jq" "$PROV/acct.headers.jq"
+echo '{"windows":[{"label":"5h","remaining_pct":33,"resets_at":null}]}' >"$PP_BODY"
+reset_cache
+acr() { env -i PATH="$PATH" HOME="$T" AI_USAGE_CACHE_DIR="$CACHE" AI_USAGE_PROVIDERS_DIR="$PROV" AI_USAGE_NOW="$NOW" PP_BODY="$PP_BODY" "$AIU" "$@"; }
+acr refresh acct --harness pi; acr refresh acct; acr refresh acct --harness opencode
+check "arquivos: acct@pi.json e acct.json (tag inválida → default)" "acct.json acct@pi.json" "$(cd "$CACHE" && ls acct*.json | tr '\n' ' ' | sed 's/ $//')"
+echo '{"x-dummy-remaining":"20","x-dummy-reset":"'$((NOW + 3600))'"}' | acr ingest acct --harness pi
+check "ingest com harness pi grava o mesmo arquivo que o pi lê" "passive 20" "$(jq -r '[.source, .windows[0].remaining_pct] | join(" ")' "$CACHE/acct@pi.json")"
+check "default intocado pelo ingest do pi" "active" "$(jq -r .source "$CACHE/acct.json")"
+check "segment do pi lê acct@pi.json" "⏳ 5h 20% ↻1h00" "$(printf '{"provider":"acct"}' | env -i PATH="$PATH" HOME="$T" AI_USAGE_CACHE_DIR="$CACHE" AI_USAGE_PROVIDERS_DIR="$PROV" AI_USAGE_NOW="$NOW" AI_USAGE_NO_BG=1 AI_STATUSLINE_USAGE_PROVIDER=acct "$AIU" segment --harness pi --plain)"
 
 echo "== tests/usage/test-*.sh =="
 for t in "$DIR"/usage/test-*.sh; do

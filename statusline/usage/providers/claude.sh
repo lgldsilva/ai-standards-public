@@ -25,7 +25,7 @@ claude_raw_creds() {
 # KIND=claude: .claudeAiOauth.{accessToken,expiresAt}; KIND=pi: .anthropic (type oauth).
 # expiresAt pode ser ms ou s. Expiração ausente/ilegível: deixa o servidor decidir.
 claude_oauth_token() {
-  local raw=$1 kind=$2 tok exp now
+  local raw=$1 kind=$2 tok exp
   if [ "$kind" = pi ]; then
     tok=$(printf '%s' "$raw" | jq -r '.anthropic | select(type == "object" and .type == "oauth") | .access // empty' 2>/dev/null)
     exp=$(printf '%s' "$raw" | jq -r '.anthropic | select(type == "object") | .expires // empty' 2>/dev/null)
@@ -34,12 +34,7 @@ claude_oauth_token() {
     exp=$(printf '%s' "$raw" | jq -r '.claudeAiOauth.expiresAt // empty' 2>/dev/null)
   fi
   [ -n "$tok" ] || return 1
-  case "$exp" in
-    ''|*[!0-9]*) ;;
-    *) now=$(usage_now)
-       if [ "$exp" -gt 1000000000000 ]; then exp=$(( exp / 1000 )); fi
-       [ "$exp" -gt "$now" ] || return 1 ;;
-  esac
+  usage_exp_valid "$exp" || return 1   # expira em < 60 s conta como expirado
   printf '%s' "$tok"
 }
 
@@ -62,6 +57,17 @@ claude_pick_token() {
   fi
   [ -n "$tok" ] || return 1
   printf '%s' "$tok"
+}
+
+# Fonte de credencial que será usada (mesma ordem do claude_pick_token), sem jq/rede.
+provider_account() {
+  if [ "${AI_USAGE_HARNESS:-}" = pi ] && usage_auth_obj "$HOME/.pi/agent/auth.json" anthropic \
+     && usage_obj_has access && [[ $USAGE_OBJ =~ \"type\"[[:space:]]*:[[:space:]]*\"oauth\" ]] \
+     && usage_obj_expires_ok; then
+    echo pi
+  else
+    echo default
+  fi
 }
 
 provider_fetch() {

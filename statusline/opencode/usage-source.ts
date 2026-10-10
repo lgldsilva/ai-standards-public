@@ -46,11 +46,13 @@ export function createUsageSource(onUpdate: () => void) {
   let provider = ""
   let cache: UsageCache | null = null
   let timer: ReturnType<typeof setInterval> | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
   let seq = 0
   let retried = false
+  let disposed = false
 
   async function refresh() {
-    if (!provider) return
+    if (disposed || !provider) return
     const mine = ++seq
     const p = provider
     const payload = {
@@ -66,13 +68,17 @@ export function createUsageSource(onUpdate: () => void) {
         next = JSON.parse(await run(bin, ["get", id, "--json"], undefined, env))
       } catch {}
     }
-    if (mine !== seq || p !== provider) return
+    if (disposed || mine !== seq || p !== provider) return
     cache = next
     onUpdate()
     // A cold cache only kicks off ai-usage's background refresh; look again shortly.
     if (!next && !retried) {
       retried = true
-      setTimeout(() => void refresh(), 5000).unref?.()
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined
+        void refresh()
+      }, 5000)
+      retryTimer.unref?.()
     }
   }
 
@@ -80,10 +86,12 @@ export function createUsageSource(onUpdate: () => void) {
     current: () => cache,
     /** Call from render with the current providerID; triggers async refresh only on change. */
     setProvider(next: string) {
-      if (next === provider) return
+      if (disposed || next === provider) return
       provider = next
       cache = null
       retried = false
+      if (retryTimer) clearTimeout(retryTimer)
+      retryTimer = undefined
       void refresh()
       if (!timer && next) {
         timer = setInterval(() => void refresh(), REFRESH_MS)
@@ -91,8 +99,11 @@ export function createUsageSource(onUpdate: () => void) {
       }
     },
     dispose() {
+      disposed = true
       if (timer) clearInterval(timer)
+      if (retryTimer) clearTimeout(retryTimer)
       timer = undefined
+      retryTimer = undefined
       seq++
     },
   }

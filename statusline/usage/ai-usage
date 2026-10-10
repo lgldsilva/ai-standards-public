@@ -28,8 +28,10 @@
 
 set -uo pipefail
 
-USAGE_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-USAGE_ROOT="$(dirname "$USAGE_SELF")"
+# caminho do script sem fork/exec (dirname/basename/pwd custam execs no caminho quente)
+USAGE_SELF=${BASH_SOURCE[0]}
+case $USAGE_SELF in /*) ;; *) USAGE_SELF="$PWD/$USAGE_SELF" ;; esac
+USAGE_ROOT=${USAGE_SELF%/*}
 USAGE_LIB="$USAGE_ROOT/lib"
 export USAGE_ROOT
 # shellcheck source=lib/common.sh disable=SC1091
@@ -39,13 +41,18 @@ export USAGE_ROOT
 # shellcheck source=lib/render.sh disable=SC1091
 . "$USAGE_LIB/render.sh"
 
+usage_init_now
 # shellcheck disable=SC2016  # filtro jq, $ não é shell
-WRAP_JQ='{v: 1, provider: $p, source: $s, fetched_at: $now, ok: true, error: null,
-  plan: (.plan // $prev.plan // null),
-  windows: (if ((.windows // []) | length) > 0 then .windows else ($prev.windows // []) end),
-  balance: (.balance // $prev.balance // null)}'
+# plan/balance: chave ausente no parcial preserva o anterior; null explícito limpa.
+# data_at só avança quando o parcial traz janelas/saldo.
+WRAP_JQ='. as $o | {v: 1, provider: $p, source: $s, fetched_at: $now, ok: true, error: null,
+  data_at: (if (($o.windows // []) | length) > 0 or ($o.balance != null) then $now
+            else ($prev.data_at // $prev.fetched_at // $now) end),
+  plan: (if ($o | has("plan")) then $o.plan else ($prev.plan // null) end),
+  windows: (if ($o | has("windows")) then ($o.windows // []) else ($prev.windows // []) end),
+  balance: (if ($o | has("balance")) then $o.balance else ($prev.balance // null) end)}'
 
-# parse_args: define HARNESS, PLAIN, JSON e ARGS (restantes)
+# parse_args: define HARNESS, PLAIN, JSON e ARG1
 HARNESS="${AI_USAGE_HARNESS:-}" PLAIN="" JSONOUT=0 ARG1=""
 parse_args() {
   while [ $# -gt 0 ]; do
@@ -60,78 +67,115 @@ parse_args() {
   export AI_USAGE_HARNESS="$HARNESS"
 }
 
-# erro: grava ok:false preservando último dado bom
-write_error() { # id code
-  local id=$1 prev
-  prev=$(cat "$(usage_cache_path "$id")" 2>/dev/null); [ -n "$prev" ] || prev=null
-  printf '%s' "$prev" | jq -c --arg p "$id" --arg e "$2" --argjson now "$(usage_now)" \
-    '. as $o | (if type == "object" then . else {} end) | {v: 1, provider: $p, source: (.source // "active"),
-     fetched_at: $now, ok: false, error: $e, plan: (.plan // null), windows: (.windows // []), balance: (.balance // null)}' \
-    2>/dev/null | usage_cache_write "$id"
+# erro: grava ok:false preservando o último dado bom e o seu data_at
+write_error() { # key id code
+  local prev
+  prev=$(cat "$USAGE_CACHE_FILE" 2>/dev/null); [ -n "$prev" ] || prev=null
+  printf '%s' "$prev" | jq -c --arg p "$2" --arg e "$3" --argjson now "$USAGE_NOW" \
+    '(if type == "object" then . else {} end) | {v: 1, provider: $p, source: (.source // "active"),
+     fetched_at: $now, data_at: (.data_at // (if .ok == true then .fetched_at else null end)),
+     ok: false, error: $e, plan: (.plan // null), windows: (.windows // []), balance: (.balance // null)}' \
+    2>/dev/null | usage_cache_write "$1"
 }
 
 # partial (stdin) → schema completo no cache
-write_ok() { # id source prev-json
-  jq -c --arg p "$1" --arg s "$2" --argjson now "$(usage_now)" --argjson prev "$3" "$WRAP_JQ" | usage_cache_write "$1"
+write_ok() { # key id source prev-json
+  jq -c --arg p "$2" --arg s "$3" --argjson now "$USAGE_NOW" --argjson prev "$4" "$WRAP_JQ" | usage_cache_write "$1"
 }
 
-run_fetch() { # pf  (subshell: não vaza funções do provider)
-  # shellcheck disable=SC1090
-  . "$1"; provider_fetch
+# cache atual (objeto) ou null
+read_prev() {
+  local prev
+  prev=$(jq -c 'select(type == "object")' "$USAGE_CACHE_FILE" 2>/dev/null); [ -n "$prev" ] || prev=null
+  printf '%s' "$prev"
+}
+
+# carrega provider + chave de cache; sai se id inválido/sem provider
+setup_id() { # id
+  usage_valid_id "$1" || exit 2
+  usage_load_provider "$1" || exit 0
+  usage_set_key "$1"
 }
 
 cmd_refresh() {
-  local id=$1 pf jf body rc partial
-  usage_valid_id "$id" || exit 2
-  pf=$(usage_provider_file "$id" sh) || exit 0
-  usage_lock_acquire "$id" || exit 0
-  LOCK_ID=$id
-  trap 'usage_lock_release "$LOCK_ID"' EXIT
-  body=$(run_fetch "$pf" 2>/dev/null </dev/null); rc=$?
-  if [ "$rc" -eq 3 ]; then write_error "$id" nocred; return 0; fi
-  if [ "$rc" -ne 0 ] || [ -z "$body" ]; then write_error "$id" http; return 0; fi
-  jf="${pf%.sh}.jq"
-  partial=$(printf '%s' "$body" | jq -L "$USAGE_LIB" --argjson now "$(usage_now)" -f "$jf" 2>/dev/null) || partial=""
-  if [ -z "$partial" ] || ! printf '%s' "$partial" | write_ok "$id" active null; then
-    write_error "$id" parse
+  local id=$1 jf body rc partial held=${AI_USAGE_LOCK_HELD:-}
+  unset AI_USAGE_LOCK_HELD
+  setup_id "$id"
+  if [ "$held" != 1 ]; then usage_lock_acquire "$USAGE_KEY" || exit 0; fi
+  LOCK_KEY=$USAGE_KEY
+  trap 'usage_lock_release "$LOCK_KEY"' EXIT
+  # refresh em bg: re-checa sob o lock (outro processo pode ter acabado de atualizar)
+  if [ "${AI_USAGE_BG:-}" = 1 ]; then
+    USAGE_STALE=1
+    if [ -s "$USAGE_CACHE_FILE" ]; then usage_eval <"$USAGE_CACHE_FILE"; fi
+    [ "$USAGE_STALE" = 1 ] || return 0
+  fi
+  body=$(provider_fetch 2>/dev/null </dev/null); rc=$?
+  if [ "$rc" -eq 3 ]; then write_error "$USAGE_KEY" "$id" nocred; return 0; fi
+  if [ "$rc" -ne 0 ] || [ -z "$body" ]; then write_error "$USAGE_KEY" "$id" http; return 0; fi
+  jf=$(usage_provider_file "$id" jq) || { write_error "$USAGE_KEY" "$id" parse; return 0; }
+  partial=$(printf '%s' "$body" | jq -L "$USAGE_LIB" --argjson now "$USAGE_NOW" -f "$jf" 2>/dev/null) || partial=""
+  if [ -z "$partial" ] || ! printf '%s' "$partial" | write_ok "$USAGE_KEY" "$id" active "$(read_prev)"; then
+    write_error "$USAGE_KEY" "$id" parse
   fi
 }
 
 cmd_ingest() {
-  local id=$1 jf headers partial prev
+  local id=$1 jf headers partial
   usage_valid_id "$id" || exit 2
-  jf=$(usage_provider_file "$id" headers.jq) || { cat >/dev/null; exit 0; }
-  headers=$(cat)
-  partial=$(printf '%s' "$headers" | jq -L "$USAGE_LIB" --argjson now "$(usage_now)" -f "$jf" 2>/dev/null) || exit 0
+  IFS= read -r -d '' headers || true
+  jf=$(usage_provider_file "$id" headers.jq) || exit 0
+  usage_load_provider "$id" || exit 0
+  usage_set_key "$id"
+  partial=$(printf '%s' "$headers" | jq -L "$USAGE_LIB" --argjson now "$USAGE_NOW" -f "$jf" 2>/dev/null) || exit 0
   [ -n "$partial" ] || exit 0
-  prev=$(jq -c 'select(type == "object")' "$(usage_cache_path "$id")" 2>/dev/null); [ -n "$prev" ] || prev=null
-  printf '%s' "$partial" | write_ok "$id" passive "$prev"
+  usage_lock_acquire "$USAGE_KEY" || exit 0   # ocupado (refresh em curso): pula
+  LOCK_KEY=$USAGE_KEY
+  trap 'usage_lock_release "$LOCK_KEY"' EXIT
+  printf '%s' "$partial" | write_ok "$USAGE_KEY" "$id" passive "$(read_prev)"
+}
+
+# avalia o cache (um jq: frescor + render); se velho dispara refresh (o pai pega o lock) e só
+# reavalia quando o refresh rodou síncrono
+eval_with_refresh() { # id  (usage_set_key já feito)
+  USAGE_REFRESHED=0
+  if [ -s "$USAGE_CACHE_FILE" ]; then usage_eval <"$USAGE_CACHE_FILE"; else USAGE_STALE=1; fi
+  if [ "$USAGE_STALE" = 1 ] && ! usage_lock_fresh "$USAGE_KEY"; then
+    usage_spawn_refresh "$USAGE_KEY" "$1"
+    if [ "$USAGE_REFRESHED" = 1 ] && [ -s "$USAGE_CACHE_FILE" ]; then usage_eval <"$USAGE_CACHE_FILE"; fi
+  fi
+  return 0
 }
 
 cmd_get() {
-  local id=$1 f
-  usage_valid_id "$id" || exit 2
-  usage_provider_file "$id" sh >/dev/null || exit 0
-  usage_maybe_refresh "$id"
-  f=$(usage_cache_path "$id"); [ -s "$f" ] || exit 0
-  if [ "$JSONOUT" -eq 1 ]; then cat "$f"; else usage_render $PLAIN <"$f"; fi
+  local id=$1
+  setup_id "$id"
+  eval_with_refresh "$id"
+  [ -s "$USAGE_CACHE_FILE" ] || exit 0
+  if [ "$JSONOUT" -eq 1 ]; then cat "$USAGE_CACHE_FILE"; else usage_print $PLAIN; fi
 }
 
 cmd_segment() {
-  local payload id f native
-  payload=$(cat); [ -n "$payload" ] || exit 0
-  native=$(printf '%s' "$payload" | jq -L "$USAGE_LIB" --argjson now "$(usage_now)" -f "$USAGE_LIB/native.jq" 2>/dev/null)
+  local payload id native=""
+  IFS= read -r -d '' payload || true
+  [ -n "$payload" ] || exit 0
+  # native.jq só quando o payload tem rate_limits/quota (teste de substring barato)
+  case $payload in
+    *rate_limits*|*quota*)
+      native=$(printf '%s' "$payload" | jq -L "$USAGE_LIB" --argjson now "$USAGE_NOW" -f "$USAGE_LIB/native.jq" 2>/dev/null) ;;
+  esac
   if [ -n "$native" ]; then printf '%s' "$native" | usage_render $PLAIN; return 0; fi
   id=$(usage_resolve "$HARNESS" "$payload"); [ -n "$id" ] || exit 0
-  usage_maybe_refresh "$id"
-  f=$(usage_cache_path "$id"); [ -s "$f" ] || exit 0
-  usage_render $PLAIN <"$f"
+  usage_load_provider "$id" || exit 0
+  usage_set_key "$id"
+  eval_with_refresh "$id"
+  usage_print $PLAIN
 }
 
 sub=${1:-}; [ $# -gt 0 ] && shift
 parse_args "$@"
 case "$sub" in
-  resolve) payload=$(cat); usage_resolve "$HARNESS" "$payload" ;;
+  resolve) IFS= read -r -d "" payload || true; usage_resolve "$HARNESS" "$payload" ;;
   get)     cmd_get "$ARG1" ;;
   refresh) cmd_refresh "$ARG1" ;;
   ingest)  cmd_ingest "$ARG1" ;;

@@ -52,7 +52,8 @@ uenv() {
 }
 reset() { rm -rf "$CACHE" "$T/urls" "$T/cookie" "$T/.config" "$T/.local"; }
 calls() { if [ -f "$T/urls" ]; then wc -l <"$T/urls" | tr -d ' '; else echo 0; fi; }
-field() { jq -r "$1" "$CACHE/cursor.json" 2>/dev/null; }
+CFILE=cursor.json
+field() { jq -r "$1" "$CACHE/$CFILE" 2>/dev/null; }
 write_auth() { # token → ~/.config/cursor/auth.json (com refreshToken, que o provider ignora)
   mkdir -p "$T/.config/cursor"
   printf '{"accessToken":"%s","refreshToken":"fake-refresh"}' "$1" >"$T/.config/cursor/auth.json"
@@ -98,8 +99,10 @@ if command -v sqlite3 >/dev/null 2>&1; then
   sqlite3 "$T/.config/Cursor/User/globalStorage/state.vscdb" \
     "CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB); INSERT INTO ItemTable VALUES ('cursorAuth/accessToken', '$TOK');"
   uenv "$AIU" refresh cursor >/dev/null
+  CFILE=cursor@app.json
   check "fallback state.vscdb: refresh ok" "true" "$(field .ok)"
   check "fallback state.vscdb: 2 chamadas" 2 "$(calls)"
+  CFILE=cursor.json
 else
   pass "sqlite3 ausente: fallback state.vscdb pulado"
 fi
