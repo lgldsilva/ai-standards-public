@@ -11,7 +11,7 @@ usage_render() {
   now=$(usage_now)
   line=$(jq -r --argjson now "$now" '
     def pad2: tostring | if length < 2 then "0" + . else . end;
-    def money: (. * 100 | round) as $c | "\($c / 100 | floor).\($c % 100 | pad2)";
+    def money: (if . < 0 then "-" else "" end) as $sg | ((if . < 0 then -. else . end) * 100 | round) as $c | "\($sg)\($c / 100 | floor).\($c % 100 | pad2)";
     def reset_txt:
       if . == null or . <= $now then ""
       else (. - $now) as $s
