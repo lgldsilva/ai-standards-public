@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# ai-usage — cota/saldo do provider ativo para as statuslines do ai-standards.
+#
+# Uso:
+#   ai-usage resolve [--harness H]          payload JSON em stdin → id canônico (ou nada)
+#   ai-usage get <id> [--json]              cache (dispara refresh em bg se velho); sem --json = segmento
+#   ai-usage refresh <id>                   síncrono: lock → fetch → jq → cache
+#   ai-usage ingest <id>                    stdin = headers de resposta (JSON, chaves minúsculas)
+#   ai-usage segment [--harness H] [--plain]  payload em stdin → segmento (vazio se nada)
+#
+# Fontes, da mais barata: nativa (payload) → cache passivo/ativo. Render nunca faz rede.
+#
+# CONTRATO DE PROVIDER (providers/<id>.sh + providers/<id>.jq [+ <id>.headers.jq])
+#   <id>.sh define:
+#     provider_kind   imprime "windows" ou "balance" (documental; TTLs saem do conteúdo do cache)
+#     provider_fetch  imprime o corpo cru da API em stdout. Exit 0 ok; 3 = sem credencial;
+#                     outro != 0 = erro. Nunca imprime/grava token; headers via
+#                     `printf '...' | usage_http URL` (curl -H @-).
+#   <id>.jq (include "norm";) recebe o corpo cru, --argjson now <epoch>, e emite
+#     {plan?, windows:[window("5h"; restante_pct; resets_at)...], balance?:{amount,currency}}
+#   <id>.headers.jq idem, mas a entrada é o objeto de headers (ingest, source "passive").
+#   Helpers (common.sh): usage_http URL [curl args], usage_cred_env VAR..., usage_cred_json FILE EXPR,
+#     usage_harness. norm.jq: to_epoch, label_from_minutes, clamp_pct, window($l;$pct;$reset).
+#   Env: AI_USAGE_CACHE_DIR, AI_USAGE_TTL_{WINDOWS,BALANCE,ERROR}, AI_USAGE_HTTP (stub de teste),
+#     AI_USAGE_HTTP_TIMEOUT, AI_USAGE_NO_BG, AI_USAGE_BG_SYNC, AI_USAGE_PROVIDERS_DIR
+#     (+ AI_USAGE_PROVIDERS_STRICT=1 só ele), AI_USAGE_NOW (testes), AI_STATUSLINE_USAGE_PROVIDER.
+#   Cache v1: {v,provider,source,fetched_at,ok,error,plan,windows[{label,remaining_pct,resets_at}],balance}
+
+set -uo pipefail
+
+USAGE_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+USAGE_ROOT="$(dirname "$USAGE_SELF")"
+USAGE_LIB="$USAGE_ROOT/lib"
+export USAGE_ROOT
+# shellcheck source=lib/common.sh disable=SC1091
+. "$USAGE_LIB/common.sh"
+# shellcheck source=lib/resolve.sh disable=SC1091
+. "$USAGE_LIB/resolve.sh"
+# shellcheck source=lib/render.sh disable=SC1091
+. "$USAGE_LIB/render.sh"
+
+# shellcheck disable=SC2016  # filtro jq, $ não é shell
+WRAP_JQ='{v: 1, provider: $p, source: $s, fetched_at: $now, ok: true, error: null,
+  plan: (.plan // $prev.plan // null),
+  windows: (if ((.windows // []) | length) > 0 then .windows else ($prev.windows // []) end),
+  balance: (.balance // $prev.balance // null)}'
+
+# parse_args: define HARNESS, PLAIN, JSON e ARGS (restantes)
+HARNESS="${AI_USAGE_HARNESS:-}" PLAIN="" JSONOUT=0 ARG1=""
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --harness) HARNESS="${2:-}"; shift ;;
+      --plain) PLAIN="--plain" ;;
+      --json) JSONOUT=1 ;;
+      *) [ -z "$ARG1" ] && ARG1=$1 ;;
+    esac
+    shift
+  done
+  export AI_USAGE_HARNESS="$HARNESS"
+}
+
+# erro: grava ok:false preservando último dado bom
+write_error() { # id code
+  local id=$1 prev
+  prev=$(cat "$(usage_cache_path "$id")" 2>/dev/null); [ -n "$prev" ] || prev=null
+  printf '%s' "$prev" | jq -c --arg p "$id" --arg e "$2" --argjson now "$(usage_now)" \
+    '. as $o | (if type == "object" then . else {} end) | {v: 1, provider: $p, source: (.source // "active"),
+     fetched_at: $now, ok: false, error: $e, plan: (.plan // null), windows: (.windows // []), balance: (.balance // null)}' \
+    2>/dev/null | usage_cache_write "$id"
+}
+
+# partial (stdin) → schema completo no cache
+write_ok() { # id source prev-json
+  jq -c --arg p "$1" --arg s "$2" --argjson now "$(usage_now)" --argjson prev "$3" "$WRAP_JQ" | usage_cache_write "$1"
+}
+
+run_fetch() { # pf  (subshell: não vaza funções do provider)
+  # shellcheck disable=SC1090
+  . "$1"; provider_fetch
+}
+
+cmd_refresh() {
+  local id=$1 pf jf body rc partial
+  usage_valid_id "$id" || exit 2
+  pf=$(usage_provider_file "$id" sh) || exit 0
+  usage_lock_acquire "$id" || exit 0
+  LOCK_ID=$id
+  trap 'usage_lock_release "$LOCK_ID"' EXIT
+  body=$(run_fetch "$pf" 2>/dev/null </dev/null); rc=$?
+  if [ "$rc" -eq 3 ]; then write_error "$id" nocred; return 0; fi
+  if [ "$rc" -ne 0 ] || [ -z "$body" ]; then write_error "$id" http; return 0; fi
+  jf="${pf%.sh}.jq"
+  partial=$(printf '%s' "$body" | jq -L "$USAGE_LIB" --argjson now "$(usage_now)" -f "$jf" 2>/dev/null) || partial=""
+  if [ -z "$partial" ] || ! printf '%s' "$partial" | write_ok "$id" active null; then
+    write_error "$id" parse
+  fi
+}
+
+cmd_ingest() {
+  local id=$1 jf headers partial prev
+  usage_valid_id "$id" || exit 2
+  jf=$(usage_provider_file "$id" headers.jq) || { cat >/dev/null; exit 0; }
+  headers=$(cat)
+  partial=$(printf '%s' "$headers" | jq -L "$USAGE_LIB" --argjson now "$(usage_now)" -f "$jf" 2>/dev/null) || exit 0
+  [ -n "$partial" ] || exit 0
+  prev=$(jq -c 'select(type == "object")' "$(usage_cache_path "$id")" 2>/dev/null); [ -n "$prev" ] || prev=null
+  printf '%s' "$partial" | write_ok "$id" passive "$prev"
+}
+
+cmd_get() {
+  local id=$1 f
+  usage_valid_id "$id" || exit 2
+  usage_provider_file "$id" sh >/dev/null || exit 0
+  usage_maybe_refresh "$id"
+  f=$(usage_cache_path "$id"); [ -s "$f" ] || exit 0
+  if [ "$JSONOUT" -eq 1 ]; then cat "$f"; else usage_render $PLAIN <"$f"; fi
+}
+
+cmd_segment() {
+  local payload id f native
+  payload=$(cat); [ -n "$payload" ] || exit 0
+  native=$(printf '%s' "$payload" | jq -L "$USAGE_LIB" --argjson now "$(usage_now)" -f "$USAGE_LIB/native.jq" 2>/dev/null)
+  if [ -n "$native" ]; then printf '%s' "$native" | usage_render $PLAIN; return 0; fi
+  id=$(usage_resolve "$HARNESS" "$payload"); [ -n "$id" ] || exit 0
+  usage_maybe_refresh "$id"
+  f=$(usage_cache_path "$id"); [ -s "$f" ] || exit 0
+  usage_render $PLAIN <"$f"
+}
+
+sub=${1:-}; [ $# -gt 0 ] && shift
+parse_args "$@"
+case "$sub" in
+  resolve) payload=$(cat); usage_resolve "$HARNESS" "$payload" ;;
+  get)     cmd_get "$ARG1" ;;
+  refresh) cmd_refresh "$ARG1" ;;
+  ingest)  cmd_ingest "$ARG1" ;;
+  segment) cmd_segment ;;
+  *) echo "uso: ai-usage {resolve|get|refresh|ingest|segment} ..." >&2; exit 2 ;;
+esac
