@@ -20,10 +20,19 @@ def claude_windows:
       | select(($x | type) == "object" and $x.used_percentage != null)
       | window($p[1]; 100 - ($x.used_percentage | tonumber? // 0); $x.resets_at) ];
 
+# Os buckets do agy vêm por família de modelo (`gemini-*` para Gemini, `3p-*` para
+# Claude/GPT-OSS); só os da família do modelo ativo valem. Sem modelo reconhecível,
+# todos (comportamento antigo).
 def antigravity_windows:
-  (.quota | if type == "object" then . else {} end)
-  | [ to_entries[]
-      | select((.value | type) == "object" and .value.remaining_fraction != null)
+  ([ (.quota | if type == "object" then . else {} end) | to_entries[]
+     | select((.value | type) == "object" and .value.remaining_fraction != null) ]) as $all
+  | ((.model | if type == "object" then "\(.id // "") \(.display_name // "")" else . end)
+     | if type == "string" then ascii_downcase else "" end) as $m
+  | (if ($m | test("gemini")) then "gemini-"
+     elif ($m | test("claude|gpt|opus|sonnet")) then "3p-"
+     else "" end) as $fam
+  | ([ $all[] | select($fam == "" or (.key | startswith($fam))) ]) as $sel
+  | [ (if ($sel | length) > 0 then $sel else $all end)[]
       | .value as $v
       | window(.key | key_label;
                ($v.remaining_fraction | tonumber? // 0) * 100;
