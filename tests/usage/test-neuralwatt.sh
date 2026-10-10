@@ -71,10 +71,10 @@ printf '%s' '{"balance":{"credits_remaining_usd":7.5},"subscription":{"plan":"pr
 reset_cache
 STUB_BODY="$SYN" uenv NEURALWATT_API_KEY="$KEY" "$AIU" refresh neuralwatt
 check "janelas: kWh 75% (reset = fim do período) e limite mensal 75% (rótulo mês)" \
-  '[{"label":"kWh","remaining_pct":75,"resets_at":1793491200},{"label":"mês","remaining_pct":75,"resets_at":null}]' \
+  '[{"label":"kWh","remaining_pct":75,"resets_at":1793491200},{"label":"mês","remaining_pct":75,"resets_at":null,"window_s":2592000}]' \
   "$(jq -c .windows "$CACHE/neuralwatt.json")"
 check "plano do subscription e saldo 7.5" "pro 7.5" "$(jq -r '[.plan, (.balance.amount | tostring)] | join(" ")' "$CACHE/neuralwatt.json")"
-check "get plain: kWh com reset, limite e saldo" "⏳ kWh 75% ↻22d · mês 75% 💰 \$7.50" \
+check "get plain: kWh com reset, limite e saldo" "⏳ kWh 25% ↻22d1h · mês 25% 💰 \$7.50" \
   "$(uenv NEURALWATT_API_KEY="$KEY" "$AIU" get neuralwatt --plain)"
 
 echo "== neuralwatt: edge (uso acima do limite, período desconhecido, subscription sem período) =="

@@ -99,8 +99,8 @@ check "get sem janela = segmento vazio" "" "$(STUB_OK="Authorization: token $TK_
 reset; home_cli "$TK_CLI"; body_quota 300 231 77
 STUB_OK="Authorization: token $TK_CLI" uenv "$AIU" refresh copilot
 check "premium: label mês, percent_remaining, resets_at do dia" \
-  "{\"label\":\"mês\",\"remaining_pct\":77,\"resets_at\":$RESET}" "$(cache_field '.windows[0]')"
-check "render: ⏳ mês 77% ↻21d" "⏳ mês 77% ↻21d" \
+  "{\"label\":\"mês\",\"remaining_pct\":77,\"resets_at\":$RESET,\"window_s\":2592000}" "$(cache_field '.windows[0]')"
+check "render: ⏳ mês 23% ↻21d12h" "⏳ mês 23% ↻21d12h" \
   "$(STUB_OK="Authorization: token $TK_CLI" uenv "$AIU" get copilot --plain)"
 
 reset; home_cli "$TK_CLI"; body_quota 300 90 null

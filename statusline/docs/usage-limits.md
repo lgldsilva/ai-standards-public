@@ -1,16 +1,17 @@
 # Provider usage limits
 
-The status line can show how much quota is left in the current provider's plan (for example a 5-hour or weekly window) and the remaining balance. The shared implementation lives in `statusline/usage/`: the `ai-usage` CLI, `lib/` (resolver, renderer, native mapping, cache) and `providers/` (one adapter per provider). It needs only bash, curl and jq.
+The status line can show how much of the current provider's plan quota is consumed (for example a 5-hour or weekly window) and the remaining balance. The shared implementation lives in `statusline/usage/`: the `ai-usage` CLI, `lib/` (resolver, renderer, native mapping, cache) and `providers/` (one adapter per provider). It needs only bash, curl and jq.
 
 ## What is shown
 
 ```
-⏳ 5h 77% ↻2h13 · sem 59%   💰 $12.34
+⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h   💰 $12.34
 ```
 
-- `⏳ 5h 77%`: remaining percentage of each window. `↻2h13` is the time until the first window resets: `↻45m` under an hour, `↻2h13` under a day, `↻3d` otherwise. Only the first window carries a reset time.
+- `⏳ 5h 23%`: consumed share of each window. The cache stores `remaining_pct`; the segment shows `100 - remaining_pct`, clamped to 0 to 100. Every window shows its own reset time: `↻45m` under an hour, `↻2h13` under a day, `↻3d4h` otherwise (`↻3d` when the hours are zero).
 - `💰 $12.34`: remaining balance. USD shows as `$`, CNY as `¥`, other currencies as `<amount> <CUR>`.
-- Colour follows the lowest remaining window: red below 20%, amber below 50%, green otherwise. The balance always uses its own colour.
+- Each window is coloured by consumption pace. `used = 1 - remaining/100`; `elapsed` is the fraction of the window already gone, from `window_s` (window length in seconds, optional in the cache) and `resets_at`. `used/elapsed` at or below `AI_USAGE_PACE_OK` (default `0.85`) is green (within budget), up to `1.0` is amber (on pace), above `1.0` is red (will run out before it renews). In the first 5% of a window the colour is green, or amber if more than half is already used. With 0% remaining the window is always red. Without `window_s` or `resets_at` the colour falls back to the remaining percentage (red below 20% remaining, amber below 50% remaining, green otherwise). The balance always uses its own colour.
+- Plain output (OpenCode, `--plain`) has no colour, so a red window gets `⚠` right after its percentage (`sem 88%⚠ ↻3d`, a window with 12% remaining). Green and amber windows get nothing.
 - `~` at the end: the most recent refresh failed, so the values are the last successful ones. Age alone does not add the marker.
 - Windows whose reset time has passed are dropped from the display.
 
@@ -105,6 +106,7 @@ These have no usable usage endpoint for an API key, so the status line shows not
 | `AI_USAGE_TTL_WINDOWS`, `AI_USAGE_TTL_BALANCE`, `AI_USAGE_TTL_ERROR` | TTLs in seconds (defaults 120, 300, 300). |
 | `AI_USAGE_HTTP_TIMEOUT` | Per-request curl timeout in seconds (default 5). |
 | `AI_USAGE_MAX_STALE` | Seconds old data may still be shown after errors (default 3600). |
+| `AI_USAGE_PACE_OK` | Pace ratio (used/elapsed) at or below which a window is green (default 0.85). |
 | `AI_STANDARDS_HOME` | Repository root that contains `statusline/usage/` (default `~/.config/ai-standards`). |
 | `AI_USAGE_PROVIDERS_DIR` | Extra provider directory, searched first. `AI_USAGE_PROVIDERS_STRICT=1` limits lookup to it. |
 | `ZAI_API_KEY`, `Z_AI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `OPENCODE_GO_API_KEY`, `OLLAMA_CLOUD_API_KEY`, `OLLAMA_API_KEY`, `DEEPINFRA_API_KEY`, `DEEPINFRA_TOKEN`, `NEURALWATT_API_KEY`, `GH_TOKEN`, `GITHUB_TOKEN`, `XAI_MANAGEMENT_KEY`, `XAI_TEAM_ID` | Credentials, read only. |

@@ -20,11 +20,11 @@
 #     {plan?, windows:[window("5h"; restante_pct; resets_at)...], balance?:{amount,currency}}
 #   <id>.headers.jq idem, mas a entrada é o objeto de headers (ingest, source "passive").
 #   Helpers (common.sh): usage_http URL [curl args], usage_cred_env VAR..., usage_cred_json FILE EXPR,
-#     usage_harness. norm.jq: to_epoch, label_from_minutes, clamp_pct, window($l;$pct;$reset).
+#     usage_harness. norm.jq: to_epoch, label_from_minutes, clamp_pct, window($l;$pct;$reset), window4($l;$pct;$reset;$window_s).
 #   Env: AI_USAGE_CACHE_DIR, AI_USAGE_TTL_{WINDOWS,BALANCE,ERROR}, AI_USAGE_HTTP (stub de teste),
 #     AI_USAGE_HTTP_TIMEOUT, AI_USAGE_NO_BG, AI_USAGE_BG_SYNC, AI_USAGE_PROVIDERS_DIR
 #     (+ AI_USAGE_PROVIDERS_STRICT=1 só ele), AI_USAGE_NOW (testes), AI_STATUSLINE_USAGE_PROVIDER.
-#   Cache v1: {v,provider,source,fetched_at,ok,error,plan,windows[{label,remaining_pct,resets_at}],balance}
+#   Cache v1: {v,provider,source,fetched_at,ok,error,plan,windows[{label,remaining_pct,resets_at,window_s?}],balance}
 
 set -uo pipefail
 

@@ -10,5 +10,7 @@ include "norm";
      then $p.used / $p.limit * 100
    else null end) as $used
 | if $used == null then error("cursor: sem percentual do plano") else . end
+| ((.billingCycleStart | to_epoch) as $s | (.billingCycleEnd | to_epoch) as $e
+   | if $s != null and $e != null and $e > $s then $e - $s else null end) as $ws
 | { plan: .membershipType,
-    windows: [ window("mês"; (100 - $used); .billingCycleEnd) ] }
+    windows: [ window4("mês"; (100 - $used); .billingCycleEnd; $ws // 2592000) ] }

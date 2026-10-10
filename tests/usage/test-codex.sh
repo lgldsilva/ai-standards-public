@@ -84,9 +84,9 @@ put_auth() {
 no_token_in_cache() { if grep -rqF "$TOKEN" "$CACHE" 2>/dev/null || grep -rqF "$PI_TOKEN" "$CACHE" 2>/dev/null; then echo leak; else echo clean; fi; }
 
 echo "== unidade: codex.jq / codex.headers.jq (sem rede) =="
-J_LOCAL='{"plan":"plus","windows":[{"label":"5h","remaining_pct":100,"resets_at":1791589231},{"label":"sem","remaining_pct":82,"resets_at":1792023906}]}'
-J_WHAM='{"plan":"plus","windows":[{"label":"5h","remaining_pct":99,"resets_at":1791607564},{"label":"sem","remaining_pct":81,"resets_at":1792023906}]}'
-J_HDR='{"windows":[{"label":"5h","remaining_pct":62,"resets_at":1791607564},{"label":"sem","remaining_pct":81,"resets_at":1792023906}]}'
+J_LOCAL='{"plan":"plus","windows":[{"label":"5h","remaining_pct":100,"resets_at":1791589231,"window_s":18000},{"label":"sem","remaining_pct":82,"resets_at":1792023906,"window_s":604800}]}'
+J_WHAM='{"plan":"plus","windows":[{"label":"5h","remaining_pct":99,"resets_at":1791607564,"window_s":18000},{"label":"sem","remaining_pct":81,"resets_at":1792023906,"window_s":604800}]}'
+J_HDR='{"windows":[{"label":"5h","remaining_pct":62,"resets_at":1791607564,"window_s":18000},{"label":"sem","remaining_pct":81,"resets_at":1792023906,"window_s":604800}]}'
 check "jq local (wrapper source=local)" "$J_LOCAL" \
   "$(jq -c '{source: "local", rate_limits: .payload.rate_limits}' "$LOCAL" | jq -c -L "$LIB" --argjson now "$NOW_FRESH" -f "$PROV/codex.jq")"
 check "jq wham (corpo cru)" "$J_WHAM" "$(jq -c -L "$LIB" --argjson now "$NOW_WHAM" -f "$PROV/codex.jq" "$FIX/codex-wham.json")"
@@ -101,7 +101,7 @@ out=$(uenv "$AIU" refresh codex; echo "rc=$?")
 check "refresh local rc 0" "rc=0" "$(printf '%s' "$out" | tail -n 1)"
 check "0 chamadas HTTP" 0 "$(calls)"
 check "cache: janelas do último evento (secundária 82, não 50)" "[true,null,\"plus\",[[\"5h\",100,1791589231],[\"sem\",82,1792023906]]]" "$(cache_summary)"
-check "segmento plain" "⏳ 5h 100% ↻1h00 · sem 82%" "$(uenv "$AIU" get codex --plain)"
+check "segmento plain" "⏳ 5h 0% ↻1h00 · sem 18% ↻5d1h" "$(uenv "$AIU" get codex --plain)"
 
 echo "== dias: hoje+7 incluídos, 8 ignorado =="
 reset_all; NOW="$NOW_FRESH"; put_rollout 7 "$LOCAL"
@@ -121,7 +121,7 @@ check "1 chamada HTTP" 1 "$(calls)"
 check "URL do wham" "https://chatgpt.com/backend-api/wham/usage" "$(head -n 1 "$STUB_LOG")"
 check "Authorization presente e correto (sem imprimir)" "token-ok" "$(sed -n 2p "$STUB_LOG")"
 check "cache: janelas do wham" "[true,null,\"plus\",[[\"5h\",99,1791607564],[\"sem\",81,1792023906]]]" "$(cache_summary)"
-check "segmento plain do wham" "⏳ 5h 99% ↻2h06 · sem 81%" "$(uenv "$AIU" get codex --plain)"
+check "segmento plain do wham" "⏳ 5h 1% ↻2h06 · sem 19% ↻4d21h" "$(uenv "$AIU" get codex --plain)"
 check "token fora do cache" "clean" "$(no_token_in_cache)"
 check "arquivo do cache 0600" "-rw-------" "$(ls -l "$CACHE/codex.json" | cut -c1-10)"
 check "dir do cache 0700" "drwx------" "$(ls -ld "$CACHE" | cut -c1-10)"
@@ -132,7 +132,7 @@ cp "$FIX/codex-wham.json" "$STUB_BODY"
 STUB_FAIL=1 uenv "$AIU" refresh codex
 check "tentou wham (1 chamada)" 1 "$(calls)"
 check "cache ok com parcial local" "[true,null,\"plus\",[[\"5h\",100,1791589231],[\"sem\",82,1792023906]]]" "$(cache_summary)"
-check "render descarta a janela 5h expirada" "⏳ sem 82% ↻4d" "$(uenv "$AIU" get codex --plain)"
+check "render descarta a janela 5h expirada" "⏳ sem 18% ↻4d21h" "$(uenv "$AIU" get codex --plain)"
 check "token fora do cache após falha" "clean" "$(no_token_in_cache)"
 
 echo "== wham 200 sem JSON esperado -> parcial local =="
@@ -147,7 +147,7 @@ reset_all; NOW="$NOW_WHAM"; put_rollout 0 "$LOCAL"
 uenv "$AIU" refresh codex
 check "sem HTTP" 0 "$(calls)"
 check "cache ok com parcial local" "true" "$(jq -r .ok "$CACHE/codex.json")"
-check "render sem janela expirada" "⏳ sem 82% ↻4d" "$(uenv "$AIU" get codex --plain)"
+check "render sem janela expirada" "⏳ sem 18% ↻4d21h" "$(uenv "$AIU" get codex --plain)"
 
 echo "== ambas expiradas -> wham =="
 reset_all; NOW="$NOW_WHAM"; put_rollout 0 "$(stale_local)"; put_auth

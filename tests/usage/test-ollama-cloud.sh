@@ -58,10 +58,10 @@ check "schema v1" \
   '{"v":1,"provider":"ollama-cloud","source":"active","fetched_at":1791597600,"ok":true,"error":null,"plan":null}' \
   "$(jq -c '{v,provider,source,fetched_at,ok,error,plan}' "$CACHE/ollama-cloud.json")"
 check "janela mês = included.balance_usd / allowance_usd (99,98% → 100), reset = period.until" \
-  '[{"label":"mês","remaining_pct":100,"resets_at":1794067931}]' \
+  '[{"label":"mês","remaining_pct":100,"resets_at":1794067931,"window_s":2678400}]' \
   "$(jq -c .windows "$CACHE/ollama-cloud.json")"
 check "purchased 0 → balance null (limpa)" "null" "$(jq -c .balance "$CACHE/ollama-cloud.json")"
-check "get plain" "⏳ mês 100% ↻28d" "$(iso "$EMPTY" OLLAMA_CLOUD_API_KEY="$K_ENV" "$AIU" get ollama-cloud --plain)"
+check "get plain" "⏳ mês 0% ↻28d14h" "$(iso "$EMPTY" OLLAMA_CLOUD_API_KEY="$K_ENV" "$AIU" get ollama-cloud --plain)"
 check "get não refaz a chamada (cache fresco)" 1 "$(calls)"
 check "chaves falsas fora do cache" "" \
   "$(grep -rl -e "$K_ENV" -e "$K_ENV2" -e "$K_OC" -e "$K_PI" "$CACHE" 2>/dev/null || true)"
@@ -71,7 +71,7 @@ reset_cache
 printf '%s' '{"included":{"balance_usd":1.25,"allowance_usd":2.5,"period":{"from":"2026-10-07T16:12:11.447566Z","until":"2026-11-07T16:12:11.447566Z"}},"purchased":{"balance_usd":25}}' >"$STUB_BODY"
 iso "$EMPTY" OLLAMA_CLOUD_API_KEY="$K_ENV" STUB_EXPECT="$K_ENV" "$AIU" refresh ollama-cloud
 check "saldo USD comprado normalizado" '{"amount":25,"currency":"USD"}' "$(jq -c .balance "$CACHE/ollama-cloud.json")"
-check "get plain: janela + saldo" "⏳ mês 50% ↻28d 💰 \$25.00" \
+check "get plain: janela + saldo" "⏳ mês 50%⚠ ↻28d14h 💰 \$25.00" \
   "$(iso "$EMPTY" OLLAMA_CLOUD_API_KEY="$K_ENV" "$AIU" get ollama-cloud --plain)"
 
 echo "== edge: plano legado (session/weekly, inline) =="
@@ -79,9 +79,9 @@ reset_cache
 printf '%s' '{"included":{"session":{"remaining_percent":75,"resets_at":"2026-10-10T05:00:00Z"},"weekly":{"remaining_percent":40,"resets_at":"2026-10-12T00:00:00Z"}},"purchased":{"balance_usd":0}}' >"$STUB_BODY"
 iso "$EMPTY" OLLAMA_CLOUD_API_KEY="$K_ENV" STUB_EXPECT="$K_ENV" "$AIU" refresh ollama-cloud
 check "session→sessão, weekly→sem; sem saldo" \
-  '[{"label":"sessão","remaining_pct":75,"resets_at":1791608400},{"label":"sem","remaining_pct":40,"resets_at":1791763200}]' \
+  '[{"label":"sessão","remaining_pct":75,"resets_at":1791608400},{"label":"sem","remaining_pct":40,"resets_at":1791763200,"window_s":604800}]' \
   "$(jq -c .windows "$CACHE/ollama-cloud.json")"
-check "get plain legado" "⏳ sessão 75% ↻3h00 · sem 40%" \
+check "get plain legado" "⏳ sessão 25% ↻3h00 · sem 60% ↻1d22h" \
   "$(iso "$EMPTY" OLLAMA_CLOUD_API_KEY="$K_ENV" "$AIU" get ollama-cloud --plain)"
 
 echo "== edge: sem allowance e sem compra → sem segmento =="

@@ -56,12 +56,12 @@ check "schema v1 (plan do data.level)" \
   '{"v":1,"provider":"zai","source":"active","fetched_at":1791597764,"ok":true,"error":null,"plan":"pro"}' \
   "$(jq -c '{v,provider,source,fetched_at,ok,error,plan}' "$CACHE/zai.json")"
 check "janelas: curta → longa, restante = 100 - percentage" \
-  '[{"label":"5h","remaining_pct":91,"resets_at":1791605138},{"label":"sem","remaining_pct":56,"resets_at":1792072128},{"label":"mcp","remaining_pct":91,"resets_at":1792461824}]' \
+  '[{"label":"5h","remaining_pct":91,"resets_at":1791605138,"window_s":18000},{"label":"sem","remaining_pct":56,"resets_at":1792072128,"window_s":604800},{"label":"mcp","remaining_pct":91,"resets_at":1792461824,"window_s":2592000}]' \
   "$(jq -c .windows "$CACHE/zai.json")"
 check "sem saldo" "null" "$(jq -c .balance "$CACHE/zai.json")"
-check "get plain" "⏳ 5h 91% ↻2h02 · sem 56% · mcp 91%" \
+check "get plain" "⏳ 5h 9% ↻2h02 · sem 44%⚠ ↻5d11h · mcp 9% ↻10d" \
   "$(iso "$EMPTY" ZAI_API_KEY="$K_ENV" "$AIU" get zai --plain)"
-check "segment por payload (cache fresco, sem HTTP)" "⏳ 5h 91% ↻2h02 · sem 56% · mcp 91%" \
+check "segment por payload (cache fresco, sem HTTP)" "⏳ 5h 9% ↻2h02 · sem 44%⚠ ↻5d11h · mcp 9% ↻10d" \
   "$(printf '{"provider":"zai"}' | iso "$EMPTY" ZAI_API_KEY="$K_ENV" AI_USAGE_NO_BG=1 "$AIU" segment --harness pi --plain)"
 check "get/segment sem refresh extra" 1 "$(calls)"
 check "chaves falsas fora do cache" "" \
@@ -103,7 +103,7 @@ SYN='{"code":200,"success":true,"data":{"level":null,"limits":[
  {"type":"TOKENS_LIMIT","unit":6,"number":1,"nextResetTime":1792072128983},
  {"type":"TOKENS_LIMIT","unit":6,"number":1,"percentage":120,"nextResetTime":"2026-10-15T13:48:48Z"}]}}'
 check "CREDIT/unidade desconhecida/sem percentage ignorados; clamp; ISO; rótulo mês; plan null" \
-  '{"plan":null,"windows":[{"label":"5h","remaining_pct":100,"resets_at":1791605138},{"label":"sem","remaining_pct":0,"resets_at":1792072128},{"label":"mês","remaining_pct":50,"resets_at":1792461824}]}' \
+  '{"plan":null,"windows":[{"label":"5h","remaining_pct":100,"resets_at":1791605138,"window_s":18000},{"label":"sem","remaining_pct":0,"resets_at":1792072128,"window_s":604800},{"label":"mês","remaining_pct":50,"resets_at":1792461824,"window_s":2592000}]}' \
   "$(printf '%s' "$SYN" | jq -c -L "$ROOT/lib" --argjson now "$NOW" -f "$ROOT/providers/zai.jq")"
 if printf '{"code":500,"success":false}' | jq -L "$ROOT/lib" --argjson now "$NOW" -f "$ROOT/providers/zai.jq" >/dev/null 2>&1; then
   fail "resposta success=false deve falhar no jq"

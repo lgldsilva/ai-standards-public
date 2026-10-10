@@ -49,8 +49,24 @@ def clamp_pct:
 # Texto seguro para o terminal: sem controles C0/DEL/C1 (nem ESC), truncado em $n caracteres.
 def safe_text($n): (. // "") | tostring | explode | map(select(. >= 32 and . != 127 and (. < 128 or . > 159))) | .[0:$n] | implode;
 
-# Janela canônica: {label, remaining_pct (0-100 inteiro), resets_at (epoch|null)}.
+# Duração (s) pelo rótulo: 5h, dia, sem, mês, <n>h, <n>d. Desconhecido → null.
+def label_window_s:
+  if type != "string" then null
+  elif . == "5h" then 18000 elif . == "dia" then 86400
+  elif . == "sem" then 604800 elif . == "mês" then 2592000
+  elif test("^[0-9]+h$") then (.[0:-1] | tonumber) * 3600
+  elif test("^[0-9]+d$") then (.[0:-1] | tonumber) * 86400
+  else null end;
+
+# Janela canônica: {label, remaining_pct (0-100 inteiro), resets_at (epoch|null), window_s? (s)}.
+# window_s (duração da janela) só aparece quando conhecido; $window_s inválido/≤0 vira null.
+def window4($label; $remaining_pct; $resets_at; $window_s):
+  ($window_s | (tonumber? // null) | if . != null and . > 0 then floor else null end) as $ws
+  | { label: ($label | safe_text(8)),
+      remaining_pct: ($remaining_pct | (tonumber? // null) | clamp_pct),
+      resets_at: ($resets_at | to_epoch) }
+    + (if $ws != null then { window_s: $ws } else {} end);
+
+# window sem duração explícita: deriva do rótulo.
 def window($label; $remaining_pct; $resets_at):
-  { label: ($label | safe_text(8)),
-    remaining_pct: ($remaining_pct | (tonumber? // null) | clamp_pct),
-    resets_at: ($resets_at | to_epoch) };
+  window4($label; $remaining_pct; $resets_at; ($label | label_window_s));

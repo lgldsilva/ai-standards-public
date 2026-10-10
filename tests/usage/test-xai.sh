@@ -161,7 +161,7 @@ check "janela mensal: mês, restante 73, reset = fim do período" "mês 73 18013
   "$(cget '.windows[0]|[.label,.remaining_pct,.resets_at]|map(tostring)|join(" ")')"
 check "saldo prepaidBalance 1446 centavos = 14.46 USD" "14.46 USD" \
   "$(cget '.balance|[.amount,.currency]|map(tostring)|join(" ")')"
-check "segmento" "⏳ mês 73% ↻15d 💰 \$14.46" "$(seg)"
+check "segmento" "⏳ mês 27% ↻15d16h 💰 \$14.46" "$(seg)"
 if leaks "$CACHE" "$ARGV" "$LOG" || printf '%s' "$out" | grep -qF "$FAKE_GROK"; then fail "token vazou (cache/argv/log/saída)"; else pass "token fora do cache, argv, log e saída"; fi
 check "auth.json da fonte não foi regravado (sem refresh)" "$before" "$(sum "$H/.grok/auth.json")"
 
@@ -173,7 +173,7 @@ check "fixture real: janela sem 42 (58% usado), reset = fim do currentPeriod" "s
   "$(cget '.windows[0]|[.label,.remaining_pct,.resets_at]|map(tostring)|join(" ")')"
 check "fixture real: plan null (sem subscriptionTier)" "null" "$(cget '.plan')"
 check "fixture real: sem saldo (prepaidBalance 0, sem management)" "null" "$(cget '.balance|tojson')"
-check "fixture real: segmento semanal ↻3h00" "⏳ sem 42% ↻3h00" "$(seg)"
+check "fixture real: segmento semanal ↻3h00" "⏳ sem 58% ↻3h00" "$(seg)"
 
 scenario semanal-top-level
 grok_auth "2027-01-15T10:00:00Z"; WANT_B="$FAKE_GROK"
@@ -182,7 +182,7 @@ aiu refresh xai
 check "semanal top-level: rótulo sem, restante 10" "sem 10 1800003600" \
   "$(cget '.windows[0]|[.label,.remaining_pct,.resets_at]|map(tostring)|join(" ")')"
 check "prepaidBalance negativo = ausente (sem saldo)" "null" "$(cget '.balance|tojson')"
-check "segmento semanal com reset em horas" "⏳ sem 10% ↻1h00" "$(seg)"
+check "segmento semanal com reset em horas" "⏳ sem 90% ↻1h00" "$(seg)"
 
 scenario sem-dados
 grok_auth "2027-01-15T10:00:00Z"; WANT_B="$FAKE_GROK"
@@ -240,7 +240,7 @@ BODY_B="$FIX/xai-synthetic-monthly.json"
 aiu refresh xai
 check "grok expirado: cai para pi válido (token do pi)" "billing auth=ok xh=ok" "$(cat "$LOG")"
 check "grok expirado + pi válido: cache da conta pi (xai@pi.json)" "xai@pi.json" "$(tagfiles)"
-check "conta pi: segmento lê xai@pi.json" "⏳ mês 73% ↻15d 💰 \$14.46" "$(seg)"
+check "conta pi: segmento lê xai@pi.json" "⏳ mês 27% ↻15d16h 💰 \$14.46" "$(seg)"
 
 scenario ordem-default
 grok_auth "2027-01-15T10:00:00Z"; oauth_auth ".pi/agent/auth.json" 1800003600000 "$FAKE_PI"; WANT_B="$FAKE_GROK"
@@ -283,25 +283,25 @@ check "conta reflete a fonte usada: xai@opencode.json" "xai@opencode.json" "$(ta
 echo "== xai.jq (mapeamento direto) =="
 jx() { jq -c -L "$LIB" --argjson now "$NOW" -f "$J"; }
 check "fixture real (currentPeriod WEEKLY): sem 42, reset = fim, sem plano nem saldo" \
-  "{\"plan\":null,\"windows\":[{\"label\":\"sem\",\"remaining_pct\":42,\"resets_at\":$REAL_END}],\"balance\":null}" \
+  "{\"plan\":null,\"windows\":[{\"label\":\"sem\",\"remaining_pct\":42,\"resets_at\":$REAL_END,\"window_s\":604800}],\"balance\":null}" \
   "$(jq -c -L "$LIB" --argjson now "$REAL_CLOCK" -f "$J" < "$FIX/xai.json")"
 check "fixture sintética mensal (config + currentPeriod)" \
-  '{"plan":"SuperGrok","windows":[{"label":"mês","remaining_pct":73,"resets_at":1801353600}],"balance":{"amount":14.46,"currency":"USD"}}' \
+  '{"plan":"SuperGrok","windows":[{"label":"mês","remaining_pct":73,"resets_at":1801353600,"window_s":2592000}],"balance":{"amount":14.46,"currency":"USD"}}' \
   "$(jx < "$FIX/xai-synthetic-monthly.json")"
 check "sem currentPeriod: rótulo cota, reset null" \
   '{"plan":null,"windows":[{"label":"cota","remaining_pct":95,"resets_at":null}],"balance":null}' \
   "$(printf '%s' '{"creditUsagePercent":5}' | jx)"
 check "uso acima de 100 limita em 0" \
-  '{"plan":null,"windows":[{"label":"sem","remaining_pct":0,"resets_at":1799366400}],"balance":null}' \
+  '{"plan":null,"windows":[{"label":"sem","remaining_pct":0,"resets_at":1799366400,"window_s":604800}],"balance":null}' \
   "$(printf '%s' '{"config":{"creditUsagePercent":150,"currentPeriod":{"start":"2027-01-01T00:00:00Z","end":"2027-01-08T00:00:00Z"}}}' | jx)"
 check "type MONTHLY vence a duração semanal" \
-  '{"plan":null,"windows":[{"label":"mês","remaining_pct":90,"resets_at":1799366400}],"balance":null}' \
+  '{"plan":null,"windows":[{"label":"mês","remaining_pct":90,"resets_at":1799366400,"window_s":604800}],"balance":null}' \
   "$(printf '%s' '{"config":{"creditUsagePercent":10,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_MONTHLY","start":"2027-01-01T00:00:00Z","end":"2027-01-08T00:00:00Z"}}}' | jx)"
 check "type DAILY vence a duração mensal" \
-  '{"plan":null,"windows":[{"label":"dia","remaining_pct":90,"resets_at":1801353600}],"balance":null}' \
+  '{"plan":null,"windows":[{"label":"dia","remaining_pct":90,"resets_at":1801353600,"window_s":2592000}],"balance":null}' \
   "$(printf '%s' '{"config":{"creditUsagePercent":10,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_DAILY","start":"2027-01-01T00:00:00Z","end":"2027-01-31T00:00:00Z"}}}' | jx)"
 check "type desconhecido cai para a duração (30 d = mês)" \
-  '{"plan":null,"windows":[{"label":"mês","remaining_pct":90,"resets_at":1801353600}],"balance":null}' \
+  '{"plan":null,"windows":[{"label":"mês","remaining_pct":90,"resets_at":1801353600,"window_s":2592000}],"balance":null}' \
   "$(printf '%s' '{"config":{"creditUsagePercent":10,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_UNSPECIFIED","start":"2027-01-01T00:00:00Z","end":"2027-01-31T00:00:00Z"}}}' | jx)"
 check "prepaidBalance {} = sem saldo" "null" \
   "$(printf '%s' '{"config":{"creditUsagePercent":10,"prepaidBalance":{}}}' | jx | jq -c '.balance')"

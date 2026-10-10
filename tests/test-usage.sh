@@ -59,7 +59,7 @@ check "to_epoch offset -0300 com frações" 1800000000 "$(nj '"2027-01-15T05:00:
 check "to_epoch null/lixo" "null null" "$(nj '[(null | to_epoch), ("abc" | to_epoch)] | map(tostring) | join(" ")')"
 check "labels" "5h dia sem mês mês 2h 3d" "$(nj '[300,1440,10080,43200,"monthly",120,4320] | map(label_from_minutes) | join(" ")')"
 check "clamp_pct" "0 100 77" "$(nj '[-5, 130, 76.6] | map(clamp_pct) | join(" ")')"
-check "window()" '{"label":"5h","remaining_pct":77,"resets_at":1800000000}' "$(nj 'window("5h"; "77"; 1800000000000) | tojson')"
+check "window()" '{"label":"5h","remaining_pct":77,"resets_at":1800000000,"window_s":18000}' "$(nj 'window("5h"; "77"; 1800000000000) | tojson')"
 
 echo "== resolver =="
 for i in zai kimi deepseek openrouter claude codex copilot xai cursor; do : >"$PROV/$i.sh"; done
@@ -119,22 +119,27 @@ seg() { # payload [VAR=val...]
 }
 # payload montado fora de $(...) : bash 3.2 estraga \" aninhado em "$(...)" com chaves
 RL_P="{\"rate_limits\":{\"five_hour\":{\"used_percentage\":23,\"resets_at\":$((NOW + 7980))},\"seven_day\":{\"used_percentage\":41,\"resets_at\":$((NOW + 300000))}}}"
-check "Claude rate_limits used 23 -> 5h 77%" "⏳ 5h 77% ↻2h13 · sem 59%" "$(seg "$RL_P")"
+check "Claude rate_limits used 23 -> 5h 23%" "⏳ 5h 23% ↻2h13 · sem 41% ↻3d11h" "$(seg "$RL_P")"
 check "Claude cor verde por padrão" "1" "$(printf '%s' "{\"rate_limits\":{\"five_hour\":{\"used_percentage\":23}}}" | uenv "$AIU" segment --harness claude | grep -c $'\033\\[38;5;121m')"
 check "Claude <20% vermelho" "1" "$(printf '%s' '{"rate_limits":{"five_hour":{"used_percentage":90}}}' | uenv "$AIU" segment | grep -c $'\033\\[38;5;203m')"
 check "Claude 60% restante âmbar<50" "1" "$(printf '%s' '{"rate_limits":{"five_hour":{"used_percentage":60}}}' | uenv "$AIU" segment | grep -c $'\033\\[38;5;215m')"
 out=$(seg "{\"plan_tier\":\"pro\",\"email\":\"segredo@example.com\",\"quota\":{\"weekly_requests\":{\"remaining_fraction\":0.42,\"reset_in_seconds\":7200},\"gemini-pro\":{\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-15T10:00:00.000Z\"}}}")
-check "Antigravity quota" "⏳ sem 42% ↻2h00 · gemini-p 90%" "$out"
+check "Antigravity quota" "⏳ sem 58% ↻2h00 · gemini-p 10% ↻2h00" "$out"
+# agy agrupa buckets por família (gemini-* / 3p-*): só os do modelo ativo, mesmo além do 3º.
+out=$(seg "{\"model\":{\"id\":\"Gemini 3.8 Flash (High)\",\"display_name\":\"Gemini 3.8 Flash (High)\"},\"quota\":{\"3p-5h\":{\"remaining_fraction\":1,\"reset_in_seconds\":18000},\"3p-weekly\":{\"remaining_fraction\":1,\"reset_in_seconds\":604800},\"gemini-5h\":{\"remaining_fraction\":0.97,\"reset_in_seconds\":15000},\"gemini-weekly\":{\"remaining_fraction\":0.5887,\"reset_in_seconds\":286620}}}")
+check "Antigravity: família gemini (4º bucket incluído)" "⏳ 5h 3% ↻4h10 · sem 41% ↻3d7h" "$out"
+out=$(seg "{\"model\":{\"id\":\"Claude Sonnet 4.6\"},\"quota\":{\"3p-5h\":{\"remaining_fraction\":1,\"reset_in_seconds\":18000},\"3p-weekly\":{\"remaining_fraction\":1,\"reset_in_seconds\":604800},\"gemini-5h\":{\"remaining_fraction\":0.97,\"reset_in_seconds\":15000},\"gemini-weekly\":{\"remaining_fraction\":0.5887,\"reset_in_seconds\":286620}}}")
+check "Antigravity: família 3p para Claude/GPT" "⏳ 5h 0% ↻5h00 · sem 0% ↻7d" "$out"
 case "$out" in *segredo*|*@*) fail "email vazou" ;; *) pass "email nunca impresso" ;; esac
 RL_P="{\"rate_limits\":{\"five_hour\":{\"used_percentage\":23,\"resets_at\":$((NOW - 10))},\"seven_day\":{\"used_percentage\":41}}}"
-check "janela passada descartada (nativa)" "⏳ sem 59%" "$(seg "$RL_P")"
+check "janela passada descartada (nativa)" "⏳ sem 41%" "$(seg "$RL_P")"
 check "nada para payload sem dado" "" "$(seg '{"model":{"id":"x"}}')"
 
 echo "== cache / refresh =="
 PL='{"provider":"dummy"}'
 dseg() { printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy DUMMY_API_KEY=SECRET-TOKEN-123 AI_USAGE_BG_SYNC="${BGSYNC:-1}" "$@" "$AIU" segment --harness pi --plain; }
 reset_cache; body 77 $((NOW + 7980))
-check "primeiro segment faz refresh e renderiza" "⏳ 5h 77% ↻2h13 · sem 59%" "$(dseg)"
+check "primeiro segment faz refresh e renderiza" "⏳ 5h 23% ↻2h13 · sem 41%⚠ ↻4d15h" "$(dseg)"
 check "1 chamada HTTP" 1 "$(calls)"
 check "cache fresco: sem novo refresh" 1 "$( dseg >/dev/null; calls)"
 perm=$(ls -ld "$CACHE" | cut -c1-10); check "dir do cache 0700" "drwx------" "$perm"
@@ -143,7 +148,7 @@ if grep -rq "SECRET-TOKEN-123" "$CACHE"; then fail "token encontrado no cache"; 
 check "schema v1" '{"v":1,"provider":"dummy","source":"active","fetched_at":1800000000,"ok":true,"error":null,"plan":"pro"}' \
   "$(jq -c '{v,provider,source,fetched_at,ok,error,plan}' "$CACHE/dummy.json")"
 check "get --json" dummy "$(uenv DUMMY_API_KEY=k "$AIU" get dummy --json | jq -r .provider)"
-check "get sem --json = segmento" "⏳ 5h 77% ↻2h13 · sem 59%" "$(uenv DUMMY_API_KEY=k "$AIU" get dummy --plain)"
+check "get sem --json = segmento" "⏳ 5h 23% ↻2h13 · sem 41%⚠ ↻4d15h" "$(uenv DUMMY_API_KEY=k "$AIU" get dummy --plain)"
 
 echo "-- stale + lock"
 NOW=$((NOW + 130)) # janelas vencidas (TTL 120)
@@ -163,13 +168,13 @@ check "TTL por env" "$(calls)" "$( AI_USAGE_TTL_WINDOWS=9999 dseg >/dev/null; ca
 echo "-- erro / backoff / dado antigo"
 NOW=$((NOW + 130)); c0=$(calls)
 out=$(STUB_FAIL=1 dseg)
-check "erro HTTP mantém último dado com ~" "⏳ 5h 65% ↻2h10 · sem 59%~" "$out"
+check "erro HTTP mantém último dado com ~" "⏳ 5h 35% ↻2h10 · sem 41%⚠ ↻4d15h~" "$out"
 check "cache registra erro" "false http" "$(jq -r '[.ok, .error] | join(" ")' "$CACHE/dummy.json")"
 NOW=$((NOW + 100)); STUB_FAIL=1 dseg >/dev/null
 check "backoff de erro: sem nova chamada em 100s" "$((c0 + 1))" "$(calls)"
 NOW=$((NOW + 250)); body 50 $((NOW + 3000)); dseg >/dev/null
 check "após backoff tenta de novo e recupera" "true" "$(jq -r .ok "$CACHE/dummy.json")"
-check "recuperado sem ~" "⏳ 5h 50% ↻50m · sem 59%" "$(dseg)"
+check "recuperado sem ~" "⏳ 5h 50% ↻50m · sem 41%⚠ ↻4d15h" "$(dseg)"
 
 echo "-- nocred"
 reset_cache; body 77 $((NOW + 7980))
@@ -184,7 +189,7 @@ echo "-- ingest passivo"
 reset_cache
 echo '{"x-dummy-remaining":"40","x-dummy-reset":"'$((NOW + 3600 * 3))'"}' | uenv "$AIU" ingest dummy
 check "ingest grava source passive" "passive 40" "$(jq -r '[.source, .windows[0].remaining_pct] | join(" ")' "$CACHE/dummy.json")"
-check "ingest segmento" "⏳ 5h 40% ↻3h00" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 "$AIU" segment --plain)"
+check "ingest segmento" "⏳ 5h 60%⚠ ↻3h00" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 "$AIU" segment --plain)"
 echo '{}' | uenv "$AIU" ingest dummy; check "ingest sem dado: no-op" "passive" "$(jq -r .source "$CACHE/dummy.json")"
 echo '{"a":1}' | uenv "$AIU" ingest naoexiste; check "ingest provider desconhecido: no-op" "ok" "$([ ! -e "$CACHE/naoexiste.json" ] && echo ok)"
 
@@ -194,7 +199,7 @@ printf '{"v":1,"provider":"dummy","source":"active","fetched_at":%s,"ok":true,"e
   "$NOW" "$((NOW - 5))" "$((NOW + 3 * 86400))" >"$CACHE/dummy.json"
 chmod 600 "$CACHE/dummy.json"
 sg() { printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 "$AIU" segment "$@"; }
-check "janela passada descartada + saldo" "⏳ sem 30% ↻3d 💰 \$12.30" "$(sg --plain | strip)"
+check "janela passada descartada + saldo" "⏳ sem 70% ↻3d 💰 \$12.30" "$(sg --plain | strip)"
 check "plain sem ANSI" "0" "$(sg --plain | grep -c $'\033')"
 check "colorido tem ANSI (âmbar <50)" "1" "$(sg | grep -c $'\033\\[38;5;215m')"
 for cur in "CNY:¥12.30" "EUR:12.30 EUR"; do
@@ -205,6 +210,48 @@ printf '{"v":1,"provider":"dummy","source":"active","fetched_at":%s,"ok":true,"e
 check "só saldo" "💰 \$0.50" "$(sg --plain)"
 printf '{"v":1,"provider":"dummy","fetched_at":%s,"ok":false,"error":"nocred","windows":[],"balance":null}' "$NOW" >"$CACHE/dummy.json"
 check "erro sem dado: vazio" "" "$(sg --plain)"
+
+echo "-- ritmo de consumo (cor por janela, reset em todas)"
+pcache() { # janelas-json
+  printf '{"v":1,"provider":"dummy","source":"active","fetched_at":%s,"ok":true,"error":null,"plan":null,"windows":%s,"balance":null}' "$NOW" "$1" >"$CACHE/dummy.json"
+}
+HALF=$((NOW + 9000))   # metade da janela de 5h decorrida
+colr() { sg | grep -o $'\033\\[38;5;\\(121\\|215\\|203\\)m[^\033]*' | sed $'s/\033\\[38;5;121m/G:/; s/\033\\[38;5;215m/A:/; s/\033\\[38;5;203m/R:/' | tr '\n' '|'; }
+reset_cache; mkdir -p "$CACHE"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":60,\"resets_at\":$HALF,\"window_s\":18000}]"
+check "ritmo verde (usou 40% com 50% decorrido)" "G:5h 40% ↻2h30|" "$(colr)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":50,\"resets_at\":$HALF,\"window_s\":18000}]"
+check "ritmo amarelo (usou 50% com 50% decorrido)" "A:5h 50% ↻2h30|" "$(colr)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":30,\"resets_at\":$HALF,\"window_s\":18000}]"
+check "ritmo vermelho (usou 70% com 50% decorrido)" "R:5h 70% ↻2h30|" "$(colr)"
+check "plain: vermelho ganha ⚠ após o percentual" "⏳ 5h 70%⚠ ↻2h30" "$(sg --plain)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":60,\"resets_at\":$HALF,\"window_s\":18000}]"
+check "plain: verde sem ⚠" "⏳ 5h 40% ↻2h30" "$(sg --plain)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":50,\"resets_at\":$HALF,\"window_s\":18000}]"
+check "plain: amarelo sem ⚠" "⏳ 5h 50% ↻2h30" "$(sg --plain)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":60,\"resets_at\":$HALF,\"window_s\":18000}]"
+check "AI_USAGE_PACE_OK=0.9 mantém verde (ratio 0.8)" "1" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 AI_USAGE_PACE_OK=0.9 "$AIU" segment | grep -c $'\033\\[38;5;121m5h')"
+check "AI_USAGE_PACE_OK=0.7 rebaixa para amarelo (ratio 0.8)" "1" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 AI_USAGE_PACE_OK=0.7 "$AIU" segment | grep -c $'\033\\[38;5;215m5h')"
+check "AI_USAGE_PACE_OK inválido: usa 0.85" "1" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 AI_USAGE_PACE_OK=abc "$AIU" segment | grep -c $'\033\\[38;5;121m5h')"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":30,\"resets_at\":$((NOW + 100)),\"window_s\":0}]"
+check "window_s inválido: cai para restante (30% => âmbar)" "A:5h 70% ↻1m|" "$(colr)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":15,\"resets_at\":$HALF}]"
+check "sem window_s: restante <20% => vermelho" "R:5h 85% ↻2h30|" "$(colr)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":80,\"resets_at\":null,\"window_s\":18000}]"
+check "sem resets_at: restante >=50% => verde" "G:5h 20%|" "$(colr)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":80,\"resets_at\":$((NOW + 17900)),\"window_s\":18000},{\"label\":\"sem\",\"remaining_pct\":40,\"resets_at\":$((NOW + 604000)),\"window_s\":604800}]"
+check "janela inicial (<5% decorrido): verde até 50% usado; âmbar acima" "G:5h 20% ↻4h58|A:sem 60% ↻6d23h|" "$(colr)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":0,\"resets_at\":$((NOW + 100)),\"window_s\":18000}]"
+check "restante 0 => vermelho sempre" "R:5h 100% ↻1m|" "$(colr)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":77,\"resets_at\":$((NOW + 7980)),\"window_s\":18000},{\"label\":\"sem\",\"remaining_pct\":59,\"resets_at\":$((NOW + 3 * 86400 + 4 * 3600)),\"window_s\":604800}]"
+check "reset em todas as janelas; ↻3d4h" "⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h" "$(sg --plain)"
+check "cada janela com cor própria e separador dim" "1" "$(sg | grep -c $'\033\\[38;5;121m5h 23% ↻2h13\033\\[0m\033\\[38;5;244m · \033\\[0m\033\\[38;5;')"
+pcache "[{\"label\":\"sem\",\"remaining_pct\":59,\"resets_at\":$((NOW + 3 * 86400)),\"window_s\":604800},{\"label\":\"dia\",\"remaining_pct\":90,\"resets_at\":$((NOW + 2700))}]"
+check "formatos: ↻3d (sem 0h) e ↻45m" "⏳ sem 41% ↻3d · dia 10% ↻45m" "$(sg --plain)"
+pcache "[{\"label\":\"5h\",\"remaining_pct\":91,\"resets_at\":$((NOW + 7980))}]"
+check "remaining_pct 91 exibe o consumido: 5h 9%" "⏳ 5h 9% ↻2h13" "$(sg --plain)"
+check "norm: window() deriva window_s do rótulo" "18000 86400 604800 2592000 7200 259200 null" "$(nj '[window("5h";1;null),window("dia";1;null),window("sem";1;null),window("mês";1;null),window("2h";1;null),window("3d";1;null),window("x";1;null)] | map(.window_s | tostring) | join(" ")')"
+check "norm: window4 explícito vence o rótulo; inválido omite" '{"label":"sem","remaining_pct":1,"resets_at":null,"window_s":100}|{"label":"sem","remaining_pct":1,"resets_at":null}' "$(nj '[window4("sem";1;null;100), window4("sem";1;null;-5)] | map(tojson) | join("|")')"
 
 echo "-- timing (cache quente)"
 reset_cache; mkdir -p "$CACHE"
@@ -242,10 +289,10 @@ mkcache() { # fetched_at data_at ok
     "$1" "$2" "$3" >"$CACHE/dummy.json"
 }
 mkcache "$NOW" "$((NOW - 600))" false
-check "erro com dado de 10 min: mostra com ~" "⏳ 5h 40%~" "$(sg --plain)"
+check "erro com dado de 10 min: mostra com ~" "⏳ 5h 60%~" "$(sg --plain)"
 mkcache "$NOW" "$((NOW - 4000))" false
 check "erro com dado > 3600 s: nada" "" "$(sg --plain)"
-check "AI_USAGE_MAX_STALE ajustável" "⏳ 5h 40%~" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 AI_USAGE_MAX_STALE=9000 "$AIU" segment --plain)"
+check "AI_USAGE_MAX_STALE ajustável" "⏳ 5h 60%~" "$(printf '%s' "$PL" | uenv AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_NO_BG=1 AI_USAGE_MAX_STALE=9000 "$AIU" segment --plain)"
 reset_cache; body 77 $((NOW + 7980)); dseg >/dev/null
 d0=$(jq -r .data_at "$CACHE/dummy.json")
 NOW=$((NOW + 500)); STUB_FAIL=1 dseg >/dev/null
@@ -313,7 +360,7 @@ check "arquivos: acct@pi.json e acct.json (tag inválida → default)" "acct.jso
 echo '{"x-dummy-remaining":"20","x-dummy-reset":"'$((NOW + 3600))'"}' | acr ingest acct --harness pi
 check "ingest com harness pi grava o mesmo arquivo que o pi lê" "passive 20" "$(jq -r '[.source, .windows[0].remaining_pct] | join(" ")' "$CACHE/acct@pi.json")"
 check "default intocado pelo ingest do pi" "active" "$(jq -r .source "$CACHE/acct.json")"
-check "segment do pi lê acct@pi.json" "⏳ 5h 20% ↻1h00" "$(printf '{"provider":"acct"}' | env -i PATH="$PATH" HOME="$T" AI_USAGE_CACHE_DIR="$CACHE" AI_USAGE_PROVIDERS_DIR="$PROV" AI_USAGE_NOW="$NOW" AI_USAGE_NO_BG=1 AI_STATUSLINE_USAGE_PROVIDER=acct "$AIU" segment --harness pi --plain)"
+check "segment do pi lê acct@pi.json" "⏳ 5h 80% ↻1h00" "$(printf '{"provider":"acct"}' | env -i PATH="$PATH" HOME="$T" AI_USAGE_CACHE_DIR="$CACHE" AI_USAGE_PROVIDERS_DIR="$PROV" AI_USAGE_NOW="$NOW" AI_USAGE_NO_BG=1 AI_STATUSLINE_USAGE_PROVIDER=acct "$AIU" segment --harness pi --plain)"
 
 echo "== tests/usage/test-*.sh =="
 for t in "$DIR"/usage/test-*.sh; do

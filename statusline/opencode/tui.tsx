@@ -43,6 +43,12 @@ function formatCost(value: unknown): string {
   return `$${amount.replace(/0+$/, "").replace(/\.$/, "")}`
 }
 
+// ui.model.current() is {providerID, modelID, variant} in v2; older hosts exposed `id`.
+function modelOf(current: any): string {
+  const id = current?.modelID ?? current?.id
+  return typeof id === "string" ? id : ""
+}
+
 export default Plugin.define({
   id: "ai-standards.statusline",
   setup(context) {
@@ -60,7 +66,7 @@ export default Plugin.define({
         const p = (context.data.session as any).get?.(sessionID)?.model?.providerID
         if (typeof p === "string" && p) return p
       } catch {}
-      const id = typeof current?.id === "string" ? current.id : ""
+      const id = modelOf(current)
       return id.includes("/") ? id.split("/")[0] : ""
     }
 
@@ -77,7 +83,7 @@ export default Plugin.define({
         if (branch) parts.push(`⎇ ${branch}`)
 
         const current = context.ui.model.current() as any
-        const model = current?.id
+        const model = modelOf(current)
         if (model) parts.push(`🤖 ${model}`)
 
         if (sessionID) {
