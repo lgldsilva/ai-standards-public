@@ -319,6 +319,13 @@ c0=$(calls); uenv AI_USAGE_BG=1 AI_STATUSLINE_USAGE_PROVIDER=dummy DUMMY_API_KEY
 check "refresh em bg re-checa frescor sob o lock" "$c0" "$(calls)"
 uenv AI_STATUSLINE_USAGE_PROVIDER=dummy DUMMY_API_KEY=k "$AIU" refresh dummy
 check "refresh manual força" "$((c0 + 1))" "$(calls)"
+# harness que mata o grupo de processos da statusline ao terminar (ex.: Grok): o refresh em
+# background precisa estar em outra sessão, senão morre com o lock na mão e o cache congela.
+reset_cache; body 77 $((NOW + 7980)); NOW=$((NOW + 1))
+( set -m; ( BGSYNC=0 dseg >/dev/null; kill -KILL 0 ) & wait ) 2>/dev/null
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f "$CACHE/dummy.json" ] && [ ! -d "$CACHE/dummy.lock" ] && break; sleep 0.25; done
+check "refresh em bg sobrevive ao kill do grupo do harness" 1 "$(calls)"
+check "lock liberado após kill do grupo" "no" "$([ -d "$CACHE/dummy.lock" ] && echo yes || echo no)"
 
 echo "-- prev: plan/balance (chave ausente preserva, null limpa)"
 cat >"$PROV/pp.sh" <<'EOS'

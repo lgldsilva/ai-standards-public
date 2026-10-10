@@ -174,9 +174,28 @@ usage_spawn_refresh() { # key id
     AI_USAGE_LOCK_HELD=1 AI_USAGE_BG=1 "$USAGE_SELF" refresh "$2" >/dev/null 2>&1 </dev/null
     USAGE_REFRESHED=1
   else
-    (AI_USAGE_LOCK_HELD=1 AI_USAGE_BG=1 nohup "$USAGE_SELF" refresh "$2" >/dev/null 2>&1 </dev/null &)
+    AI_USAGE_LOCK_HELD=1 AI_USAGE_BG=1 usage_detach "$USAGE_SELF" refresh "$2" >/dev/null 2>&1 </dev/null
   fi
   return 0
+}
+
+# Sessão própria para o refresh: alguns harnesses (ex.: Grok) matam o grupo de processos
+# da statusline ao terminar; no mesmo grupo o filho morria com o lock na mão e o cache
+# nunca atualizava. Double-fork síncrono: só retorna depois que o neto já está em outra
+# sessão (sem corrida com o kill). perl (Linux e macOS) → setsid -f → nohup &.
+usage_detach() {
+  if [ -x /usr/bin/perl ]; then
+    /usr/bin/perl -MPOSIX -e '
+      my $p = fork; exit 1 unless defined $p;
+      if ($p) { waitpid($p, 0); exit 0 }
+      POSIX::setsid(); $SIG{HUP} = "IGNORE";
+      my $q = fork; POSIX::_exit(0) if !defined $q || $q;
+      exec @ARGV or POSIX::_exit(127);' "$@"
+  elif command -v setsid >/dev/null 2>&1; then
+    setsid -f "$@"
+  else
+    nohup "$@" &
+  fi
 }
 
 # --- helpers para providers ---
