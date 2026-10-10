@@ -95,6 +95,22 @@ check "host desconhecido -> nada" "" "$(res claude '{}' ANTHROPIC_BASE_URL=http:
 check "provider não implementado -> nada" "" "$(printf '{}' | env -i PATH="$PATH" HOME="$T" AI_USAGE_PROVIDERS_STRICT=1 AI_USAGE_PROVIDERS_DIR="$T/vazio" "$AIU" resolve --harness claude)"
 cp "$FIX/providers/dummy."* "$PROV/"
 check "dummy via AI_USAGE_PROVIDERS_DIR" dummy "$(res pi '{"provider":"dummy"}' AI_STATUSLINE_USAGE_PROVIDER=dummy)"
+# providers reais do repo (sem AI_USAGE_PROVIDERS_DIR): o resolver só emite ids com providers/<id>.sh
+resr() { # harness payload
+  local h=$1 p=$2
+  printf '%s' "$p" | env -i PATH="$PATH" HOME="$T" "$AIU" resolve --harness "$h"
+}
+check "opencode-go por id (pi)" opencode-go "$(resr pi '{"provider":"opencode-go"}')"
+check "opencode-go por id (opencode)" opencode-go "$(resr opencode '{"provider":"opencode-go"}')"
+check "ollama-cloud por id" ollama-cloud "$(resr pi '{"provider":"ollama-cloud"}')"
+check "ollama-cloud por host base_url ollama.com" ollama-cloud "$(resr pi '{"model":{"base_url":"https://ollama.com/v1"}}')"
+check "deepinfra por id" deepinfra "$(resr pi '{"provider":"deepinfra"}')"
+check "deepinfra por host api.deepinfra.com" deepinfra "$(resr pi '{"model":{"base_url":"https://api.deepinfra.com/v1/openai"}}')"
+check "neuralwatt por id" neuralwatt "$(resr pi '{"provider":"neuralwatt"}')"
+check "neuralwatt por host api.neuralwatt.com" neuralwatt "$(resr pi '{"model":{"base_url":"https://api.neuralwatt.com/v1"}}')"
+check "opencode (Zen) com base opencode.ai/zen/v1 -> nada" "" "$(resr opencode '{"provider":"opencode","model":{"base_url":"https://opencode.ai/zen/v1"}}')"
+check "host opencode.ai sem adapter -> nada" "" "$(resr opencode '{"model":{"base_url":"https://opencode.ai/zen/v1"}}')"
+check "ollama local com base owner.com.br:11434 -> nada" "" "$(resr pi '{"provider":"ollama","model":{"base_url":"http://ollama.example.com:11434/v1"}}')"
 
 echo "== native =="
 seg() { # payload [VAR=val...]

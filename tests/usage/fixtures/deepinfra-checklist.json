@@ -1,0 +1,19 @@
+{
+  "billing_address": false,
+  "billing_type": "balance",
+  "email": true,
+  "last_checked": 1791585211,
+  "limit": null,
+  "overdue_invoices": 0.0,
+  "payment_method": false,
+  "payment_method_info": null,
+  "recent": 0.0,
+  "scoped_credits": [],
+  "stripe_balance": 0.0,
+  "suspend_reason": "balance",
+  "suspended": true,
+  "topup": false,
+  "topup_amount": 0,
+  "topup_failed": false,
+  "topup_threshold": 0
+}

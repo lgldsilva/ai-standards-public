@@ -1,0 +1,15 @@
+{
+  "initial_month": "2026.07",
+  "months": [
+    {
+      "interval": {
+        "fr": 1790838000000,
+        "to": 1793516399999
+      },
+      "invoice_id": "INVALID",
+      "items": [],
+      "period": "2026.10",
+      "total_cost": 0
+    }
+  ]
+}
