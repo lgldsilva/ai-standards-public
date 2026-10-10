@@ -5,6 +5,7 @@ import { createSignal } from "solid-js"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { formatUsage } from "./usage-format.ts"
+import { baseRates, formatModelPrice } from "./price-format.ts"
 import { createUsageSource } from "./usage-source.ts"
 
 function cacheTTL(): string {
@@ -70,6 +71,23 @@ export default Plugin.define({
       return id.includes("/") ? id.split("/")[0] : ""
     }
 
+    // Price of the selected model from the host catalog (USD per 1M tokens), the same
+    // list the built-in footer reads. Never throws: a missing API just hides the segment.
+    function priceOf(sessionID: string | undefined, current: any): string {
+      try {
+        const providerID = providerOf(sessionID, current)
+        const modelID = modelOf(current)
+        if (!providerID || !modelID) return ""
+        const models = (context.data as any).location.model.list(location)
+        const record = Array.isArray(models)
+          ? models.find((m: any) => m?.providerID === providerID && m?.id === modelID)
+          : undefined
+        return formatModelPrice(baseRates(record?.cost))
+      } catch {
+        return ""
+      }
+    }
+
     const slot = context.ui.slot({
       append: "prompt.footer.status",
       render: ({ sessionID }) => {
@@ -85,6 +103,8 @@ export default Plugin.define({
         const current = context.ui.model.current() as any
         const model = modelOf(current)
         if (model) parts.push(`🤖 ${model}`)
+        const price = model ? priceOf(sessionID, current) : ""
+        if (price) parts.push(price)
 
         if (sessionID) {
           const cost = formatCost(context.data.session.cost(sessionID))

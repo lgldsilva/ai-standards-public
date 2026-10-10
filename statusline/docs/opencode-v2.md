@@ -6,6 +6,10 @@ The renderer uses the documented CLI plugin APIs for location/VCS data, model se
 
 Cache TTL comes from `AI_STATUSLINE_CACHE_TTL` or the recognized Claude cache variables inherited by OpenCode. It represents configured duration, not time remaining.
 
+## Model price
+
+The footer shows the selected model's list price right after the model name (`🤖 minimax-m3  |  🏷 $0.30/$1.20`, USD per 1M input/output tokens). `tui.tsx` takes the untiered `cost` entry of the selected model from `context.data.location.model.list()`, the host's model catalog, so it needs no network call and suits OpenCode Go's dollar-based quotas. Free models and models without cost data show no segment. Formatting lives in the pure `price-format.ts` (2 decimals, up to 3 below $0.10); test with `node --test price-format.test.ts`.
+
 ## Usage segment
 
 The footer also shows plan usage (`⏳ 5h 23% ↻2h13 · sem 41%`, `💰 $12.34`; each percentage is the consumed share of its window) for the current model's provider. `usage-source.ts` resolves the provider id through `statusline/usage/ai-usage resolve` (provider from the selected model, `baseURL` from `opencode.json`, and only the auth type from `auth.json`, never the secrets) and reads `ai-usage get <id> --json` asynchronously with a 2 s timeout, on model/provider change and every 60 s; render only reads the cached result. Formatting lives in the pure `usage-format.ts` (same rules as `usage/lib/render.sh`, `~` suffix when stale); test with `node --test usage-format.test.ts`.
