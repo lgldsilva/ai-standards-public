@@ -13,6 +13,10 @@ export LC_NUMERIC=C
 
 input=$(cat)
 [ -z "$input" ] && exit 0
+# Diagnóstico opt-in: grava o último payload recebido (pode conter e-mail/ids; arquivo 0600).
+if [ -n "${AI_STATUSLINE_DEBUG_PAYLOAD:-}" ]; then
+  ( umask 077; printf '%s\n' "$input" > "$AI_STATUSLINE_DEBUG_PAYLOAD" ) 2>/dev/null || true
+fi
 
 eval "$(
   echo "$input" | jq -r '

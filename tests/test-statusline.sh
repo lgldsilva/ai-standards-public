@@ -429,4 +429,18 @@ else
   pass "off skips the ai-usage call (renderer does not spawn it)"
 fi
 
+# Test: opt-in payload dump (diagnóstico), 0600, nos dois renderers
+dump_ok=1
+for r in "$SL_CMD" "$SL_CURSOR"; do
+  dump="$(mktemp -u "${TMPDIR:-/tmp}/sl-dump.XXXXXX")"
+  printf '%s' '{"model":{"display_name":"dump"},"cwd":"/tmp"}' | AI_STATUSLINE_DEBUG_PAYLOAD="$dump" bash "$r" >/dev/null 2>&1
+  { [ -f "$dump" ] && grep -q '"dump"' "$dump" && [ -z "$(find "$dump" -perm -044 2>/dev/null)" ]; } || dump_ok=0
+  rm -f "$dump"
+done
+if [ "$dump_ok" -eq 1 ]; then
+  pass "AI_STATUSLINE_DEBUG_PAYLOAD dumps the payload privately (both renderers)"
+else
+  fail "AI_STATUSLINE_DEBUG_PAYLOAD dump missing or not private"
+fi
+
 exit $FAILED

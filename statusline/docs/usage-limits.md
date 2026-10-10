@@ -35,7 +35,7 @@ Cheapest source first:
 | Codex CLI | Native footer items `five-hour-limit`, `weekly-limit` | Codex draws them itself; the shared segment is not used. The Codex adapter serves pi's OAuth route. |
 | Copilot CLI | Native `footer.showQuota` plus the Copilot adapter in the segment | `showQuota` is set only when the key is absent. Token-billed accounts show nothing. |
 | Gemini CLI | Native footer `quota` item | Part of Gemini's derived default footer when `ui.footer.items` is unset; sync writes nothing. |
-| Grok CLI | xAI adapter | Pending validation (see limitations); empty for now. |
+| Grok CLI | xAI adapter | SuperGrok weekly window (`sem`); balance only through the management-API fallback. See [grok-cli.md](~/.config/ai-standards/statusline/docs/grok-cli.md). |
 | Kimi Code | Kimi adapter | Pending; empty for now. |
 | pi | Passive headers plus the active route (provider, base URL, OAuth or API key) | Headers go to `ai-usage ingest`; the route picks the adapter. |
 | Cursor CLI | Cursor adapter | Monthly plan percentage. |
@@ -61,6 +61,7 @@ Only the resolved provider is queried. There is no fan-out.
 | `codex` | `openai`, `openai-codex`, `chatgpt` | Local `rollout-*.jsonl` under `$CODEX_HOME/sessions` (last 8 days), else `GET https://chatgpt.com/backend-api/wham/usage` | pi `openai-codex` (pi harness only), then `$CODEX_HOME/auth.json` (default `~/.codex`) | windows | Undocumented |
 | `copilot` | `github-copilot` | `GET https://api.github.com/copilot_internal/user` | First that answers: `~/.copilot/config.json` tokens, `~/.config/github-copilot/apps.json`, pi and OpenCode `github-copilot.refresh`, `GH_TOKEN` or `GITHUB_TOKEN`, `gh auth token` | windows | Undocumented |
 | `cursor` | `cursor-acp` | `GET https://cursor.com/api/usage-summary` with a session cookie, checked first against `https://cursor.com/api/auth/me` | `~/.config/cursor/auth.json` `accessToken` (`XDG_CONFIG_HOME`), then Cursor's `state.vscdb` (needs `sqlite3`) | windows | Undocumented |
+| `xai` | `grok` | `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits`; fallback `GET https://management-api.x.ai/v1/billing/teams/<team>/prepaid/balance` | Grok CLI `~/.grok/auth.json` (`GROK_HOME`), then the pi and OpenCode OAuth entries; the fallback needs `XAI_MANAGEMENT_KEY` and `XAI_TEAM_ID` | windows, balance (fallback) | Undocumented |
 
 Only DeepSeek and OpenRouter have official APIs. The rest rely on endpoints the vendors do not document and may change them without notice. A changed response makes the refresh fail, and the last good values stay on screen with `~`.
 
@@ -88,20 +89,20 @@ Only DeepSeek and OpenRouter have official APIs. The rest rely on endpoints the 
 | `AI_USAGE_MAX_STALE` | Seconds old data may still be shown after errors (default 3600). |
 | `AI_STANDARDS_HOME` | Repository root that contains `statusline/usage/` (default `~/.config/ai-standards`). |
 | `AI_USAGE_PROVIDERS_DIR` | Extra provider directory, searched first. `AI_USAGE_PROVIDERS_STRICT=1` limits lookup to it. |
-| `ZAI_API_KEY`, `Z_AI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `GH_TOKEN`, `GITHUB_TOKEN` | Credentials, read only. |
+| `ZAI_API_KEY`, `Z_AI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `GH_TOKEN`, `GITHUB_TOKEN`, `XAI_MANAGEMENT_KEY`, `XAI_TEAM_ID` | Credentials, read only. |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GROK_HOME`, `XDG_CONFIG_HOME` | Relocate the harness credential files. |
 
 ## Security
 
 - Tokens are read from credential files or the environment and are never written to the cache, logged, or placed in a process argument list. Headers travel on curl's stdin (`-H @-`).
 - No OAuth refresh, and nothing is written to a credential file. The harness owns its credentials.
-- An expired token counts as absent. Claude and Cursor (and Codex on pi's account) check the recorded expiry locally, treating tokens within 60 s of expiry as expired so the next credential source is tried. Codex and Copilot send the stored token and rely on the server to reject it. Either way the segment is hidden.
+- An expired token counts as absent. Claude, Cursor and xAI (and Codex on pi's account) check the recorded expiry locally, treating tokens within 60 s of expiry as expired so the next credential source is tried. Claude, xAI and Codex on pi's account leave a missing or unreadable expiry to the server. Codex and Copilot send the stored token and rely on the server to reject it. Either way the segment is hidden.
 - Rendering never touches the network.
 
 ## Limitations
 
 - **Kimi**: no adapter yet. The Kimi usage endpoint returned `{}` for the available API key, and the Kimi Code OAuth token was expired, so the response shape is unverified. It needs a fresh login to validate.
-- **xAI (Grok)**: adapter pending validation, because every local OAuth token was expired during testing. It is not shipped in this change, so Grok CLI shows nothing until it is.
+- **xAI (Grok)**: the billing endpoint is reverse-engineered, not an official API, and may change without notice. It reports one window, the SuperGrok weekly period, labelled `sem` from `currentPeriod.type`, and its end is the reset time. The management-API balance is used only when the billing call fails or no billing token is found, and only with `XAI_MANAGEMENT_KEY` and `XAI_TEAM_ID` set. A positive `prepaidBalance` from billing is shown as the balance.
 - **Copilot**: accounts on token-based billing have no premium-request quota. The adapter then reports no window, so nothing is shown.
 - **OpenRouter**: the balance comes from `/credits`. If that call fails, `/key` supplies `limit_remaining`, but only when the key has a limit. Unlimited keys show no balance.
 - **Cursor**: uses the headline `totalPercentUsed` of the plan. On-demand and team spend are ignored.
