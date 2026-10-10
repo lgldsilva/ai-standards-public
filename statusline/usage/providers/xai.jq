@@ -20,7 +20,7 @@ def cents: (if type == "object" then .val else . end) | num;
    else null end) as $usd
 | (($cfg.subscriptionTier // .subscriptionTier) | if type == "string" and . != "" then . else null end) as $plan
 | (($p.type | label_from_minutes) // ($mins | label_from_minutes) // "cota") as $label
-| [ if $used != null then window($label; 100 - $used; $end) else empty end ] as $w
+| [ if $used != null then window4($label; 100 - $used; $end; (if $mins != null then $mins * 60 else ($label | label_window_s) end)) else empty end ] as $w
 | if ($w | length) == 0 and $usd == null then empty
   else { plan: $plan, windows: $w,
          balance: (if $usd == null then null else {amount: $usd, currency: "USD"} end) }

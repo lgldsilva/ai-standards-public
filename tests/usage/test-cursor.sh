@@ -64,7 +64,7 @@ setup_ok() { reset; write_auth "$TOK"; uenv "$AIU" refresh cursor >/dev/null; }
 echo "== mapeamento (fixture real) =="
 mp() { jq -c -L "$LIB" --argjson now "$NOW" -f "$JQF"; }
 check "plano pro + janela mês 56% (100 - totalPercentUsed 44.2)" \
-  '{"plan":"pro","windows":[{"label":"mês","remaining_pct":56,"resets_at":'"$RESET"'}]}' \
+  '{"plan":"pro","windows":[{"label":"mês","remaining_pct":56,"resets_at":'"$RESET"',"window_s":2592000}]}' \
   "$(mp <"$FIX/cursor.json")"
 check "fallback: média auto/api (20,40 → 70%)" "70" \
   "$(printf '%s' '{"billingCycleEnd":"2026-10-11T22:22:24Z","individualUsage":{"plan":{"autoPercentUsed":20,"apiPercentUsed":40}}}' | mp | jq -r '.windows[0].remaining_pct')"
@@ -125,7 +125,7 @@ check "corpo sem percentual → parse" "false parse" "$(field '[.ok, .error] | j
 
 echo "== render =="
 setup_ok
-check "get --plain: segmento" "⏳ mês 56% ↻1d" "$(uenv "$AIU" get cursor --plain)"
+check "get --plain: segmento" "⏳ mês 44% ↻1d10h" "$(uenv "$AIU" get cursor --plain)"
 reset
 check "sem credencial: segmento vazio" "" "$(uenv "$AIU" get cursor --plain)"
 

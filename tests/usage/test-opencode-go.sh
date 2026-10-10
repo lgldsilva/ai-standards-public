@@ -58,10 +58,10 @@ check "schema v1" \
   '{"v":1,"provider":"opencode-go","source":"active","fetched_at":1791597600,"ok":true,"error":null,"plan":null}' \
   "$(jq -c '{v,provider,source,fetched_at,ok,error,plan}' "$CACHE/opencode-go.json")"
 check "janelas: rolling→5h, weekly→sem, monthly→mês; restante = 100 - percent" \
-  '[{"label":"5h","remaining_pct":95,"resets_at":1791606201},{"label":"sem","remaining_pct":90,"resets_at":1791763200},{"label":"mês","remaining_pct":93,"resets_at":1793126862}]' \
+  '[{"label":"5h","remaining_pct":95,"resets_at":1791606201,"window_s":18000},{"label":"sem","remaining_pct":90,"resets_at":1791763200,"window_s":604800},{"label":"mês","remaining_pct":93,"resets_at":1793126862,"window_s":2592000}]' \
   "$(jq -c .windows "$CACHE/opencode-go.json")"
 check "sem saldo" "null" "$(jq -c .balance "$CACHE/opencode-go.json")"
-check "get plain" "⏳ 5h 95% ↻2h23 · sem 90% · mês 93%" \
+check "get plain" "⏳ 5h 5% ↻2h23 · sem 10% ↻1d22h · mês 7% ↻17d16h" \
   "$(iso "$EMPTY" OPENCODE_GO_API_KEY="$K_ENV" "$AIU" get opencode-go --plain)"
 check "get não refaz a chamada (cache fresco)" 1 "$(calls)"
 check "chaves falsas fora do cache" "" \
@@ -72,7 +72,7 @@ reset_cache
 printf '%s' '{"usage":{"rolling":{"status":"ok","percent":120,"resetsAt":"2026-10-10T04:23:21.000Z"},"weekly":{"status":"ok","percent":33.4,"resetsAt":"2026-10-12T00:00:00.000Z"}}}' >"$STUB_BODY"
 iso "$EMPTY" OPENCODE_GO_API_KEY="$K_ENV" STUB_EXPECT="$K_ENV" "$AIU" refresh opencode-go
 check "clamp (120% → 0 restante), arredondamento (66.6 → 67), mês omitido" \
-  '[{"label":"5h","remaining_pct":0,"resets_at":1791606201},{"label":"sem","remaining_pct":67,"resets_at":1791763200}]' \
+  '[{"label":"5h","remaining_pct":0,"resets_at":1791606201,"window_s":18000},{"label":"sem","remaining_pct":67,"resets_at":1791763200,"window_s":604800}]' \
   "$(jq -c .windows "$CACHE/opencode-go.json")"
 
 echo "== edge: resposta sem usage =="

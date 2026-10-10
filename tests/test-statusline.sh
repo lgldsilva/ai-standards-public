@@ -336,15 +336,15 @@ PLAIN_PAYLOAD='{"model":{"display_name":"Claude Sonnet"},"workspace":{"current_d
 
 # Test 18: native Claude rate_limits render as the last group, on one line
 out=$(printf '%s' "$RL_PAYLOAD" | bash "$CLAUDE_HOME/statusline-command.sh")
-if echo "$out" | grep -q "5h 77%" && echo "$out" | grep -q "sem 59%" && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ]; then
-  pass "statusline-command: Claude rate_limits -> usage segment (5h 77%, sem 59%, 1 line)"
+if echo "$out" | grep -q "5h 23%" && echo "$out" | grep -q "sem 41%" && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ]; then
+  pass "statusline-command: Claude rate_limits -> usage segment (5h 23%, sem 41%, 1 line)"
 else
   fail "statusline-command: Claude rate_limits usage segment missing (got: $out)"
 fi
 
 # Test 19: AI_STATUSLINE_USAGE_PROVIDER=off hides the segment, native rate_limits included
 out=$(printf '%s' "$RL_PAYLOAD" | AI_STATUSLINE_USAGE_PROVIDER=off bash "$CLAUDE_HOME/statusline-command.sh")
-if echo "$out" | grep -q "Sonnet" && ! echo "$out" | grep -q "5h 77%" && ! echo "$out" | grep -q "⏳"; then
+if echo "$out" | grep -q "Sonnet" && ! echo "$out" | grep -q "5h 23%" && ! echo "$out" | grep -q "⏳"; then
   pass "statusline-command: AI_STATUSLINE_USAGE_PROVIDER=off hides native usage"
 else
   fail "statusline-command: off did not hide usage (got: $out)"
@@ -369,7 +369,7 @@ out_cu=$(cat << 'JSON' | AI_STATUSLINE_USAGE_PROVIDER=dummy AI_USAGE_PROVIDERS_D
   "context_window": { "context_window_size": 200000, "used_percentage": 10 } }
 JSON
 )
-if echo "$out_sl" | grep -q "5h 77%" && echo "$out_cu" | grep -q "5h 77%"; then
+if echo "$out_sl" | grep -q "5h 23%" && echo "$out_cu" | grep -q "5h 23%"; then
   pass "statusline-command + statusline-cursor: cached dummy provider segment shown"
 else
   fail "dummy cache segment missing (sl: $out_sl | cursor: $out_cu)"
@@ -382,7 +382,7 @@ out_cu=$(cat << 'JSON' | AI_STANDARDS_HOME=/nonexistent bash "$SL_CURSOR" 2>&1
   "context_window": { "context_window_size": 200000, "used_percentage": 10 } }
 JSON
 )
-if [ "$rc" = 0 ] && echo "$out" | grep -q "Sonnet" && ! echo "$out" | grep -q "5h 77%" \
+if [ "$rc" = 0 ] && echo "$out" | grep -q "Sonnet" && ! echo "$out" | grep -q "5h 23%" \
    && echo "$out_cu" | grep -q "10%"; then
   pass "renderers print normally when ai-usage is missing"
 else

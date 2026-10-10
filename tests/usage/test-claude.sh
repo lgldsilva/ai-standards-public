@@ -76,20 +76,20 @@ cache_field() { jq -r "$1" "$CACHE/claude.json"; }
 echo "== mapeamento (fixture real + headers) =="
 out=$(jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.jq" "$FIX/claude.json")
 check "fixture: 5h 23% usado → 77%; sem 16% → 84%" \
-  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791607199},{"label":"sem","remaining_pct":84,"resets_at":1791928799}]}' "$out"
+  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791607199,"window_s":18000},{"label":"sem","remaining_pct":84,"resets_at":1791928799,"window_s":604800}]}' "$out"
 out=$(jq '.seven_day=null | .seven_day_opus={utilization:40,resets_at:"2026-10-13T21:59:59Z"} | .seven_day_sonnet={utilization:55.5,resets_at:"2026-10-14T10:00:00+00:00"}' "$FIX/claude.json" \
   | jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.jq")
 check "seven_day null → sem pela modelo-específica mais restritiva (sonnet 55.5% → 45%)" \
-  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791607199},{"label":"sem","remaining_pct":45,"resets_at":1791972000}]}' "$out"
+  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791607199,"window_s":18000},{"label":"sem","remaining_pct":45,"resets_at":1791972000,"window_s":604800}]}' "$out"
 out=$(echo '{"five_hour":null,"seven_day":null,"extra_usage":null}' | jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.jq")
 check "corpo sem janelas → saída vazia (core grava parse, não ok)" "" "$out"
 out=$(jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.headers.jq" "$FIX/claude-headers.json")
 check "headers: fração 0.23 → 5h 77%; 0.16 → sem 84%" \
-  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791604800},{"label":"sem","remaining_pct":84,"resets_at":1791856800}]}' "$out"
+  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791604800,"window_s":18000},{"label":"sem","remaining_pct":84,"resets_at":1791856800,"window_s":604800}]}' "$out"
 out=$(echo '{"anthropic-ratelimit-unified-5h-utilization":"23","anthropic-ratelimit-unified-5h-reset":"1791604800"}' \
   | jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.headers.jq")
 check "headers: escala 0-100 (23) também → 77%" \
-  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791604800}]}' "$out"
+  '{"windows":[{"label":"5h","remaining_pct":77,"resets_at":1791604800,"window_s":18000}]}' "$out"
 out=$(echo '{"anthropic-ratelimit-unified-5h-utilization":"1","anthropic-ratelimit-unified-7d-utilization":"0.01"}' \
   | jq -c -L "$LIB" --argjson now "$NOW" -f "$ROOT/providers/claude.headers.jq" | jq -c '[.windows[].remaining_pct]')
 check "headers: 1 = 100% usado (fração) → 0%; 0.01 → 99%" '[0,99]' "$out"
@@ -103,7 +103,7 @@ check "refresh ok grava schema v1 (active)" "true active" "$(cache_field '[.ok, 
 check "Bearer do Claude Code + anthropic-beta via stdin" "auth-claude beta-ok" "$(log)"
 check "token nunca em argv" "none" "$(grep -q argv-leak "$T/log" 2>/dev/null && echo leak || echo none)"
 check "1 chamada HTTP" 1 "$(calls)"
-check "segmento plain (5h 77%, sem 84%)" "⏳ 5h 77% ↻2h39 · sem 84%" "$(uenv "$AIU" get claude --plain)"
+check "segmento plain (5h 23%, sem 16%)" "⏳ 5h 23% ↻2h39 · sem 16% ↻3d19h" "$(uenv "$AIU" get claude --plain)"
 check "get com cache fresco: sem nova chamada" 1 "$(calls)"
 if grep -rqs 'FAKE-' "$CACHE"; then fail "token vazou para o cache"; else pass "token fora do cache"; fi
 check "arquivo do cache 0600" "-rw-------" "$(ls -l "$CACHE/claude.json" | cut -c1-10)"
@@ -173,7 +173,7 @@ uenv "$AIU" ingest claude <"$FIX/claude-headers.json"
 check "ingest grava source passive com 77/84" "passive 77 84" \
   "$(cache_field '[.source, .windows[0].remaining_pct, .windows[1].remaining_pct] | join(" ")')"
 check "ingest sem chamada HTTP" 0 "$(calls)"
-check "ingest segmento (cache fresco, ↻2h00)" "⏳ 5h 77% ↻2h00 · sem 84%" "$(uenv "$AIU" get claude --plain)"
+check "ingest segmento (cache fresco, ↻2h00)" "⏳ 5h 23% ↻2h00 · sem 16% ↻3d" "$(uenv "$AIU" get claude --plain)"
 check "get após ingest fresco: ainda sem HTTP" 0 "$(calls)"
 reset
 uenv "$AIU" ingest claude <<<'{}'

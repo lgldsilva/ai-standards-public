@@ -17,10 +17,11 @@ def limit_window:
   | select($u != null and .number != null and .percentage != null)
   | ($u * .number) as $min
   | { minutes: $min,
-      win: window((if .type == "TIME_LIMIT" and ((.usageDetails | type) == "array")
+      win: window4((if .type == "TIME_LIMIT" and ((.usageDetails | type) == "array")
                    then "mcp" else ($min | label_from_minutes) end);
-                  (100 - .percentage);
-                  .nextResetTime) };
+                   (100 - .percentage);
+                   .nextResetTime;
+                   $min * 60) };
 
 if (.success == false) or ((.code // 200) != 200) then error("zai: resposta sem sucesso")
 else

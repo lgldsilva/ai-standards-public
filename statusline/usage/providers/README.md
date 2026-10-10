@@ -7,6 +7,7 @@ Um par por provider: `<id>.sh` + `<id>.jq` (+ `<id>.headers.jq` opcional para `i
   Roda em subshell, sem stdin. Nunca imprima nem grave token.
 - `<id>.jq` (`include "norm";`) recebe o corpo cru com `--argjson now <epoch>` e emite
   `{plan?, windows:[window("5h"; restante_pct; resets_at)], balance?:{amount,currency}}`.
+  O segmento mostra o consumido de cada janela (`100 - restante_pct`, limitado a 0..100); o cache guarda `remaining_pct`.
   O core completa o schema v1 e grava o cache atomicamente (0600, dir 0700).
 - `<id>.headers.jq`: mesma saída, entrada = objeto de headers (chaves minúsculas).
 - Helpers: `usage_http URL [args curl]` (headers por stdin: `printf 'Authorization: Bearer %s\n' "$k" | usage_http URL`),

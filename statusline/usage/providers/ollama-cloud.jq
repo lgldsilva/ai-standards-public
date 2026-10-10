@@ -17,11 +17,16 @@ def period_label:
      else (($u - $f) / 60 | label_from_minutes) end)
   // "mês";
 
+def period_secs:
+  (.period.from | to_epoch) as $f | (.period.until | to_epoch) as $u
+  | if $f == null or $u == null or $u <= $f then null else $u - $f end;
+
 def included_window:
   select((.allowance_usd | tonumber? // 0) > 0 and (.balance_usd | tonumber? // null) != null)
-  | window(period_label;
-           ((.balance_usd | tonumber) / (.allowance_usd | tonumber) * 100);
-           .period.until);
+  | window4(period_label;
+            ((.balance_usd | tonumber) / (.allowance_usd | tonumber) * 100);
+            .period.until;
+            period_secs // 2592000);
 
 def legacy_window($key; $label):
   .[$key] | select(. != null and .remaining_percent != null)
