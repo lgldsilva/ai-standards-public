@@ -19,6 +19,10 @@ usage_alias() {
     github-copilot|copilot) echo copilot ;;
     xai|grok) echo xai ;;
     cursor|cursor-acp) echo cursor ;;
+    opencode-go) echo opencode-go ;;
+    ollama-cloud) echo ollama-cloud ;;
+    deepinfra) echo deepinfra ;;
+    neuralwatt) echo neuralwatt ;;
   esac
 }
 
@@ -33,6 +37,9 @@ usage_host_id() {
     api.z.ai|open.bigmodel.cn) echo zai ;;
     api.kimi.com|api.moonshot.*) echo kimi ;;
     api.deepseek.com) echo deepseek ;;
+    ollama.com) echo ollama-cloud ;;
+    api.deepinfra.com) echo deepinfra ;;
+    api.neuralwatt.com) echo neuralwatt ;;
     openrouter.ai) echo openrouter ;;
     api.x.ai) echo xai ;;
     api.anthropic.com) echo claude ;;
