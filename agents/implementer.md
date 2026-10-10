@@ -21,7 +21,8 @@ permission:
     "make *": allow
     "find *": allow
     "wc *": allow
-  edit: allow---
+  edit: allow
+---
 
 # Implementer — Engenheiro de Implementação
 

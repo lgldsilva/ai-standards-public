@@ -13,7 +13,8 @@ permission:
     "git blame *": allow
     "find *": allow
     "wc *": allow
-  edit: deny---
+  edit: deny
+---
 
 # Reviewer — Revisão de Código Independente
 

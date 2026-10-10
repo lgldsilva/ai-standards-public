@@ -19,7 +19,8 @@ permission:
     "wget *": allow
     "jq *": allow
     "yq *": allow
-  edit: deny---
+  edit: deny
+---
 
 # DevOps — Homelab e CI/CD
 

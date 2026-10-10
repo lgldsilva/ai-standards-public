@@ -856,6 +856,22 @@ sync_managed_agents() {
   local agents_src="$AIS_HOME/agents"
   [ -d "$agents_src" ] || { skip "agents/ missing from source"; return 0; }
 
+  # A failed transform must never reach deploy_generated: piping it straight in
+  # wrote an empty file and then reported it "up to date" forever (empty == "\n"
+  # after $(...) strips the newline), silently blanking 7 Claude subagents.
+  deploy_transformed_agent() {
+    local target="$1" src="$2" dest="$3" label="$4" out err errf
+    errf="$(mktemp)"
+    out="$(python3 "$transformer" --target "$target" "$src" 2>"$errf")"
+    local rc=$?
+    err="$(cat "$errf")"; rm -f "$errf"
+    if [ $rc -ne 0 ] || [ -z "$out" ]; then
+      chg "$label transform FAILED, target left untouched: ${err:-empty output}"
+      return 0
+    fi
+    printf '%s\n' "$out" | deploy_generated "$dest" "$label"
+  }
+
   local opencode_agents="$HOME/.config/opencode/agents"
   local pi_agents="$HOME/.pi/agent/agents"
   local claude_agents="$HOME/.claude/agents"
@@ -900,14 +916,8 @@ sync_managed_agents() {
       fi
     fi
     [ $can_transform -eq 1 ] || continue
-    if [ $has_pi -eq 1 ]; then
-      python3 "$transformer" --target pi "$f" \
-        | deploy_generated "$pi_agents/$name.md" "agent:$name → pi"
-    fi
-    if [ $has_cl -eq 1 ]; then
-      python3 "$transformer" --target claude "$f" \
-        | deploy_generated "$claude_agents/$name.md" "agent:$name → claude"
-    fi
+    [ $has_pi -eq 1 ] && deploy_transformed_agent pi "$f" "$pi_agents/$name.md" "agent:$name → pi"
+    [ $has_cl -eq 1 ] && deploy_transformed_agent claude "$f" "$claude_agents/$name.md" "agent:$name → claude"
   done
 
   # Backups from previous syncs sit next to the agents and get indexed as

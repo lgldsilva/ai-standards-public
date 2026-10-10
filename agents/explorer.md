@@ -15,7 +15,8 @@ permission:
     "file *": allow
     "head *": allow
     "tail *": allow
-  edit: deny---
+  edit: deny
+---
 
 # Explorer — Reconhecimento Rápido de Codebase
 
