@@ -25,9 +25,10 @@ RESET=$(jq -n '"2026-10-11T22:22:24Z" | fromdateiso8601')
 
 # JWT fake (sem assinatura real); o token nunca vai para o cache nem para a saída
 b64u() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '+/' '-_'; }
-mkjwt() { # exp → header.payload.sig
-  printf '%s.%s.%s' "$(b64u '{"alg":"HS256","typ":"JWT"}')" \
-    "$(b64u "{\"sub\":\"auth0|user_FAKE0000000000000001\",\"exp\":$1}")" "fakesig"
+mkjwt() { # exp → header.payload.sig  (claims fora de "$(...)": bash 3.2 estraga \" aninhado)
+  local claims
+  claims="{\"sub\":\"auth0|user_FAKE0000000000000001\",\"exp\":$1}"
+  printf '%s.%s.%s' "$(b64u '{"alg":"HS256","typ":"JWT"}')" "$(b64u "$claims")" "fakesig"
 }
 TOK=$(mkjwt $((NOW + 100000)))
 OLD=$(mkjwt $((NOW - 10)))

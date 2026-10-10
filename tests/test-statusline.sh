@@ -14,7 +14,7 @@ FAILED=0
 # Segmento de cota (ai-usage): cache temporário, sem refresh em background, sem rede,
 # ai-usage real deste worktree. Env do usuário que mudaria o resolver é limpa.
 ROOT="$(cd "$DIR/.." && pwd)"
-USAGE_T=$(mktemp -d "${TMPDIR:-/tmp}/sl-usage.XXXXXX")
+USAGE_T=$(mktemp -d "$(d=${TMPDIR:-/tmp}; echo "${d%/}")/sl-usage.XXXXXX")
 trap 'rm -rf "$USAGE_T"' EXIT
 export AI_STANDARDS_HOME="$ROOT" AI_USAGE_CACHE_DIR="$USAGE_T/cache" AI_USAGE_NO_BG=1
 unset AI_STATUSLINE_USAGE_PROVIDER ANTHROPIC_BASE_URL OPENAI_BASE_URL
