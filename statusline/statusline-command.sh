@@ -7,13 +7,15 @@
 #
 # Um único script para todos os harnesses com statusline por comando. O jq abaixo
 # NORMALIZA os schemas conhecidos para as mesmas variáveis:
-#   - Claude Code / Gemini / Antigravity / Copilot CLI: .model{}, .workspace.current_dir,
+#   - Claude Code / Antigravity / Copilot CLI / Qwen Code: .model{}, .workspace.current_dir,
 #     .context_window.{context_window_size,used_percentage,current_usage}, .cost.*
 #     Doc: https://code.claude.com/docs/en/statusline.md
 #   - Grok CLI: mesmo formato + .context_window.context_tokens, .workspace.branch
+#   - Qwen Code: também .git.branch no payload de statusline
 #   - Kimi Code: plano — .model (string), .cwd, .gitBranch, .contextUsage (0–1),
 #     .contextTokens, .maxContextTokens. Kimi usa só a 1ª linha e mata em 300 ms.
 #   - pi: payload montado pela extensão pi-extensions/statusline no formato Claude.
+# Cache TTL só é mostrado quando o payload ou o ambiente fornece esse valor.
 
 unset LC_ALL 2>/dev/null || true
 export LC_NUMERIC=C
@@ -23,7 +25,7 @@ input=$(cat)
 [ -z "$input" ] && exit 0
 
 # Defaults: se o jq falhar (JSON inválido/jq ausente) a linha sai vazia, sem abortar no set -u.
-CWD="" MODEL="" BRANCH_HINT="" CTX_SIZE=0 USED_INT=0
+CWD="" MODEL="" BRANCH_HINT="" CACHE_TTL="" CTX_SIZE=0 USED_INT=0
 FMT_USED="0" FMT_TOTAL="0" FMT_REM="0" FMT_COST=""
 
 # --- Single-pass JQ Parse & Exact Metric Calculation ---
@@ -55,11 +57,12 @@ eval "$(
       end;
 
     (.context_window // {}) as $cw |
-    (.workspace.current_dir // .cwd // "") as $cwd |
+    (.workspace.current_dir // .workspace.current_dir_path // .cwd // "") as $cwd |
     (if (.model | type) == "object" then (.model.display_name // .model.id)
      elif (.model | type) == "string" then .model
      else null end // "") as $model |
-    (.workspace.branch // .gitBranch // "") as $branch |
+    (.workspace.branch // .git.branch // .gitBranch // "") as $branch |
+    (.prompt_cache.ttl // .cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "") as $cache_ttl |
     (($cw.context_window_size // $cw.displayed_context_limit // .maxContextTokens) | n) as $ctx_size |
     (($cw.used_percentage // (if .contextUsage != null then (.contextUsage | n) * 100 else null end)) | n) as $raw_pct |
     .cost.total_cost_usd as $cost |
@@ -72,8 +75,8 @@ eval "$(
     (
       if ($cu | type == "object") and ($cu.input_tokens != null) and ((($cu.input_tokens | n) > 0) or (($cu.cache_read_input_tokens | n) > 0)) then
         (($cu.input_tokens | n) + ($cu.cache_creation_input_tokens | n) + ($cu.cache_read_input_tokens | n))
-      elif (($cw.context_tokens // $cw.current_context_tokens // .contextTokens) | n) > 0 then
-        (($cw.context_tokens // $cw.current_context_tokens // .contextTokens) | n)
+      elif (($cw.context_tokens // $cw.current_context_tokens // .contextTokens // (if ($cw.current_usage | type) != "object" then $cw.current_usage else null end)) | n) > 0 then
+        (($cw.context_tokens // $cw.current_context_tokens // .contextTokens // (if ($cw.current_usage | type) != "object" then $cw.current_usage else null end)) | n)
       elif $ctx_size > 0 and $raw_pct > 0 then
         (($ctx_size * $raw_pct / 100) | round)
       else
@@ -95,6 +98,7 @@ eval "$(
       "CWD=\($cwd | @sh)",
       "MODEL=\($model | tostring | @sh)",
       "BRANCH_HINT=\($branch | tostring | @sh)",
+      "CACHE_TTL=\($cache_ttl | tostring | @sh)",
       "CTX_SIZE=\($ctx_size | floor)",
       "USED_INT=\($used_int)",
       "FMT_USED=\($in_ctx_tokens | fmt_tok | @sh)",
@@ -104,6 +108,18 @@ eval "$(
     ] | join("\n")
   ' 2>/dev/null
 )"
+
+# An explicit local override wins over optional fields in harness payloads.
+CACHE_TTL="${AI_STATUSLINE_CACHE_TTL:-$CACHE_TTL}"
+if [ -z "$CACHE_TTL" ]; then
+  if [ "${FORCE_PROMPT_CACHING_5M:-}" = "1" ]; then
+    CACHE_TTL="5m"
+  elif [ "${CLAUDE_CODE_PROMPT_CACHE_TTL:-}" = "5m" ] || [ "${CLAUDE_CODE_PROMPT_CACHE_TTL:-}" = "1h" ]; then
+    CACHE_TTL="$CLAUDE_CODE_PROMPT_CACHE_TTL"
+  elif [ "${ENABLE_PROMPT_CACHING_1H:-}" = "1" ]; then
+    CACHE_TTL="1h"
+  fi
+fi
 
 # --- Colors ---
 c_reset="\033[0m"
@@ -215,9 +231,15 @@ if [ -n "$FMT_COST" ]; then
   cost_info=" ${c_cost}💵 ${FMT_COST}${c_reset}"
 fi
 
+# --- Prompt-cache time-to-live (configuration value, not a countdown) ---
+cache_info=""
+if [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
+  cache_info=" ${c_dim}cache ${CACHE_TTL}${c_reset}"
+fi
+
 # --- Print the complete status line (segments vazios não deixam "|" sobrando) ---
 sep="  ${c_dim}|${c_reset}"
 line="${dir_info}${git_info}"
 [ -n "${model_info}${caveman_info}" ] && line="${line}${sep}${model_info}${caveman_info}"
-[ -n "${ctx_info}${cost_info}" ] && line="${line}${sep}${ctx_info}${cost_info}"
+[ -n "${ctx_info}${cost_info}${cache_info}" ] && line="${line}${sep}${ctx_info}${cost_info}${cache_info}"
 printf '%b\n' "$line"

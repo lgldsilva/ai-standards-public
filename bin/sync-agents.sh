@@ -130,7 +130,7 @@ deploy_generated() {
   esac
 }
 
-# Ensures .statusLine in settings.json (Claude/Gemini schema) via jq. Does not clobber
+# Ensures .statusLine in settings.json via jq. Does not clobber
 # a custom foreign statusLine: only (re)wires if absent or if it was already statusline-command.sh.
 # Args: SETTINGS_JSON COMMAND LABEL
 wire_json_statusline() {
@@ -150,6 +150,200 @@ wire_json_statusline() {
     apply)
       tmp="$(jq --arg c "$cmd" '.statusLine = {type:"command", command:$c}' "$file")" \
         && printf '%s\n' "$tmp" > "$file" && chg "$label: statusLine re-wired"
+      return 0 ;;
+  esac
+}
+
+# Gemini CLI has a native footer, not a documented external status-line command.
+# Remove only our legacy command wiring and enable its native context percentage
+# when the user has not explicitly chosen a value.
+remove_managed_json_statusline() {
+  local file="$1" label="$2" cur tmp
+  [ -f "$file" ] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  jq -e . "$file" >/dev/null 2>&1 || return 0
+  cur="$(jq -r '.statusLine.command // empty' "$file" 2>/dev/null)"
+  case "$cur" in
+    *statusline-command.sh*) ;;
+    *) return 0 ;;
+  esac
+  case "$MODE" in
+    check) chg "$label: would remove legacy custom statusLine"; return 0 ;;
+    dry)   chg "$label (dry-run): would remove legacy custom statusLine"; return 0 ;;
+    apply)
+      tmp="$(jq 'del(.statusLine)' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: removed legacy custom statusLine"
+      return 0 ;;
+  esac
+}
+
+wire_gemini_native_footer() {
+  local file="$1" label="$2" state tmp
+  [ -f "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — enable ui.footer.hideContextPercentage=false manually"; return 0; fi
+  jq -e . "$file" >/dev/null 2>&1 || { chg "$label: settings.json invalid for jq — footer unchanged"; return 0; }
+  state="$(jq -r 'if (.ui.footer.hideContextPercentage | type) == "boolean" then "set" else "unset" end' "$file")"
+  [ "$state" = set ] && { ok "$label: native context percentage preference already set"; return 0; }
+  case "$MODE" in
+    check) chg "$label: would enable native context percentage"; return 0 ;;
+    dry)   chg "$label (dry-run): would set .ui.footer.hideContextPercentage=false"; return 0 ;;
+    apply)
+      tmp="$(jq '.ui.footer.hideContextPercentage = false' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: native context percentage enabled"
+      return 0 ;;
+  esac
+}
+
+# Qwen Code's command lives at ui.statusLine, unlike the other JSON harnesses.
+wire_qwen_statusline() {
+  local file="$1" cmd="$2" label="$3" state cur tmp
+  [ -f "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — wire ui.statusLine manually"; return 0; fi
+  jq -e . "$file" >/dev/null 2>&1 || { chg "$label: settings.json invalid for jq — re-wire manually"; return 0; }
+  state="$(jq -r '
+    if ((has("ui") | not) or (((.ui | type) == "object") and ((.ui | has("statusLine")) | not))) then "absent"
+    elif ((.ui.statusLine | type) == "object") and
+         (.ui.statusLine.type == "command") and
+         ((.ui.statusLine.command | type) == "string") and
+         (.ui.statusLine.command | contains("statusline-command.sh")) then "managed"
+    else "custom"
+    end
+  ' "$file" 2>/dev/null)"
+  cur="$(jq -r '.ui.statusLine.command // empty' "$file" 2>/dev/null)"
+  [ "$state" = managed ] && [ "$cur" = "$cmd" ] && { ok "$label: statusLine already wired"; return 0; }
+  case "$state" in
+    absent|managed) : ;;
+    *) skip "$label: custom statusLine — not touching"; return 0 ;;
+  esac
+  case "$MODE" in
+    check) chg "$label: would re-wire ui.statusLine"; return 0 ;;
+    dry)   chg "$label (dry-run): would set .ui.statusLine.command"; return 0 ;;
+    apply)
+      tmp="$(jq --arg c "$cmd" '.ui.statusLine = {type:"command", command:$c}' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: ui.statusLine re-wired"
+      return 0 ;;
+  esac
+}
+
+# The line editor only handles simple TOML. Multiline strings/arrays, escaped
+# table/key names and array-of-table sections can make line-oriented detection
+# mistake data for syntax, so leave those valid user configs untouched.
+codex_toml_requires_manual_editing() {
+  awk '
+    {
+      if (index($0, "\"\"\"") || index($0, "\047\047\047")) { print "multiline string"; exit }
+      if ($0 ~ /^[[:space:]]*\[\[/) { print "array of tables"; exit }
+
+      if ($0 ~ /^[[:space:]]*\[/) {
+        header=$0
+        sub(/^[[:space:]]*\[/, "", header)
+        sub(/\].*$/, "", header)
+        if (index(header, "\\")) { print "escaped table key"; exit }
+      }
+      if ($0 ~ /^[[:space:]]*["\047]/ && index($0, "\\") && index($0, "=")) {
+        print "escaped quoted key"; exit
+      }
+
+      quote=""; escaped=0
+      for (i=1; i<=length($0); i++) {
+        ch=substr($0, i, 1)
+        if (escaped) { escaped=0; continue }
+        if (quote == "\"") {
+          if (ch == "\\") { escaped=1; continue }
+          if (ch == quote) quote=""
+          continue
+        }
+        if (quote == "\047") {
+          if (ch == quote) quote=""
+          continue
+        }
+        if (ch == "#") break
+        if (ch == "\"" || ch == "\047") { quote=ch; continue }
+        if (ch == "[") depth++
+        else if (ch == "]") depth--
+      }
+      if (depth != 0) { print "multiline array or invalid bracket structure"; exit }
+    }
+  ' "$1"
+}
+
+codex_toml_validate_if_supported() {
+  local file="$1"
+  python3 -c 'import tomllib' >/dev/null 2>&1 || return 0
+  python3 -c 'import pathlib,sys,tomllib; tomllib.loads(pathlib.Path(sys.argv[1]).read_text())' "$file" >/dev/null 2>&1
+}
+
+# A root-level inline/dotted `tui` definition cannot be reopened as [tui].
+# Detect it before adding a table, so a valid user config is left intact.
+codex_toml_has_root_tui_definition() {
+  awk '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*\[/ { in_table=1; next }
+    !in_table && /^[[:space:]]*(tui|"tui"|\047tui\047)[[:space:]]*(\.|=)/ { print; exit }
+  ' "$1"
+}
+
+# Codex exposes a native item picker only. Preserve any explicit user list;
+# write the shared directory/branch/model/context fields when none is set.
+wire_codex_native_statusline() {
+  local file="$1" label="$2" desired cur tmp
+  [ -d "$(dirname "$file")" ] || return 0
+  desired='status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]'
+  if [ ! -f "$file" ]; then
+    case "$MODE" in
+      check) chg "$label: would create native statusline config"; return 0 ;;
+      dry)   chg "$label (dry-run): would create $file with native tui.status_line"; return 0 ;;
+      apply)
+        printf '[tui]\n%s\n' "$desired" > "$file" && chg "$label: native tui.status_line created"
+        return 0 ;;
+    esac
+  fi
+  if ! codex_toml_validate_if_supported "$file"; then
+    skip "$label: invalid TOML — not touching"
+    return 0
+  fi
+  if [ -n "$(codex_toml_requires_manual_editing "$file")" ]; then
+    skip "$label: complex TOML form requires manual status_line wiring"
+    return 0
+  fi
+  if [ -n "$(codex_toml_has_root_tui_definition "$file")" ]; then
+    skip "$label: root-level tui setting uses inline/dotted TOML — not touching"
+    return 0
+  fi
+  cur="$(awk '
+    /^[[:space:]]*\[[[:space:]]*(tui|"tui"|\047tui\047)[[:space:]]*\][[:space:]]*(#.*)?$/ { in_tui=1; next }
+    /^[[:space:]]*\[/ { in_tui=0 }
+    in_tui && /^[[:space:]]*(status_line|"status_line"|\047status_line\047)[[:space:]]*=/ {
+      sub(/^[[:space:]]*/, ""); print; exit
+    }
+  ' "$file")"
+  [ "$cur" = "$desired" ] && { ok "$label: native status_line already wired"; return 0; }
+  [ -n "$cur" ] && { skip "$label: custom tui.status_line — not touching"; return 0; }
+  case "$MODE" in
+    check) chg "$label: would set native tui.status_line"; return 0 ;;
+    dry)   chg "$label (dry-run): would set native tui.status_line"; return 0 ;;
+    apply)
+      tmp="$(mktemp "${file}.tmp.XXXXXX")" || return 0
+      awk -v want="$desired" '
+        /^[[:space:]]*\[[[:space:]]*(tui|"tui"|\047tui\047)[[:space:]]*\][[:space:]]*(#.*)?$/ { seen=1; in_tui=1; print; next }
+        /^[[:space:]]*\[/ && in_tui { print want; in_tui=0 }
+        { print }
+        END {
+          if (in_tui) print want
+          else if (!seen) { print ""; print "[tui]"; print want }
+        }
+      ' "$file" > "$tmp"
+      if ! codex_toml_validate_if_supported "$tmp"; then
+        rm -f "$tmp"
+        skip "$label: generated TOML failed validation — not touching"
+        return 0
+      fi
+      mv "$tmp" "$file"
+      if [ -f "$file" ] && grep -qF "$desired" "$file"; then
+        chg "$label: native tui.status_line wired"
+      else
+        rm -f "$tmp"
+      fi
       return 0 ;;
   esac
 }
@@ -371,20 +565,17 @@ fi
 
 [ -d "$HOME/.cagent" ] && skip "cagent: store-based (manual)"
 
-# ── Statusline (managed scripts) ─────────────────────────────────────────
-# ONE script for every harness with a command status line; the script normalizes
-# each payload schema (Claude-like, Grok, Kimi's flat one). Cursor has its own
-# schema/extras → its own script. pi has no command setting: the managed
-# pi-extensions/statusline pipes a Claude-shaped payload to the deployed copy.
-# Codex (built-in items only), OpenCode/Kilo and Crush expose no hook → not covered.
-# Distributes only where the agent exists.
+# ── Statusline (managed scripts and native integrations) ──────────────────
+# Command harnesses share the normalized script; Gemini/Codex use native
+# footers, pi uses an extension, OpenCode v2 uses a TUI plugin, and Cursor keeps
+# its separate payload adapter. Distributes/wires only where config is present.
 SL_PREMIUM="$AIS_HOME/statusline/statusline-command.sh"
 SL_CURSOR="$AIS_HOME/statusline/statusline-cursor.sh"
 if [ -f "$SL_PREMIUM" ]; then
   deploy_script "$SL_PREMIUM" "$HOME/.claude/statusline-command.sh" "claude/statusline"
   wire_json_statusline "$HOME/.claude/settings.json" "bash $HOME/.claude/statusline-command.sh" "claude/statusline"
-  deploy_script "$SL_PREMIUM" "$HOME/.gemini/statusline-command.sh" "gemini/statusline"
-  wire_json_statusline "$HOME/.gemini/settings.json" "bash $HOME/.gemini/statusline-command.sh" "gemini/statusline"
+  remove_managed_json_statusline "$HOME/.gemini/settings.json" "gemini/statusline"
+  wire_gemini_native_footer "$HOME/.gemini/settings.json" "gemini/statusline"
   deploy_script "$SL_PREMIUM" "$HOME/.gemini/antigravity-cli/statusline-command.sh" "antigravity/statusline"
   wire_json_statusline "$HOME/.gemini/antigravity-cli/settings.json" "bash $HOME/.gemini/antigravity-cli/statusline-command.sh" "antigravity/statusline"
   # Copilot CLI: same {type,command} shape in ~/.copilot/settings.json.
@@ -400,9 +591,24 @@ if [ -f "$SL_PREMIUM" ]; then
     "$(printf 'command = "bash %s"' "$HOME/.kimi-code/statusline-command.sh")"
   # pi: script only; wiring is the pi-extensions/statusline extension (sync_pi_extensions).
   deploy_script "$SL_PREMIUM" "$HOME/.pi/agent/statusline-command.sh" "pi/statusline"
+  deploy_script "$SL_PREMIUM" "$HOME/.qwen/statusline-command.sh" "qwen/statusline"
+  wire_qwen_statusline "$HOME/.qwen/settings.json" "bash $HOME/.qwen/statusline-command.sh" "qwen/statusline"
 else skip "statusline/statusline-command.sh missing from source"; fi
+# Codex has a native item list rather than a command hook.
+wire_codex_native_statusline "$HOME/.codex/config.toml" "codex/statusline"
 # Cursor: wiring is in cli-config.json (manual/UI) — here only the script.
 [ -f "$SL_CURSOR" ] && deploy_script "$SL_CURSOR" "$HOME/.cursor/statusline.sh" "cursor/statusline"
+# OpenCode v2 uses a TUI plugin. cli.json identifies its V2 terminal config;
+# do not expose the v2 plugin to V1 installations that only use tui.json.
+if [ -f "$HOME/.config/opencode/cli.json" ] && [ -d "$AIS_HOME/statusline/opencode" ]; then
+  if [ "$AIS_HOME" = "$HOME/.config/ai-standards" ]; then
+    ensure_symlink "../../ai-standards/statusline/opencode" \
+      "$HOME/.config/opencode/plugins/ai-standards-statusline" "opencode/statusline v2"
+  else
+    ensure_symlink "$AIS_HOME/statusline/opencode" \
+      "$HOME/.config/opencode/plugins/ai-standards-statusline" "opencode/statusline v2"
+  fi
+fi
 
 # Removes backups left by older syncs. Two shapes exist:
 #  - sibling leftovers from the very first syncs: <name>.ais-bak / <name>.ais-bak.<ts>
@@ -443,11 +649,10 @@ prune_ais_backups() {
   done < <(ls -1d "$bak_dir"/* 2>/dev/null | sort -r)
 }
 
-# Removes DANGLING symlinks in a managed skill root, whatever the target used
-# to be (managed tree or third-party, e.g. ~/.agents/skills). Happens when a
-# skill is deleted/renamed upstream: every machine kept a dead link that agents
-# list as a broken skill. A dangling link in a skill root is never load-bearing,
-# so no target filtering is applied. Never touches real dirs or live links.
+# Removes DANGLING symlinks in a skill root whose target was a managed tree
+# (this repo's skills/ or opencode-config's skills/). Happens when a skill is
+# deleted/renamed upstream: every machine kept a dead link that agents list as a
+# broken skill. Never touches real dirs, live links, or third-party targets.
 # Args: DIR
 prune_dangling_skills() {
   local dir="$1" entry target
@@ -456,6 +661,10 @@ prune_dangling_skills() {
     [ -L "$entry" ] || continue
     [ -e "$entry" ] && continue
     target="$(readlink "$entry" 2>/dev/null || true)"
+    case "$target" in
+      *ai-standards/skills/*|*opencode/skills/*) ;;
+      *) continue ;;
+    esac
     case "$MODE" in
       check) chg "dangling skill link needs removal: $entry → $target" ;;
       dry)   chg "dangling skill link (dry-run): would rm $entry" ;;

@@ -10,13 +10,17 @@ FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-sync.XXXXXX")"
 trap 'rm -rf "$FAKE"' EXIT
 mkdir -p "$FAKE/.claude" "$FAKE/.agents" "$FAKE/.codex" "$FAKE/.gemini" "$FAKE/.pi/agent" \
          "$FAKE/.config/opencode" "$FAKE/.grok" "$FAKE/.cursor" \
-         "$FAKE/.kimi-code" "$FAKE/.copilot" "$FAKE/.gemini/antigravity-cli"
+         "$FAKE/.kimi-code" "$FAKE/.copilot" "$FAKE/.gemini/antigravity-cli" "$FAKE/.qwen"
 # statusline: grok tem [ui] prévio (deve ser preservado); kimi com comentários do
 # próprio writer; copilot JSON; antigravity com statusLine CUSTOM (não pode ser tocado).
 printf '[ui]\ntheme = "auto"\n\n[privacy]\nx = 1\n' > "$FAKE/.grok/config.toml"
 printf 'theme = "dark"\n\n# [status_line]\n# command = "~/.kimi-code/statusline.sh"\n' > "$FAKE/.kimi-code/tui.toml"
 printf '{"theme":"auto"}\n' > "$FAKE/.copilot/settings.json"
+printf '{"theme":"dark","statusLine":{"type":"command","command":"bash %s/.gemini/statusline-command.sh"}}\n' "$FAKE" > "$FAKE/.gemini/settings.json"
 printf '{"statusLine":{"type":"command","command":"my-own.sh"}}\n' > "$FAKE/.gemini/antigravity-cli/settings.json"
+printf '[tui]\nshow_tooltips = false\n' > "$FAKE/.codex/config.toml"
+printf '{"ui":{"theme":"dark"}}\n' > "$FAKE/.qwen/settings.json"
+printf '{"plugins":[]}\n' > "$FAKE/.config/opencode/cli.json"
 printf '@old-import.md\n'      > "$FAKE/.claude/CLAUDE.md"   # simula conteúdo legado
 printf '# conteúdo antigo\n'   > "$FAKE/.gemini/GEMINI.md"
 printf '{"instructions":"@%s/AGENTS.md"}\n' "$AIS_HOME" > "$FAKE/.pi/agent/settings.json"
@@ -100,10 +104,11 @@ if [ -d "$AIS_HOME/agents" ]; then
   [ -L "$FAKE/.config/opencode/agents/devops.md" ] || fail "agent opencode deveria ser symlink para o source"
 fi
 
-# 9) statusline distribuída e ligada em todos os harnesses com suporte a comando
-for f in .claude .grok .kimi-code .copilot .pi/agent; do
+# 9) statusline distribuída e ligada em todos os harnesses com suporte documentado.
+for f in .claude .grok .kimi-code .copilot .pi/agent .qwen .gemini/antigravity-cli; do
   [ -x "$FAKE/$f/statusline-command.sh" ] || fail "statusline não distribuída para ~/$f"
 done
+[ ! -e "$FAKE/.gemini/statusline-command.sh" ] || fail "Gemini CLI recebeu script externo apesar de usar footer nativo"
 grep -qF "command = \"$FAKE/.grok/statusline-command.sh\"" "$FAKE/.grok/config.toml" \
   || fail "grok [ui.status_line] não ligado"
 grep -q '^type = "command"$' "$FAKE/.grok/config.toml" || fail "grok status_line sem type=command"
@@ -114,9 +119,111 @@ if command -v jq >/dev/null 2>&1; then
   [ "$(jq -r '.statusLine.command' "$FAKE/.copilot/settings.json")" = "bash $FAKE/.copilot/statusline-command.sh" ] \
     || fail "copilot statusLine não ligado"
   [ "$(jq -r '.theme' "$FAKE/.copilot/settings.json")" = "auto" ] || fail "copilot: chaves do usuário perdidas"
+  [ "$(jq -r '.statusLine // "absent"' "$FAKE/.gemini/settings.json")" = "absent" ] \
+    || fail "Gemini legacy managed command was not removed"
+  [ "$(jq -r '.ui.footer.hideContextPercentage' "$FAKE/.gemini/settings.json")" = "false" ] \
+    || fail "Gemini native context percentage was not enabled"
+  [ "$(jq -r '.theme' "$FAKE/.gemini/settings.json")" = "dark" ] || fail "Gemini: user settings lost"
   [ "$(jq -r '.statusLine.command' "$FAKE/.gemini/antigravity-cli/settings.json")" = "my-own.sh" ] \
     || fail "statusLine custom do usuário foi sobrescrito"
+  [ "$(jq -r '.ui.statusLine.command' "$FAKE/.qwen/settings.json")" = "bash $FAKE/.qwen/statusline-command.sh" ] \
+    || fail "Qwen ui.statusLine não ligado"
+  [ "$(jq -r '.ui.theme' "$FAKE/.qwen/settings.json")" = "dark" ] || fail "Qwen: chaves do usuário perdidas"
 fi
+grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]' "$FAKE/.codex/config.toml" \
+  || fail "Codex native status line item list not wired"
 [ -L "$FAKE/.pi/agent/extensions/statusline" ] || fail "extensão pi statusline não linkada"
+[ -L "$FAKE/.config/opencode/plugins/ai-standards-statusline" ] || fail "OpenCode v2 TUI plugin não linkado"
+
+# Qwen preset mode is an explicit user status line and must survive sync.
+printf '{"ui":{"theme":"dark","statusLine":{"type":"preset","items":["git-branch","current-dir"]}}}\n' > "$FAKE/.qwen/settings.json"
+run || fail "sync failed while preserving Qwen preset statusLine"
+if command -v jq >/dev/null 2>&1; then
+  [ "$(jq -c '.ui.statusLine' "$FAKE/.qwen/settings.json")" = '{"type":"preset","items":["git-branch","current-dir"]}' ] \
+    || fail "Qwen preset statusLine was overwritten"
+fi
+printf '{"ui":{"statusLine":{"type":"command","command":"my-own-status.sh"}}}\n' > "$FAKE/.qwen/settings.json"
+run || fail "sync failed while preserving custom Qwen statusLine command"
+if command -v jq >/dev/null 2>&1; then
+  [ "$(jq -r '.ui.statusLine.command' "$FAKE/.qwen/settings.json")" = "my-own-status.sh" ] \
+    || fail "Qwen custom command statusLine was overwritten"
+fi
+
+# Codex's native list is opt-in-safe: retain an explicit user list, and create
+# the file when the harness exists but config.toml does not yet.
+printf '[tui] # user comment\nshow_tooltips = false\n' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with a commented Codex [tui] table header"
+codex_tui_headers="$(grep -Ec '^[[:space:]]*\[tui\]([[:space:]]*(#.*)?)?$' "$FAKE/.codex/config.toml" || true)"
+[ "$codex_tui_headers" = 1 ] || fail "Codex [tui] comment caused a duplicate table"
+grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]' "$FAKE/.codex/config.toml" \
+  || fail "Codex status_line was not added to a commented [tui] table"
+if python3 -c 'import tomllib' >/dev/null 2>&1; then
+  python3 -c 'import pathlib,sys,tomllib; tomllib.loads(pathlib.Path(sys.argv[1]).read_text())' "$FAKE/.codex/config.toml" \
+    || fail "Codex config with a commented [tui] header is not valid TOML"
+fi
+printf '[ "tui" ] # quoted user table\n"status_line" = ["model-with-reasoning"]\n' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with a quoted Codex [tui] table"
+grep -q '^\[tui\]' "$FAKE/.codex/config.toml" \
+  && fail "Codex quoted [tui] table caused a duplicate table"
+grep -qF '"status_line" = ["model-with-reasoning"]' "$FAKE/.codex/config.toml" \
+  || fail "Codex quoted custom status_line was overwritten"
+if python3 -c 'import tomllib' >/dev/null 2>&1; then
+  python3 -c 'import pathlib,sys,tomllib; tomllib.loads(pathlib.Path(sys.argv[1]).read_text())' "$FAKE/.codex/config.toml" \
+    || fail "Codex config with quoted tui keys is not valid TOML"
+fi
+
+# Complex TOML forms outside the editor's safe subset are preserved unchanged.
+printf '%s\n' 'developer_instructions = """' '[tui]' '"""' 'tui = { show_tooltips = false }' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with a Codex multiline string"
+grep -qF 'tui = { show_tooltips = false }' "$FAKE/.codex/config.toml" \
+  || fail "Codex multiline string hid an inline tui table from the safety guard"
+grep -qF 'status_line = [' "$FAKE/.codex/config.toml" \
+  && fail "Codex multiline string caused an unsafe status_line insertion"
+
+printf '%s\n' 'items = [' '  ["tui"]' ']' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with a Codex multiline array"
+grep -qF 'status_line = [' "$FAKE/.codex/config.toml" \
+  && fail "Codex multiline array caused an unsafe status_line insertion"
+
+printf '%s\n' '["t\u0075i"]' 'show_tooltips = false' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with an escaped Codex table key"
+grep -q '^\[tui\]' "$FAKE/.codex/config.toml" \
+  && fail "Codex escaped table key caused a duplicate [tui] table"
+
+printf '%s\n' '[tui]' '"status\u005fline" = ["model-with-reasoning"]' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with an escaped Codex status_line key"
+grep -qF 'status_line = [' "$FAKE/.codex/config.toml" \
+  && fail "Codex escaped status_line key caused a duplicate setting"
+
+# Inline/dotted root tables cannot be reopened as [tui]; sync must leave these
+# valid user configurations untouched instead of appending a duplicate table.
+printf 'tui = { show_tooltips = false }\n' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with a Codex inline tui table"
+grep -qE '^[[:space:]]*\[tui\]' "$FAKE/.codex/config.toml" \
+  && fail "Codex inline tui table was reopened as a duplicate [tui] table"
+grep -qF 'tui = { show_tooltips = false }' "$FAKE/.codex/config.toml" \
+  || fail "Codex inline tui table contents were changed"
+printf 'tui.status_line = ["model-with-reasoning"]\n' > "$FAKE/.codex/config.toml"
+run || fail "sync failed with a dotted Codex tui table"
+grep -qE '^[[:space:]]*\[tui\]' "$FAKE/.codex/config.toml" \
+  && fail "Codex dotted tui table was reopened as a duplicate [tui] table"
+grep -qF 'tui.status_line = ["model-with-reasoning"]' "$FAKE/.codex/config.toml" \
+  || fail "Codex dotted tui setting was changed"
+
+[ -f "$FAKE/.config/opencode/plugins/ai-standards-statusline/tui.tsx" ] \
+  || fail "OpenCode TUI plugin deve usar uma entrada TSX para JSX"
+[ ! -e "$FAKE/.config/opencode/plugins/ai-standards-statusline/tui.ts" ] \
+  || fail "OpenCode TUI plugin não deve deixar a entrada JSX com extensão .ts"
+grep -qF '"./tui": "./tui.tsx"' "$FAKE/.config/opencode/plugins/ai-standards-statusline/package.json" \
+  || fail "OpenCode TUI entrypoint TSX ausente no package exports"
+
+printf '[tui]\nstatus_line = ["model-with-reasoning"]\n' > "$FAKE/.codex/config.toml"
+run || fail "sync failed while preserving explicit Codex status_line"
+grep -qF 'status_line = ["model-with-reasoning"]' "$FAKE/.codex/config.toml" \
+  || fail "Codex explicit native status_line was overwritten"
+rm "$FAKE/.codex/config.toml"
+run || fail "sync failed creating missing Codex config"
+grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]' "$FAKE/.codex/config.toml" \
+  || fail "Codex native status_line not created in a new config"
 
 echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots, subagents pi/claude/opencode, statusline em todos os harnesses"
