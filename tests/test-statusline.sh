@@ -82,6 +82,7 @@ out=$(cat << 'JSON' | bash "$SL_CURSOR"
   "cost": {
     "total_cost_usd": 0.42
   },
+  "cache": { "ttl": "1h" },
   "vim": {
     "mode": "NORMAL"
   },
@@ -91,7 +92,7 @@ out=$(cat << 'JSON' | bash "$SL_CURSOR"
 }
 JSON
 )
-if echo "$out" | grep -q "(Thinking)" && echo "$out" | grep -q "25%" && echo "$out" | grep -q "51k/200k, 149k left" && echo "$out" | grep -q '\$0.42'; then
+if echo "$out" | grep -q "(Thinking)" && echo "$out" | grep -q "25%" && echo "$out" | grep -q "51k/200k, 149k left" && echo "$out" | grep -q '\$0.42' && echo "$out" | grep -q 'cache 1h'; then
   pass "statusline-cursor: metadata + token accounting + cost"
 else
   fail "statusline-cursor: failed (got: $out)"
@@ -246,6 +247,65 @@ if grep -q -- '--no-optional-locks' "$SL_CMD"; then
   pass "statusline-command: git runs with --no-optional-locks"
 else
   fail "statusline-command: git probe may contend for index.lock"
+fi
+
+# Test 14: Qwen payload plus configured cache lifetime. Explicit common override
+# wins over the payload value, and current_usage supplies exact context tokens.
+out=$(cat << 'JSON' | AI_STATUSLINE_CACHE_TTL=1h bash "$SL_CMD"
+{
+  "model": { "display_name": "qwen3-coder" },
+  "workspace": { "current_dir": "/" },
+  "git": { "branch": "feature/statusline" },
+  "context_window": {
+    "context_window_size": 131072,
+    "used_percentage": 34.3,
+    "current_usage": 45000
+  },
+  "cache": { "ttl": "5m" }
+}
+JSON
+)
+if echo "$out" | grep -q "qwen3-coder" && echo "$out" | grep -q "feature/statusline" && echo "$out" | grep -q "45k/131k, 86k left" && echo "$out" | grep -q 'cache 1h'; then
+  pass "statusline-command: Qwen fields + explicit cache TTL override"
+else
+  fail "statusline-command: Qwen/cache TTL mapping failed (got: $out)"
+fi
+
+# Test 15: Claude Code's documented cache setting produces the configured duration.
+out=$(cat << 'JSON' | CLAUDE_CODE_PROMPT_CACHE_TTL=1h bash "$SL_CMD"
+{"model":{"display_name":"Claude Sonnet"}}
+JSON
+)
+if echo "$out" | grep -q 'cache 1h'; then
+  pass "statusline-command: Claude prompt-cache TTL from environment"
+else
+  fail "statusline-command: Claude prompt-cache TTL missing (got: $out)"
+fi
+
+# Test 16: Claude's force-5m variable takes precedence over a configured 1h TTL.
+out=$(cat << 'JSON' | CLAUDE_CODE_PROMPT_CACHE_TTL=1h FORCE_PROMPT_CACHING_5M=1 bash "$SL_CMD"
+{"model":{"display_name":"Claude Sonnet"}}
+JSON
+)
+if echo "$out" | grep -q 'cache 5m'; then
+  pass "statusline-command: force-5m overrides Claude's 1h prompt-cache TTL"
+else
+  fail "statusline-command: force-5m precedence failed (got: $out)"
+fi
+
+# Test 17: Claude's documented prompt_cache.ttl payload is shown without relying
+# on shell environment overrides.
+out=$(cat << 'JSON' | AI_STATUSLINE_CACHE_TTL='' CLAUDE_CODE_PROMPT_CACHE_TTL='' ENABLE_PROMPT_CACHING_1H='' FORCE_PROMPT_CACHING_5M='' bash "$SL_CMD"
+{
+  "model": { "display_name": "Claude Sonnet" },
+  "prompt_cache": { "warm": true, "ttl": "1h", "expires_at": 1738429200 }
+}
+JSON
+)
+if echo "$out" | grep -q 'cache 1h'; then
+  pass "statusline-command: Claude prompt_cache.ttl from documented payload"
+else
+  fail "statusline-command: Claude prompt_cache.ttl was ignored (got: $out)"
 fi
 
 exit $FAILED

@@ -46,6 +46,7 @@ eval "$(
     (.model.param_summary // "" | s | @sh) as $param |
     (.model.max_mode // false | @sh) as $max |
     (.workspace.current_dir // .cwd // "?" | @sh) as $dir |
+    (.cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "" | @sh) as $cache_ttl |
     ((.context_window.context_window_size // 0) | n) as $ctx_size |
     ((.context_window.used_percentage // 0) | n) as $raw_pct |
     .cost.total_cost_usd as $cost |
@@ -91,6 +92,7 @@ eval "$(
       "PARAM=\($param)",
       "MAX=\($max)",
       "DIR=\($dir)",
+      "CACHE_TTL=\($cache_ttl)",
       "CTX_SIZE=\($ctx_size)",
       "PCT=\($used_pct)",
       "PCT_INT=\($pct_int)",
@@ -107,6 +109,17 @@ eval "$(
     ] | join("\n")
   '
 )"
+
+CACHE_TTL="${AI_STATUSLINE_CACHE_TTL:-$CACHE_TTL}"
+if [ -z "$CACHE_TTL" ]; then
+  if [ "${FORCE_PROMPT_CACHING_5M:-}" = "1" ]; then
+    CACHE_TTL="5m"
+  elif [ "${CLAUDE_CODE_PROMPT_CACHE_TTL:-}" = "5m" ] || [ "${CLAUDE_CODE_PROMPT_CACHE_TTL:-}" = "1h" ]; then
+    CACHE_TTL="$CLAUDE_CODE_PROMPT_CACHE_TTL"
+  elif [ "${ENABLE_PROMPT_CACHING_1H:-}" = "1" ]; then
+    CACHE_TTL="1h"
+  fi
+fi
 
 LABEL="$MODEL"
 [ -n "$PARAM" ] && LABEL="$LABEL $PARAM"
@@ -154,8 +167,12 @@ if [ -n "$FMT_COST" ]; then
   COST_INFO="  \033[38;5;114m💵 ${FMT_COST}\033[0m"
 fi
 
+CACHE_INFO=""
+if [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
+  CACHE_INFO="  \033[38;5;244mcache ${CACHE_TTL}\033[0m"
+fi
+
 DIR_NAME="${DIR##*/}"
 printf "\033[38;5;86m%s\033[0m\033[38;5;244m%s\033[0m" "$LABEL" "$EXTRAS"
 printf "  \033[38;5;75m%s%s\033[0m" "$DIR_NAME$BRANCH" "$DIRTY"
-printf "  \033[38;5;244m|\033[0m %s󰘚 [%s] %s%%\033[0m%b%b\n" "$BAR_COLOR" "$BAR" "$PCT_INT" "$TOKEN_METRICS" "$COST_INFO"
-
+printf "  \033[38;5;244m|\033[0m %s󰘚 [%s] %s%%\033[0m%b%b%b\n" "$BAR_COLOR" "$BAR" "$PCT_INT" "$TOKEN_METRICS" "$COST_INFO" "$CACHE_INFO"

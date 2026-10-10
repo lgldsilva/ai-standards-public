@@ -107,7 +107,7 @@ optional tools and gates configured.
 | Cursor | `~/.cursor/rules/ai-standards.mdc` | — | generated `alwaysApply` rule |
 | Skills | 6 roots (see Golden rule) | — | **symlink** per skill → `skills/<name>` |
 | Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`) |
-| Statusline | Claude, Gemini, Antigravity, Copilot, Grok, Kimi, pi (+ Cursor script only) | — | copied script + settings wiring — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
+| Statusline | Claude, Gemini (native), Antigravity, Copilot, Grok, Kimi, pi, Cursor, Codex (native), Qwen, OpenCode v2 | — | per-harness implementation and data-source docs — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
 | RTK.md | `~/.{claude,codex,zcode,grok,qwen,kimi,kimi-code,kilo}/RTK.md` | — | copied from `templates/RTK.md` |
 | pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |

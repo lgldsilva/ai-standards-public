@@ -1,65 +1,44 @@
-# statusline/ — managed status lines
+# Status lines
 
-**Status line** scripts distributed by `bin/sync-agents.sh` to each agent
-present on the machine. They are the **single source**: never edit the generated copies
-(`~/.claude/statusline-command.sh`, `~/.grok/...`, `~/.cursor/statusline.sh`, …) —
-edit here, commit and run `ai-standards update` (or `sync-agents.sh`).
+`bin/sync-agents.sh` distributes the shared renderer and wires each harness only through its documented status-line interface. Edit this source tree, then run `ai-standards update`; do not edit generated copies.
 
-## Files
+## Implementations
 
-| Script | Agents | Schema |
+| Implementation | Harnesses | Fields |
 |---|---|---|
-| `statusline-command.sh` | Claude Code, Gemini CLI, Antigravity CLI, Copilot CLI, Grok CLI, Kimi Code, pi | Normalizes each payload (see below) — [Claude doc](https://code.claude.com/docs/en/statusline.md) |
-| `statusline-cursor.sh` | Cursor CLI | Cursor's own schema (`.model.param_summary`, `.model.max_mode`, `.autorun`, `.vim.mode`) |
+| `statusline-command.sh` | Claude Code, Antigravity CLI, Copilot CLI, Grok CLI, Kimi Code, pi, Qwen Code | Directory, branch, model, context usage and token counts when supplied, USD cost when supplied, Caveman badge, optional cache TTL |
+| `statusline-cursor.sh` | Cursor CLI | Cursor model/worktree fields, directory, branch, context and USD cost when supplied, optional cache TTL |
+| Native footer | Gemini CLI | Gemini-provided model and context percentage |
+| Native item list | Codex CLI | Current directory, Git branch, model/reasoning, context used/remaining percentages, context-window size |
+| `statusline/opencode/` plugin | OpenCode v2 CLI | Directory, branch, selected model, session USD cost when available, Caveman badge, optional cache TTL |
 
-`statusline-command.sh` shows directory (with `~`), git branch (+`*` if dirty), model,
-caveman badge (when active in that harness dir), colored context bar
-(green/amber/red), used/total/remaining tokens and session cost.
-`statusline-cursor.sh` is more compact and uses Cursor's own fields.
+No renderer invents unavailable data. Cache TTL means configured prompt-cache lifetime, not a live countdown. Claude Code's documented `prompt_cache.ttl` payload field is displayed directly; command renderers also accept `AI_STATUSLINE_CACHE_TTL` when inherited (positive number plus `s`, `m`, `h`, or `d`, for example `5m` or `1h`). Claude Code's `CLAUDE_CODE_PROMPT_CACHE_TTL=5m|1h`, `ENABLE_PROMPT_CACHING_1H=1`, and `FORCE_PROMPT_CACHING_5M=1` are also recognized. Provider cache-token counts do not reveal expiry.
 
-## Harness coverage
+## Harness documentation
 
-| Harness | Hook | Wiring (done by sync) | Payload |
-|---|---|---|---|
-| Claude Code | `statusLine` command | `~/.claude/settings.json` | Claude schema (reference) |
-| Gemini CLI / Antigravity | `statusLine` command | `settings.json` of each | Claude schema |
-| Copilot CLI | `statusLine` command | `~/.copilot/settings.json` | Claude schema; `display_name` may be null → falls back to `model.id`; cost is premium requests, not USD |
-| Grok CLI | `[ui.status_line] type="command"` | `~/.grok/config.toml` | Claude-like + `context_window.context_tokens`, `workspace.branch` |
-| Kimi Code | `[status_line] command` | `~/.kimi-code/tui.toml` | **Flat**: `model` (string), `cwd`, `gitBranch`, `contextUsage` (0–1), `contextTokens`, `maxContextTokens`. Uses only the **1st line** and kills the command after **300 ms** |
-| pi | extension footer API (no command setting) | `pi-extensions/statusline` (symlinked by sync) + script in `~/.pi/agent/` | Claude-shaped payload built by the extension |
-| Cursor CLI | `statusLine` in `cli-config.json` | manual/UI (script delivered by sync) | Cursor schema → `statusline-cursor.sh` |
-| Codex | `[tui] status_line` = built-in item list only | — | no custom command → not covered |
-| OpenCode, Kilo, Crush | none | — | not covered |
+Each supported harness has its own setup and data-source notes:
 
-## How sync distributes
+| Harness | Documentation |
+|---|---|
+| Claude Code | [statusline/docs/claude-code.md](~/.config/ai-standards/statusline/docs/claude-code.md) |
+| Gemini CLI | [statusline/docs/gemini-cli.md](~/.config/ai-standards/statusline/docs/gemini-cli.md) |
+| Antigravity CLI | [statusline/docs/antigravity-cli.md](~/.config/ai-standards/statusline/docs/antigravity-cli.md) |
+| Copilot CLI | [statusline/docs/copilot-cli.md](~/.config/ai-standards/statusline/docs/copilot-cli.md) |
+| Grok CLI | [statusline/docs/grok-cli.md](~/.config/ai-standards/statusline/docs/grok-cli.md) |
+| Kimi Code | [statusline/docs/kimi-code.md](~/.config/ai-standards/statusline/docs/kimi-code.md) |
+| pi | [statusline/docs/pi.md](~/.config/ai-standards/statusline/docs/pi.md) |
+| Cursor CLI | [statusline/docs/cursor-cli.md](~/.config/ai-standards/statusline/docs/cursor-cli.md) |
+| Codex CLI | [statusline/docs/codex.md](~/.config/ai-standards/statusline/docs/codex.md) |
+| Qwen Code | [statusline/docs/qwen-code.md](~/.config/ai-standards/statusline/docs/qwen-code.md) |
+| OpenCode v2 CLI | [statusline/docs/opencode-v2.md](~/.config/ai-standards/statusline/docs/opencode-v2.md) |
 
-`sync-agents.sh` (idempotent, only touches what exists):
+Crush, Kilo and ZCode are not included because their current official documentation does not define a supported custom status-line interface.
 
-1. **`deploy_script`** copies the script to each agent's path, comparing
-   **content** with `cmp -s` (no false drift). Creates rolling `.ais-bak` backup
-   on replacement.
-2. **`wire_json_statusline`** ensures `.statusLine` in `settings.json`
-   (Claude/Gemini/Antigravity/Copilot) via `jq`.
-3. **`wire_toml_statusline`** ensures the status-line table in TOML configs
-   (Grok `[ui.status_line]`, Kimi `[status_line]`); the rest of the file is kept.
-4. Both wirers **never overwrite a custom foreign status line**: they only
-   (re)wire if absent or if the command already points at `statusline-command.sh`.
-5. **Cursor**: wiring lives in `~/.cursor/cli-config.json` — done manually/UI;
-   sync only delivers the script.
+## Wiring and limits
 
-## Resolved gotchas
-
-- **Locale**: under `LC_NUMERIC=pt_BR.UTF-8`, `printf "%.Nf"`/`awk` break with
-  JSON decimal point numbers (expect comma) → empty bar (`00%`) and cost
-  `$0,00`. `statusline-command.sh` forces `export LC_NUMERIC=C` (only that category,
-  to preserve UTF-8 for Nerd Font glyphs). The Cursor one avoids the problem using
-  `jq … floor` instead of `printf`.
-- **Tilde**: `${cwd/#$home/\~}` injects literal `\~` that `echo -e` does not convert →
-  resolved with `case` and literal `~`.
-- **git index.lock**: the status line runs constantly; a plain `git status` may
-  refresh the index and take `index.lock`, racing the agent's own `git commit`.
-  The script uses `git --no-optional-locks` and a single
-  `status --porcelain=v2 --branch` call (branch + dirty in one process — also
-  keeps it well inside Kimi's 300 ms budget).
-- **Bad payload**: invalid JSON / missing `jq` degrades to a minimal line instead of
-  aborting on `set -u`.
+- JSON command hooks preserve explicit user settings, including Qwen's native preset and custom command modes. Gemini's old managed command is removed in favor of its native footer, and its context percentage is enabled only when the preference is unset.
+- Grok and Kimi TOML wiring preserves unrelated tables. Codex gets a native item list only when `tui.status_line` is absent; user lists are retained. Codex inline or dotted `tui` definitions, multiline strings/arrays, escaped keys, and array-of-table configs are left untouched when the line editor cannot safely distinguish their syntax; configure those manually.
+- OpenCode v2's plugin is linked only when `~/.config/opencode/cli.json` exists. OpenCode v1 remains untouched.
+- Cursor's command is still activated through Cursor's UI; sync only installs its renderer.
+- Kimi consumes the first output line and applies a 300 ms budget. Qwen allows up to 5 seconds and at most two rows; both scripts keep their output compact.
+- Git probes use `--no-optional-locks` in the shared command renderer to avoid competing with an agent's index updates.
