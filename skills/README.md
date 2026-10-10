@@ -4,6 +4,8 @@
 > Entries under `~/.claude/skills/`, `~/.agents/skills/`, `~/.grok/skills/`,
 > `~/.codex/skills/`, `~/.copilot/skills/` and `~/.config/opencode/skills/` are
 > **symlinks** created by `bin/sync-agents.sh` (Crush reads `~/.agents/skills/`).
+> OpenCode reads three of these roots, so a skill lands in only one of them:
+> `~/.claude/skills/` when Claude is installed, else `~/.config/opencode/skills/`.
 > Dangling links left by removed skills are pruned on every sync. Do not
 > maintain parallel trees.
 

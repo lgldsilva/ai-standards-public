@@ -50,10 +50,10 @@ for tree in skills agents pi-extensions; do
 done
 
 # O destino tem de ser um symlink para o diretório fonte — e não um diretório
-# real contendo um symlink para si mesmo. A raiz usada é a primária do
-# opencode (~/.config/opencode/skills): ~/.claude/skills é apenas co-lida e
-# fica sem link gerenciado (dedup contra "duplicate skill name").
-dest="$FAKE/.config/opencode/skills/gitea-pr"
+# real contendo um symlink para si mesmo. Com o Claude instalado a raiz
+# primária é ~/.claude/skills (o opencode também a lê; a dele fica sem link
+# gerenciado, dedup contra "duplicate skill name").
+dest="$FAKE/.claude/skills/gitea-pr"
 [ -L "$dest" ] || fail "$dest deveria ser symlink"
 [ "$(readlink "$dest")" = "$AIS_HOME/skills/gitea-pr" ] \
   || fail "$dest aponta para o lugar errado: $(readlink "$dest")"

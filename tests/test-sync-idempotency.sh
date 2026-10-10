@@ -65,15 +65,16 @@ fi
 #    (antes era um .mdc escrito à mão com path Linux hardcoded, rsync'd para o Mac)
 grep -qF "$SOURCE" "$FAKE/.cursor/rules/ai-standards.mdc" || fail "regra do Cursor não aponta para AGENTS.md"
 
-# 7) skills chegam à raiz PRIMÁRIA de cada harness — e `opencode` é a primária
-#    que só ele lê (grok/codex têm raiz própria). Raízes que o opencode apenas
-#    co-lê (~/.claude/skills, ~/.agents/skills) NÃO recebem link gerenciado, senão
-#    o opencode avisa "duplicate skill name" e multiplica o scan de boot.
-for root in .grok .codex .config/opencode; do
+# 7) skills chegam à raiz PRIMÁRIA de cada harness. Com o Claude instalado,
+#    ~/.claude/skills é a primária (o Claude só lê essa raiz, e o opencode também
+#    a lê). As outras raízes que o opencode lê (~/.config/opencode/skills,
+#    ~/.agents/skills) NÃO recebem link gerenciado, senão o opencode avisa
+#    "duplicate skill name" e multiplica o scan de boot.
+for root in .grok .codex .claude; do
   [ -L "$FAKE/$root/skills/gitea-pr" ] \
     || fail "skill gitea-pr não chegou a ~/$root/skills (symlink ausente)"
 done
-for mirror in .claude .agents; do
+for mirror in .config/opencode .agents; do
   [ -e "$FAKE/$mirror/skills/gitea-pr" ] \
     && fail "raiz espelho ~/$mirror/skills recebeu link gerenciado (duplicata p/ opencode)"
 done
