@@ -17,6 +17,9 @@
  *   After that, a failed run keeps the last good line.
  * - Statuses other extensions set via ctx.ui.setStatus() are kept on a 2nd line,
  *   since replacing the footer would otherwise hide them.
+ * - Passive usage: rate-limit headers of each provider response
+ *   (after_provider_response) go to `ai-usage ingest <id>`, so the shared usage
+ *   cache stays fresh without polling. Fire-and-forget, never blocks the turn.
  */
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -27,7 +30,33 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const SCRIPT = join(homedir(), ".pi/agent/statusline-command.sh");
+export const USAGE_BIN = join(
+	process.env.AI_STANDARDS_HOME || join(homedir(), ".config/ai-standards"),
+	"statusline/usage/ai-usage",
+);
 const TIMEOUT_MS = 2000;
+const RATE_LIMIT_HEADER = /^(anthropic-ratelimit-|x-codex-|x-ratelimit-|ratelimit-)/;
+const PROVIDER_ID = /^[a-z0-9_-]+$/;
+
+/** Route of the active model: the fields `ai-usage resolve` reads. No credentials. */
+interface Route {
+	provider?: string;
+	base_url?: string;
+	auth?: "oauth" | "api_key";
+}
+
+function routeOf(ctx: ExtensionContext): Route {
+	const model = ctx.model;
+	let auth: Route["auth"];
+	if (model) {
+		try {
+			auth = ctx.modelRegistry.isUsingOAuth(model) ? "oauth" : "api_key";
+		} catch {
+			auth = undefined;
+		}
+	}
+	return { provider: model?.provider, base_url: model?.baseUrl, auth };
+}
 
 function buildPayload(ctx: ExtensionContext): Record<string, unknown> {
 	let input = 0;
@@ -42,10 +71,18 @@ function buildPayload(ctx: ExtensionContext): Record<string, unknown> {
 		}
 	}
 	const usage = ctx.getContextUsage();
+	const route = routeOf(ctx);
 	return {
+		harness: "pi",
 		cwd: ctx.cwd,
 		workspace: { current_dir: ctx.cwd },
-		model: { id: ctx.model?.id ?? null, display_name: ctx.model?.name ?? ctx.model?.id ?? null },
+		model: {
+			id: ctx.model?.id ?? null,
+			display_name: ctx.model?.name ?? ctx.model?.id ?? null,
+			provider: route.provider,
+			base_url: route.base_url,
+		},
+		auth: route.auth,
 		context_window: {
 			context_window_size: usage?.contextWindow ?? null,
 			used_percentage: usage?.percent ?? null,
@@ -57,7 +94,20 @@ function buildPayload(ctx: ExtensionContext): Record<string, unknown> {
 	};
 }
 
-function runScript(payload: Record<string, unknown>, cwd: string): Promise<string | null> {
+/** spawn that reports failure as null instead of throwing (e.g. bash missing). */
+function trySpawn(cmd: string, args: string[], cwd?: string) {
+	try {
+		return spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "ignore"] });
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Runs cmd with `input` on stdin. Resolves stdout on exit 0, null on any failure
+ * or after TIMEOUT_MS (the child is SIGKILLed). Never rejects.
+ */
+export function runProcess(cmd: string, args: string[], input: string, cwd?: string): Promise<string | null> {
 	return new Promise((resolve) => {
 		let out = "";
 		let done = false;
@@ -67,13 +117,8 @@ function runScript(payload: Record<string, unknown>, cwd: string): Promise<strin
 				resolve(v);
 			}
 		};
-		let child;
-		try {
-			child = spawn("bash", [SCRIPT], { cwd, stdio: ["pipe", "pipe", "ignore"] });
-		} catch {
-			finish(null);
-			return;
-		}
+		const child = trySpawn(cmd, args, cwd);
+		if (!child) return finish(null);
 		const timer = setTimeout(() => {
 			child.kill("SIGKILL");
 			finish(null);
@@ -88,12 +133,28 @@ function runScript(payload: Record<string, unknown>, cwd: string): Promise<strin
 		});
 		child.on("close", (code) => {
 			clearTimeout(timer);
-			const line = out.split("\n")[0]?.trimEnd() ?? "";
-			finish(code === 0 && line.length > 0 ? line : null);
+			finish(code === 0 ? out : null);
 		});
 		child.stdin.on("error", () => {});
-		child.stdin.end(JSON.stringify(payload));
+		child.stdin.end(input);
 	});
+}
+
+function runScript(payload: Record<string, unknown>, cwd: string): Promise<string | null> {
+	return runProcess("bash", [SCRIPT], JSON.stringify(payload), cwd).then((out) => {
+		const line = out?.split("\n")[0]?.trimEnd() ?? "";
+		return line.length > 0 ? line : null;
+	});
+}
+
+/** Keeps only rate-limit headers (keys lowercased, string values). */
+export function filterRateLimitHeaders(headers: Record<string, unknown>): Record<string, string> {
+	const kept: Record<string, string> = {};
+	for (const [name, value] of Object.entries(headers)) {
+		const key = name.toLowerCase();
+		if (typeof value === "string" && RATE_LIMIT_HEADER.test(key)) kept[key] = value;
+	}
+	return kept;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -158,8 +219,70 @@ export default function (pi: ExtensionAPI) {
 		});
 	};
 
+	// Passive usage. The provider id comes from `ai-usage resolve` (single alias table),
+	// cached per route. At most one `ingest` in flight per id; while one runs, only the
+	// latest headers are kept and sent next. Ingest does not need UI: the cache is shared
+	// with the other harnesses' statuslines, so it is written in print mode too.
+	const usageReady = existsSync(USAGE_BIN);
+	const routeIds = new Map<string, Promise<string | null>>();
+	const ingesting = new Set<string>();
+	const ingestNext = new Map<string, string>();
+
+	const resolveId = (route: Route): Promise<string | null> => {
+		const key = JSON.stringify([route.provider ?? null, route.base_url ?? null, route.auth ?? null]);
+		let id = routeIds.get(key);
+		if (!id) {
+			const payload = {
+				harness: "pi",
+				model: { provider: route.provider, base_url: route.base_url },
+				auth: route.auth,
+			};
+			id = runProcess("bash", [USAGE_BIN, "resolve", "--harness", "pi"], JSON.stringify(payload)).then((out) => {
+				const v = out?.trim() ?? "";
+				return PROVIDER_ID.test(v) ? v : null;
+			});
+			routeIds.set(key, id);
+		}
+		return id;
+	};
+
+	const ingest = (id: string, headersJson: string, ctx: ExtensionContext): void => {
+		if (ingesting.has(id)) {
+			ingestNext.set(id, headersJson);
+			return;
+		}
+		ingesting.add(id);
+		void runProcess("bash", [USAGE_BIN, "ingest", id], headersJson)
+			.then((out) => {
+				ingesting.delete(id);
+				const next = ingestNext.get(id);
+				ingestNext.delete(id);
+				if (out !== null) refresh(ctx); // new cache written → footer redraws with it
+				if (next !== undefined) ingest(id, next, ctx);
+			})
+			.catch(() => {});
+	};
+
 	pi.on("session_start", async (_e, ctx) => refresh(ctx));
 	for (const ev of ["turn_end", "agent_end", "model_select", "session_compact"] as const) {
 		pi.on(ev, async (_e, ctx) => refresh(ctx));
 	}
+
+	// Sync handler on purpose: pi awaits each handler before the provider stream is
+	// consumed, so nothing here may wait on a process.
+	pi.on("after_provider_response", (event, ctx) => {
+		if (!usageReady) return;
+		try {
+			const headers = filterRateLimitHeaders(event.headers ?? {});
+			if (Object.keys(headers).length === 0) return;
+			const route = routeOf(ctx); // read now: the model may change before resolve returns
+			resolveId(route)
+				.then((id) => {
+					if (id) ingest(id, JSON.stringify(headers), ctx);
+				})
+				.catch(() => {});
+		} catch {
+			// passive usage is best-effort; never disturb the turn
+		}
+	});
 }
