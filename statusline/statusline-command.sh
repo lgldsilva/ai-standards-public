@@ -23,6 +23,10 @@ set -uo pipefail
 
 input=$(cat)
 [ -z "$input" ] && exit 0
+# Diagnóstico opt-in: grava o último payload recebido (pode conter e-mail/ids; arquivo 0600).
+if [ -n "${AI_STATUSLINE_DEBUG_PAYLOAD:-}" ]; then
+  ( umask 077; printf '%s\n' "$input" > "$AI_STATUSLINE_DEBUG_PAYLOAD" ) 2>/dev/null || true
+fi
 
 # Defaults: se o jq falhar (JSON inválido/jq ausente) a linha sai vazia, sem abortar no set -u.
 CWD="" MODEL="" BRANCH_HINT="" HARNESS_HINT="" CACHE_TTL="" CTX_SIZE=0 USED_INT=0

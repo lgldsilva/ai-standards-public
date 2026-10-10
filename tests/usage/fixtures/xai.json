@@ -1,0 +1,33 @@
+{
+  "_fixture": "Captura real sanitizada (cli-chat-proxy.grok.com/v1/billing?format=credits, 2026-10-10)",
+  "config": {
+    "currentPeriod": {
+      "type": "USAGE_PERIOD_TYPE_WEEKLY",
+      "start": "2026-10-03T23:25:32.906163+00:00",
+      "end": "2026-10-10T23:25:32.906163+00:00"
+    },
+    "creditUsagePercent": 58.0,
+    "onDemandCap": {
+      "val": 0
+    },
+    "onDemandUsed": {
+      "val": 0
+    },
+    "productUsage": [
+      {
+        "product": "GrokBuild",
+        "usagePercent": 58.0
+      },
+      {
+        "product": "GrokChat"
+      }
+    ],
+    "isUnifiedBillingUser": true,
+    "prepaidBalance": {
+      "val": 0
+    },
+    "topUpMethod": "TOP_UP_METHOD_SAVED_PAYMENT_METHOD",
+    "billingPeriodStart": "2026-10-03T23:25:32.906163+00:00",
+    "billingPeriodEnd": "2026-10-10T23:25:32.906163+00:00"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "_fixture": "SINTETICO: montado a partir do formato documentado (CodexBar docs/grok.md). Nao e captura real; substituir por captura sanitizada quando o token do Grok CLI estiver valido.",
+  "config": {
+    "creditUsagePercent": 27.4,
+    "currentPeriod": {
+      "start": "2027-01-01T00:00:00Z",
+      "end": "2027-01-31T00:00:00Z"
+    },
+    "productUsage": [
+      { "product": "GrokBuild", "usagePercent": 27.4 },
+      { "product": "GrokChat", "usagePercent": 3.1 }
+    ],
+    "prepaidBalance": { "val": 1446 },
+    "subscriptionTier": "SuperGrok"
+  },
+  "onDemandUsed": { "val": 0 },
+  "onDemandCap": { "val": 0 }
+}
