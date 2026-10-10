@@ -20,6 +20,8 @@
  * - Passive usage: rate-limit headers of each provider response
  *   (after_provider_response) go to `ai-usage ingest <id>`, so the shared usage
  *   cache stays fresh without polling. Fire-and-forget, never blocks the turn.
+ * - The selected model's price (`🏷 $0.30/$1.20`, USD per 1M tokens) is a status
+ *   on the 2nd line, set on session start and model change; cleared when unknown or free.
  */
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -29,6 +31,7 @@ import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { formatModelPrice } from "./price-format.ts";
 
 const SCRIPT = join(homedir(), ".pi/agent/statusline-command.sh");
 export const USAGE_BIN = join(
@@ -43,6 +46,7 @@ const RESOLVE_RETRY_MS = 60_000;
 /** Re-render after a cold usage cache, and the periodic re-render for quota/resets. */
 const FOLLOW_UP_MS = 6_000;
 const TICK_MS = 60_000;
+const PRICE_STATUS = "ai-standards-price";
 
 /** Route of the active model: the fields `ai-usage resolve` reads. No credentials. */
 interface Route {
@@ -228,6 +232,16 @@ export default function (pi: ExtensionAPI) {
 		}
 	};
 
+	// Selected model price, shown as an extension status (2nd footer line). undefined clears it.
+	const showPrice = (ctx: ExtensionContext) => {
+		if (!hasUI(ctx)) return;
+		try {
+			ctx.ui.setStatus(PRICE_STATUS, formatModelPrice(ctx.model?.cost) || undefined);
+		} catch {
+			// stale context: the price line is optional, never disturb the session
+		}
+	};
+
 	const refresh = (ctx: ExtensionContext) => {
 		if (!hasUI(ctx)) return; // print/RPC mode: no footer to draw, no script to run
 		if (inFlight) {
@@ -350,8 +364,14 @@ export default function (pi: ExtensionAPI) {
 	}, TICK_MS);
 	ticker.unref?.();
 
-	pi.on("session_start", async (_e, ctx) => refreshSoon(ctx));
-	pi.on("model_select", async (_e, ctx) => refreshSoon(ctx));
+	pi.on("session_start", async (_e, ctx) => {
+		showPrice(ctx);
+		refreshSoon(ctx);
+	});
+	pi.on("model_select", async (_e, ctx) => {
+		showPrice(ctx);
+		refreshSoon(ctx);
+	});
 	for (const ev of ["turn_end", "agent_end", "session_compact"] as const) {
 		pi.on(ev, async (_e, ctx) => {
 			lastCtx = ctx;
