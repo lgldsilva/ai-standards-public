@@ -5,3 +5,7 @@ OpenCode v2 supports TUI plugins with footer slots. When `~/.config/opencode/cli
 The renderer uses the documented CLI plugin APIs for location/VCS data, model selection, cached session cost, and footer slots. See [OpenCode CLI plugins](https://opencode.ai/v2/docs/cli/plugins/), [building CLI plugins](https://opencode.ai/v2/docs/build/plugins/cli/), and the [session schema](https://dev.opencode.ai/v2/docs/api/session/v2-session-get/). The plugin API is v2-specific and currently beta; V1 installations are left untouched. Session input/output token totals are cumulative, not the active context-window budget, so the renderer does not present them as context occupancy. The API also exposes no cache-expiry countdown.
 
 Cache TTL comes from `AI_STATUSLINE_CACHE_TTL` or the recognized Claude cache variables inherited by OpenCode. It represents configured duration, not time remaining.
+
+## Usage segment
+
+The footer also shows plan usage (`⏳ 5h 77% ↻2h13 · sem 59%`, `💰 $12.34`) for the current model's provider. `usage-source.ts` resolves the provider id through `statusline/usage/ai-usage resolve` (provider from the selected model, `baseURL` from `opencode.json`, and only the auth type from `auth.json`, never the secrets) and reads `ai-usage get <id> --json` asynchronously with a 2 s timeout, on model/provider change and every 60 s; render only reads the cached result. Formatting lives in the pure `usage-format.ts` (same rules as `usage/lib/render.sh`, `~` suffix when stale); test with `node --test usage-format.test.ts`.
