@@ -32,10 +32,10 @@ problems). Use `--html` only when deliberately formatting with `<b>/<i>/<code>`.
 | `--html` | `parse_mode=HTML` |
 | (no args) | read the message from stdin |
 
-## Credentials lookup (same order as the `homelab-ops` skill)
+## Credentials lookup (same order as `gitea-pr` and the `git-ops` agent)
 
 1. `$HOMELAB_CREDENTIALS` (if set)
-2. `/Volumes/owner/private-infra/credentials.md` (Mac)
+2. `/Volumes/owner/private-infra/credentials.md` (Mac, when the homeserver share is mounted)
 3. `~/.config/homelab/credentials.md`
 4. `~/homelab/credentials.md`
 

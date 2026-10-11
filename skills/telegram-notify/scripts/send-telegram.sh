@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# Lookup padrão do homelab (mesma ordem documentada no skill homelab-ops)
+# Lookup padrão do homelab (mesma ordem da skill gitea-pr e do agent git-ops)
 CRED=""
 for c in "${HOMELAB_CREDENTIALS:-}" \
          "/Volumes/owner/private-infra/credentials.md" \

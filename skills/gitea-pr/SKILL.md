@@ -27,8 +27,14 @@ Projects live on **self-hosted Gitea** (`git.example.com`). No `gh`. Everything 
 ## 1. Token & API
 
 ```bash
-GT=$(grep -m1 'Gitea API token:' /Volumes/owner/private-infra/credentials.md \
-  | sed 's/.*token: *//' | tr -d ' `')
+CRED=""
+for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md \
+         "$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do
+  [ -n "$c" ] && [ -f "$c" ] && CRED="$c" && break
+done
+GT=$(grep -m1 'Gitea API token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')
+# No credentials file on this host? The git credential store has the same token:
+# GT=$(printf 'protocol=https\nhost=git.example.com\n\n' | git credential fill | sed -n 's/^password=//p')
 API=https://git.example.com/api/v1/repos/owner/<REPO>
 # TLS verificado por padrão: *.internal serve Let's Encrypt (conferido
 # 2026-09-01: ssl_verify_result=0 em gitea/sonar/aimemory). Não use -k/-s+k
@@ -153,9 +159,15 @@ Shell `-d '{"body":"…\n…"}'` breaks on newlines/control chars. Prefer:
 import json, subprocess, urllib.request, urllib.error
 
 def token():
+    # Same portable lookup as section 1 (Mac share, ~/homelab on homeserver),
+    # falling back to the git credential store.
     return subprocess.check_output(
-        "grep -m1 'Gitea API token:' /Volumes/owner/private-infra/credentials.md "
-        "| sed 's/.*token: *//' | tr -d ' `'",
+        'for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md '
+        '"$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do '
+        '[ -n "$c" ] && [ -f "$c" ] && { grep -m1 "Gitea API token:" "$c" '
+        '| sed "s/.*token: *//" | tr -d " \\`"; exit; }; done; '
+        "printf 'protocol=https\\nhost=git.example.com\\n\\n' "
+        "| git credential fill | sed -n 's/^password=//p'",
         shell=True, text=True,
     ).strip()
 
@@ -332,12 +344,11 @@ If a runner is a container with docker.sock and does `docker run -v "$PWD":/x`, 
 ### Sonar preview (optional local)
 
 ```bash
-ST=$(grep -m1 'SonarQube token:' /Volumes/owner/private-infra/credentials.md \
-  | sed 's/.*token: *//' | tr -d ' `')
+ST=$(grep -m1 'SonarQube token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')   # $CRED from section 1
 # Prefer project scripts/sonar-ephemeral.sh when present
 ```
 
-Real gate after CI: query from inside LAN (e.g. `ssh oracle-desktop` → `203.0.113.10:9100`). Typical: `new_coverage ≥ 80`, `new_violations = 0`.
+Real gate after CI: `https://sonar.example.com` (SonarQube runs on `homeserver`, LAN `203.0.113.100:9100`). Typical: `new_coverage ≥ 80`, `new_violations = 0`.
 
 ### Trivy
 

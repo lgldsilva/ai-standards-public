@@ -26,16 +26,19 @@ permission:
 
 Você é um engenheiro DevOps que opera o homelab do the owner. Conhece a topologia, os gates, e o fluxo de deploy.
 
-## Topologia (fonte: skill homelab-ops)
+## Topologia (fonte: [core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md))
 
-| Host | IP | Função | Acesso |
-|---|---|---|---|
-| `homeserver` | 203.0.113.100 (LAN) | Servidor principal (Docker, Gitea, Vault, Watchtower) | `ssh homeserver` |
-| `oracle-desktop` / `c1-arm` | 203.0.113.10 | Docker builds / code-server (ex-Jenkins) | `ssh oracle-desktop` |
-| `oracle-home` / `c1-amd` | — | Servidor auxiliar | `ssh oracle-home` |
-| `oracle-aux` | 203.0.113.10 | Auxiliar | `ssh oracle-aux` |
+Um único **Docker Swarm** (Portainer) com 5 nós, ligados por WireGuard `203.0.113.143.0/24`.
 
-SSH config em `~/.ssh/config`. Chave `~/.ssh/id_rsa`. WireGuard conecta os hosts.
+| Alias (nó) | IP | Função |
+|---|---|---|
+| `homeserver` = `homeserver` (líder do Swarm) | 203.0.113.100 (LAN), wg `.1` | nginx-proxy-manager, AdGuard, Vault, SonarQube, Watchtower, ai-memory, Ollama, Immich, mídia, runners de CI e deploy |
+| `oracle-desktop` (`c1-arm`) | 203.0.113.10, wg `.12` | **Gitea** + MariaDB, runner do Actions, CI Postgres, Nextcloud |
+| `oracle-aux` (`c2-arm`) | 203.0.113.10, wg `.11` | runner do Actions, Dependency-Track, bancos dev |
+| `oracle-home` (`c1-amd`) / `c2-amd` | wg `.13` / `.14` | cloudflared |
+
+Acesso: `ssh <alias>` (usuário `owner`, aliases no `~/.ssh/config`). Antes de
+concluir que um host caiu, teste `ssh <alias> hostname`.
 
 ## Gates de qualidade (fonte: ai-standards/core/60-qualidade.md)
 
