@@ -799,6 +799,18 @@ sync_managed_skills() {
   # links, and the Claude/agents roots it merely co-reads get this repo's
   # links pruned instead. Mirror = a root that is read only because another
   # harness shares it; we never create it for a harness that is not installed.
+  #
+  # Claude Code reads ONLY ~/.claude/skills, so when it is installed that root
+  # must stay primary and serves OpenCode too (opencode v2 always co-reads
+  # ~/.claude and has no switch to stop it). OpenCode's own root then becomes
+  # the mirror. Pruning ~/.claude/skills instead left Claude without any of
+  # this repo's skills on every host that also had OpenCode.
+  local opencode_entry
+  if [ -d "$HOME/.claude" ]; then
+    opencode_entry="opencode|$HOME/.config/opencode|$HOME/.claude/skills||$HOME/.config/opencode/skills $HOME/.agents/skills"
+  else
+    opencode_entry="opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills|$HOME/.claude/skills $HOME/.agents/skills|$HOME/.claude/skills $HOME/.agents/skills"
+  fi
   local candidates=(
     "claude|$HOME/.claude|$HOME/.claude/skills||"
     "agents|$HOME/.agents|$HOME/.agents/skills|$HOME/.claude/skills|"
@@ -806,7 +818,7 @@ sync_managed_skills() {
     "codex|$HOME/.codex|$HOME/.codex/skills||"
     "copilot|$HOME/.copilot|$HOME/.copilot/skills||"
     # crush reads ~/.agents/skills/ directly; syncing here would duplicate
-    "opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills|$HOME/.claude/skills $HOME/.agents/skills|$HOME/.claude/skills $HOME/.agents/skills"
+    "$opencode_entry"
   )
 
   local labels=() roots=() role=() entry label root r

@@ -23,7 +23,10 @@ Here, **you edit in one place** and it propagates to all.
 > `sync-agents.sh` symlinks them into `~/.claude/skills/`, `~/.agents/skills/`,
 > `~/.grok/skills/`, `~/.codex/skills/`, `~/.copilot/skills/` and
 > `~/.config/opencode/skills/` (only where the harness exists; Crush reads
-> `~/.agents/skills/`). **Do not** keep isolated skill trees under the agent homes.
+> `~/.agents/skills/`). OpenCode also reads `~/.claude/skills/` and
+> `~/.agents/skills/`, so each skill goes to only one of its roots: with Claude
+> installed that is `~/.claude/skills/` (the only root Claude reads), otherwise
+> `~/.config/opencode/skills/`. **Do not** keep isolated skill trees under the agent homes.
 
 ### Absolute paths (required)
 
