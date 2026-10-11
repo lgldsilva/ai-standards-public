@@ -8,7 +8,7 @@ this page is for install, health, and hygiene.
 
 | Piece | Value |
 |---|---|
-| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:2.6.0` (pinned; SemVer from 2.0) |
+| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:2.6.3` (pinned in `~/deploy/ai-memory/docker-compose.yml`; bump deliberately, never `:latest`) |
 | Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy, cert valid externally) |
 | Direct HTTP API | `http://aimemory.example.com:49374` — **server loopback only**; NOT reachable from LAN clients (verified 2026-08). Remote clients use the https URL. |
 | Data volume | Docker volume `ai-memory-data` → `/data` (OKF v0.2 wiki, SQLite db, `backups/`) |

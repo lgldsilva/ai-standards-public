@@ -38,10 +38,11 @@ Build + run are **same-arch** when the Actions runner matches the target (homela
 | Vault | `https://vault.example.com` (KV v2 under `secret/<app>`) |
 | Build host / runner | Gitea Actions runners (was: oracle-desktop Jenkins) |
 | Deploy target (media/app) | homeserver, compose under `/portainer/Files/AppData/Config/<app>/` |
-| Watchtower | already runs on homeserver + oracle hosts (auto-update) |
+| Watchtower | runs on homeserver (`homeserver`) only (auto-update) |
 
-Servers talk over WireGuard (`203.0.113.143.x`). Full catalog: `/Volumes/owner/private-infra/`
-(`services.md`, `servers.md`, `Agents.md`). Credentials live in Vault / `credentials.md`
+Servers talk over WireGuard (`203.0.113.143.x`); topology in
+[core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md). Homelab notes: `~/homelab/` on
+`homeserver` (Mac: `/Volumes/owner/private-infra/` when mounted). Credentials live in Vault / `credentials.md`
 — ask the user to surface a secret rather than harvesting credential files.
 
 ## Steps to scaffold for a new app
