@@ -51,9 +51,15 @@ function envPositive(env: Record<string, string | undefined>, name: string, fall
 	return value;
 }
 
+function idleCompactEnabled(env: Record<string, string | undefined>): boolean {
+	const raw = env.AI_STATUSLINE_IDLE_COMPACT?.trim().toLowerCase();
+	if (raw == null || raw === "") return true;
+	return !["0", "false", "off", "no"].includes(raw);
+}
+
 export function idleCompactConfig(env: Record<string, string | undefined>): IdleCompactConfig {
 	return {
-		enabled: env.AI_STATUSLINE_IDLE_COMPACT === "1",
+		enabled: idleCompactEnabled(env),
 		idleAfterMs: envPositive(env, "AI_STATUSLINE_IDLE_COMPACT_AFTER", 180) * 1000,
 		marginMs: envPositive(env, "AI_STATUSLINE_CACHE_COMPACT_MARGIN", 45) * 1000,
 		minTokens: envPositive(env, "AI_STATUSLINE_IDLE_COMPACT_MIN_TOKENS", 8000),

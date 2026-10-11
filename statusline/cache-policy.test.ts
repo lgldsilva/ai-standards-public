@@ -122,11 +122,13 @@ test("idle compact fires only inside the warm margin", () => {
 
 test("idle compact config defaults and overrides", () => {
 	assert.deepEqual(idleCompactConfig({}), {
-		enabled: false,
+		enabled: true,
 		idleAfterMs: 180_000,
 		marginMs: 45_000,
 		minTokens: 8000,
 	});
+	assert.equal(idleCompactConfig({ AI_STATUSLINE_IDLE_COMPACT: "0" }).enabled, false);
+	assert.equal(idleCompactConfig({ AI_STATUSLINE_IDLE_COMPACT: "off" }).enabled, false);
 	assert.equal(idleCompactConfig({ AI_STATUSLINE_IDLE_COMPACT: "1" }).enabled, true);
 	assert.equal(
 		idleCompactConfig({ AI_STATUSLINE_IDLE_COMPACT_AFTER: "nope" }).idleAfterMs,
