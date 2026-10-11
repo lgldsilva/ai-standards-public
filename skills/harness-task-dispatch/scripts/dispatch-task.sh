@@ -15,7 +15,7 @@ Usage:
                    [--mux tmux|herdr] [--attach | --switch-client [--client-tty TTY]]
                    [--no-tmux | --no-mux] [--dry-run]
 
-Supported harnesses: claude, codex, opencode, pi, gemini, kimi
+Supported harnesses: claude, codex, opencode, opencode-v1, opencode-v2, pi, gemini, kimi, cursor-agent
 Supported multiplexers: tmux (default), herdr
 EOF
 }
@@ -128,8 +128,8 @@ done
 [ -n "$TASK_MODE" ] || die 'one task source is required'
 
 case "$HARNESS" in
-  claude|codex|opencode|pi|gemini|kimi) ;;
-  *) die "unsupported harness '$HARNESS'; use one of claude, codex, opencode, pi, gemini, kimi" ;;
+  claude|codex|opencode|opencode-v1|opencode-v2|pi|gemini|kimi|cursor-agent) ;;
+  *) die "unsupported harness '$HARNESS'; use one of claude, codex, opencode, opencode-v1, opencode-v2, pi, gemini, kimi, cursor-agent" ;;
 esac
 
 case "$MUX" in
@@ -241,10 +241,11 @@ esac
 case "$HARNESS" in
   claude)   CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
   codex)    CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
-  opencode) CMD=("$HARNESS_BIN" --model "$MODEL" --prompt "$TASK") ;;
+  opencode|opencode-v1|opencode-v2) CMD=("$HARNESS_BIN" --model "$MODEL" --prompt "$TASK") ;;
   pi)       CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
   gemini)   CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
   kimi)     CMD=("$HARNESS_BIN" -m "$MODEL" -p "$TASK") ;;
+  cursor-agent) CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
 esac
 
 if [ "$NO_TMUX" -eq 0 ]; then

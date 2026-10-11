@@ -207,6 +207,37 @@ chmod +x "$T/bin/kimi"
 check "kimi dry-run rc" 0 $?
 has "kimi command line" "$T/log/o10" "kimi -m kimi-code/kimi-for-coding -p"
 
+# ── (6) cursor-agent + opencode channel dry-runs ─────────────────────────────
+cat > "$T/bin/cursor-agent" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  --help) printf 'Usage: agent [options] [command] [prompt...]\n  --model <model>              Model to use\n';;
+  *) printf 'cursor-agent ran: %s\n' "$*";;
+esac
+EOF
+cat > "$T/bin/opencode-v1" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  --help) printf 'usage: opencode [--model M] [--prompt P]\n  --model\n';;
+  *) printf 'opencode-v1 ran: %s\n' "$*";;
+esac
+EOF
+chmod +x "$T/bin/cursor-agent" "$T/bin/opencode-v1"
+
+"$SCRIPT" --harness cursor-agent --model "gpt-5" --project "$REPO" \
+  --task-file "$TASK_FILE" --dry-run > "$T/log/o11" 2>&1
+check "cursor-agent dry-run rc" 0 $?
+has "cursor-agent command line" "$T/log/o11" "cursor-agent --model gpt-5"
+
+"$SCRIPT" --harness opencode-v1 --model "opencode-go/muse-spark" --project "$REPO" \
+  --task-file "$TASK_FILE" --dry-run > "$T/log/o12" 2>&1
+check "opencode-v1 dry-run rc" 0 $?
+has "opencode-v1 command line" "$T/log/o12" "opencode-v1 --model opencode-go/muse-spark --prompt"
+
+"$SCRIPT" --harness cursor --model m1 --project "$REPO" \
+  --task-file "$TASK_FILE" --dry-run > "$T/log/o13" 2>&1
+check "bare cursor rejected rc" 2 $?
+
 echo
 echo "test-dispatch-task: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
