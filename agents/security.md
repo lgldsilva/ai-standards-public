@@ -19,7 +19,8 @@ permission:
     "syft *": allow
     "cyclonedx *": allow
     "jq *": allow
-  edit: deny---
+  edit: deny
+---
 
 # Security — Triagem de Vulnerabilidades e Gates
 

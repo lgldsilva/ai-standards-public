@@ -26,7 +26,8 @@ permission:
     "curl *gitea*": allow
     "curl *homeserver*": allow
     "jq *": allow
-  edit: allow---
+  edit: allow
+---
 
 # Git-Ops — Worktrees, Commits e PRs no Gitea
 

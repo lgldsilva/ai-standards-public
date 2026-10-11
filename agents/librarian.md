@@ -8,7 +8,8 @@ permission:
     "*": ask
     "git log *": allow
     "git remote *": allow
-  edit: deny---
+  edit: deny
+---
 
 # Librarian — Pesquisa Externa e Documentação
 

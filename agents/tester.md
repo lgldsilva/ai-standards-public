@@ -26,7 +26,8 @@ permission:
     "coverage *": allow
     "lcov *": allow
     "genhtml *": allow
-  edit: allow---
+  edit: allow
+---
 
 # Tester — Especialista em Testes e Cobertura
 

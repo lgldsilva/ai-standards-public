@@ -12,7 +12,8 @@ permission:
     "git ls-files *": allow
     "find *": allow
     "wc *": allow
-  edit: deny---
+  edit: deny
+---
 
 # Oracle — Consultor de Arquitetura e Design
 

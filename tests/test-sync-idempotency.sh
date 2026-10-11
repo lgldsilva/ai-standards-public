@@ -130,7 +130,7 @@ if command -v jq >/dev/null 2>&1; then
     || fail "Qwen ui.statusLine não ligado"
   [ "$(jq -r '.ui.theme' "$FAKE/.qwen/settings.json")" = "dark" ] || fail "Qwen: chaves do usuário perdidas"
 fi
-grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]' "$FAKE/.codex/config.toml" \
+grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size", "five-hour-limit", "weekly-limit"]' "$FAKE/.codex/config.toml" \
   || fail "Codex native status line item list not wired"
 [ -L "$FAKE/.pi/agent/extensions/statusline" ] || fail "extensão pi statusline não linkada"
 [ -L "$FAKE/.config/opencode/plugins/ai-standards-statusline" ] || fail "OpenCode v2 TUI plugin não linkado"
@@ -155,7 +155,7 @@ printf '[tui] # user comment\nshow_tooltips = false\n' > "$FAKE/.codex/config.to
 run || fail "sync failed with a commented Codex [tui] table header"
 codex_tui_headers="$(grep -Ec '^[[:space:]]*\[tui\]([[:space:]]*(#.*)?)?$' "$FAKE/.codex/config.toml" || true)"
 [ "$codex_tui_headers" = 1 ] || fail "Codex [tui] comment caused a duplicate table"
-grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]' "$FAKE/.codex/config.toml" \
+grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size", "five-hour-limit", "weekly-limit"]' "$FAKE/.codex/config.toml" \
   || fail "Codex status_line was not added to a commented [tui] table"
 if python3 -c 'import tomllib' >/dev/null 2>&1; then
   python3 -c 'import pathlib,sys,tomllib; tomllib.loads(pathlib.Path(sys.argv[1]).read_text())' "$FAKE/.codex/config.toml" \
@@ -223,7 +223,7 @@ grep -qF 'status_line = ["model-with-reasoning"]' "$FAKE/.codex/config.toml" \
   || fail "Codex explicit native status_line was overwritten"
 rm "$FAKE/.codex/config.toml"
 run || fail "sync failed creating missing Codex config"
-grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size"]' "$FAKE/.codex/config.toml" \
+grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size", "five-hour-limit", "weekly-limit"]' "$FAKE/.codex/config.toml" \
   || fail "Codex native status_line not created in a new config"
 
 echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots, subagents pi/claude/opencode, statusline em todos os harnesses"
