@@ -20,7 +20,7 @@ User `owner` everywhere; use the `~/.ssh/config` aliases, not raw IPs.
 
 | Alias (node) | WireGuard | Runs |
 | --- | --- | --- |
-| `homeserver` = `homeserver` (Swarm leader, LAN `203.0.113.100`) | `.1` | nginx-proxy-manager, AdGuard, Vault, SonarQube (`:9100`), Watchtower, ai-memory, Ollama (GTX 1070), Immich, media stack, CI + deploy runners, wg-easy |
+| `homeserver` = `homeserver` (Swarm leader, LAN `203.0.113.100`) | `.1` | nginx-proxy-manager, AdGuard, Vault, SonarQube (`:9100`), Watchtower, ai-memory, Ollama (GTX 1070), Immich, media stack, CI + deploy runners, wg-easy, cloudflared |
 | `oracle-desktop` (`c1-arm`, `203.0.113.10`) | `.12` | **Gitea** (`:3000`, SSH `:2222`) + MariaDB, Actions runner, CI Postgres, Nextcloud |
 | `oracle-aux` (`c2-arm`, `203.0.113.10`) | `.11` | Actions runner, Dependency-Track, dev databases |
 | `oracle-home` (`c1-amd`, `203.0.113.10`) | `.13` | cloudflared |
