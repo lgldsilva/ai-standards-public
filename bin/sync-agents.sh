@@ -3,6 +3,31 @@
 # Idempotent. Only touches what exists. macOS + Linux (+ Git Bash/WSL).
 #   --check     only reports drift (exit 1 if anything outdated); does not change anything
 #   --dry-run   shows what would change, without writing
+
+# macOS non-interactive PATH is /usr/bin:/bin, so this shebang starts the
+# system bash 3.2. Homebrew bash 5 lives at a fixed prefix and is what can
+# run `local -A` below. Re-exec into it when the current bash is older than 4.
+# Linux system bash is already 5, so the search does not run there.
+# AI_STANDARDS_BASH_REEXEC stops a loop if the replacement is also old.
+ais_pick_newer_bash() {
+  local c
+  for c in ${AIS_BASH_CANDIDATES:-/opt/homebrew/bin/bash /usr/local/bin/bash}; do
+    if [ -x "$c" ]; then
+      printf '%s\n' "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+if [ -z "${AI_STANDARDS_BASH_REEXEC:-}" ] && [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
+  _ais_bash="$(ais_pick_newer_bash)" || true
+  if [ -n "${_ais_bash:-}" ]; then
+    export AI_STANDARDS_BASH_REEXEC=1
+    exec "$_ais_bash" "$0" "$@"
+  fi
+fi
+unset _ais_bash
+
 set -uo pipefail
 
 AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
