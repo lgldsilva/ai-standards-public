@@ -4,7 +4,9 @@ pi's status line is an extension API, not a shell command setting. Sync links `p
 
 The extension builds a Claude-shaped snapshot from pi's model, context usage, workspace and session cost, then forwards it to the common renderer. The supported extension UI and context APIs are documented in [pi extensions](https://pi.dev/docs/latest/extensions).
 
-The displayed cache TTL comes from `AI_STATUSLINE_CACHE_TTL` or recognized Claude cache variables inherited by pi. pi does not provide a universal cache-expiry timestamp.
+When the active model has `promptCache`, the extension computes `expires_at` from the last assistant message and that tier (`PI_CACHE_RETENTION=long` selects `long`; an Anthropic `cacheWrite1h` uses the 1h tier). The footer appends a live `cache 4m02` label every second without re-running the script. OpenAI routes are a floor (`cache ≥12m00`). Models without `promptCache` show no countdown. The shared script is told `prompt_cache.display=extension` so it does not print a second copy.
+
+`AI_STATUSLINE_IDLE_COMPACT=1` calls `ctx.compact()` once per warm window when the TUI is idle (`ctx.isIdle()`, no pending messages), the user has been idle at least `AI_STATUSLINE_IDLE_COMPACT_AFTER` seconds (default 180), at most `AI_STATUSLINE_CACHE_COMPACT_MARGIN` seconds remain (default 45), and context is at least `AI_STATUSLINE_IDLE_COMPACT_MIN_TOKENS` (default 8000). The native cache warmer is left on its current setting.
 
 Model price: on session start and model change the extension sets the `ai-standards-price` status (`🏷 $1.40/$4.40`, USD per 1M input/output tokens from `ctx.model.cost`) with `ctx.ui.setStatus()`, so it appears on the second footer line with other extension statuses. The status is cleared for models without cost data or with both rates at zero. The formatter is `price-format.ts` next to `index.ts`, with the same rules as `statusline/opencode/price-format.ts`; test with `node --test price-format.test.ts` in `pi-extensions/statusline`.
 

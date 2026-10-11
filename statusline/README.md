@@ -15,7 +15,9 @@
 
 Provider usage limits, per-harness sources, provider endpoints, cache, and limitations: [statusline/docs/usage-limits.md](~/.config/ai-standards/statusline/docs/usage-limits.md).
 
-No renderer invents unavailable data. Cache TTL means configured prompt-cache lifetime, not a live countdown. Claude Code's documented `prompt_cache.ttl` payload field is displayed directly; command renderers also accept `AI_STATUSLINE_CACHE_TTL` when inherited (positive number plus `s`, `m`, `h`, or `d`, for example `5m` or `1h`). Claude Code's `CLAUDE_CODE_PROMPT_CACHE_TTL=5m|1h`, `ENABLE_PROMPT_CACHING_1H=1`, and `FORCE_PROMPT_CACHING_5M=1` are also recognized. Provider cache-token counts do not reveal expiry.
+No renderer invents unavailable data. When `prompt_cache.expires_at` is present, the command renderers show the time left (`cache 4m02`) or `cache cold` once `warm` is false or the deadline has passed. A `floor: true` window is a guaranteed minimum (`cache ≥12m00`, then `cache ?`). Without `expires_at`, `cache 5m` / `cache 1h` is still only the configured duration, from `prompt_cache.ttl` or `AI_STATUSLINE_CACHE_TTL` (positive number plus `s`, `m`, `h`, or `d`). Claude Code's `CLAUDE_CODE_PROMPT_CACHE_TTL=5m|1h`, `ENABLE_PROMPT_CACHING_1H=1`, and `FORCE_PROMPT_CACHING_5M=1` are also recognized. Provider cache-token counts do not reveal expiry.
+
+OpenCode and pi can compact an idle session before that deadline, opt-in with `AI_STATUSLINE_IDLE_COMPACT=1`. The other harnesses have no in-process trigger; on Claude the practical idle window is `promptCacheTtl` / `CLAUDE_CODE_PROMPT_CACHE_TTL=1h`. Sync sets Claude's `statusLine.refreshInterval` to 15 seconds when the command is still the managed script and no interval is set, so the countdown keeps moving while the session is idle.
 
 ## Harness documentation
 

@@ -50,7 +50,11 @@ eval "$(
     (.model.param_summary // "" | s | @sh) as $param |
     (.model.max_mode // false | @sh) as $max |
     (.workspace.current_dir // .cwd // "?" | @sh) as $dir |
-    (.cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "" | @sh) as $cache_ttl |
+    (.prompt_cache.ttl // .cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "" | @sh) as $cache_ttl |
+    (if (.prompt_cache.expires_at | type) == "number" then (.prompt_cache.expires_at | floor | tostring) else "" end | @sh) as $cache_expires |
+    (if .prompt_cache.warm == false then "false" elif .prompt_cache.warm == true then "true" else "" end | @sh) as $cache_warm |
+    (if .prompt_cache.floor == true then "1" else "0" end) as $cache_floor |
+    (if .prompt_cache.display == "extension" then "extension" else "" end | @sh) as $cache_display |
     ((.context_window.context_window_size // 0) | n) as $ctx_size |
     ((.context_window.used_percentage // 0) | n) as $raw_pct |
     .cost.total_cost_usd as $cost |
@@ -97,6 +101,10 @@ eval "$(
       "MAX=\($max)",
       "DIR=\($dir)",
       "CACHE_TTL=\($cache_ttl)",
+      "CACHE_EXPIRES=\($cache_expires)",
+      "CACHE_WARM=\($cache_warm)",
+      "CACHE_FLOOR=\($cache_floor)",
+      "CACHE_DISPLAY=\($cache_display)",
       "CTX_SIZE=\($ctx_size)",
       "PCT=\($used_pct)",
       "PCT_INT=\($pct_int)",
@@ -171,8 +179,40 @@ if [ -n "$FMT_COST" ]; then
   COST_INFO="  \033[38;5;114m💵 ${FMT_COST}\033[0m"
 fi
 
+cache_span() {
+  local s="$1"
+  if [ "$s" -ge 3600 ]; then
+    printf '%dh%02d' $((s / 3600)) $(((s % 3600) / 60))
+  elif [ "$s" -ge 60 ]; then
+    printf '%dm%02d' $((s / 60)) $((s % 60))
+  else
+    printf '%ds' "$s"
+  fi
+}
+
 CACHE_INFO=""
-if [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
+CACHE_EXPIRES="${CACHE_EXPIRES:-}"
+CACHE_WARM="${CACHE_WARM:-}"
+CACHE_FLOOR="${CACHE_FLOOR:-0}"
+CACHE_DISPLAY="${CACHE_DISPLAY:-}"
+if [ "$CACHE_DISPLAY" = "extension" ]; then
+  CACHE_INFO=""
+elif [[ "$CACHE_EXPIRES" =~ ^[0-9]+$ ]]; then
+  cache_now="${AI_STATUSLINE_NOW:-$(date +%s)}"
+  cache_rem=$((CACHE_EXPIRES - cache_now))
+  if [ "$CACHE_FLOOR" = "1" ]; then
+    if [ "$cache_rem" -le 0 ]; then
+      cache_text="cache ?"
+    else
+      cache_text="cache ≥$(cache_span "$cache_rem")"
+    fi
+  elif [ "$CACHE_WARM" = "false" ] || [ "$cache_rem" -le 0 ]; then
+    cache_text="cache cold"
+  else
+    cache_text="cache $(cache_span "$cache_rem")"
+  fi
+  CACHE_INFO="  \033[38;5;244m${cache_text}\033[0m"
+elif [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
   CACHE_INFO="  \033[38;5;244mcache ${CACHE_TTL}\033[0m"
 fi
 

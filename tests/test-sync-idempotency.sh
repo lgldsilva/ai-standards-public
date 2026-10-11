@@ -227,4 +227,21 @@ run || fail "sync failed creating missing Codex config"
 grep -qF 'status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "context-remaining", "context-window-size", "five-hour-limit", "weekly-limit"]' "$FAKE/.codex/config.toml" \
   || fail "Codex native status_line not created in a new config"
 
+printf '{"statusLine":{"type":"command","command":"my-own.sh"}}\n' > "$FAKE/.claude/settings.json"
+run || fail "sync failed on a custom Claude statusLine"
+[ "$(jq -r '.statusLine.refreshInterval // "absent"' "$FAKE/.claude/settings.json")" = "absent" ] \
+  || fail "custom Claude statusLine received refreshInterval"
+printf '{"statusLine":{"type":"command","command":"bash %s/.claude/statusline-command.sh"}}\n' "$FAKE" > "$FAKE/.claude/settings.json"
+run || fail "sync failed setting Claude refreshInterval"
+[ "$(jq -r '.statusLine.refreshInterval' "$FAKE/.claude/settings.json")" = "15" ] \
+  || fail "Claude refreshInterval was not set to 15"
+tmp="$(jq '.statusLine.refreshInterval = 60' "$FAKE/.claude/settings.json")" \
+  && printf '%s\n' "$tmp" > "$FAKE/.claude/settings.json"
+run || fail "sync failed preserving Claude refreshInterval"
+[ "$(jq -r '.statusLine.refreshInterval' "$FAKE/.claude/settings.json")" = "60" ] \
+  || fail "explicit Claude refreshInterval was overwritten"
+if ! HOME="$FAKE" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" --check >/dev/null 2>&1; then
+  fail "drift after Claude refreshInterval"
+fi
+
 echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots, subagents pi/claude/opencode, statusline em todos os harnesses"

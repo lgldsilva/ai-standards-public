@@ -4,6 +4,6 @@ Antigravity CLI supports a custom command status line. Sync deploys `statusline-
 
 The renderer uses the documented JSON fields for model, workspace directory, context window and usage, and USD cost when supplied. The setup and payload contract are documented in [Antigravity CLI statusline](https://www.antigravity.google/docs/cli/statusline/).
 
-Cache TTL appears only when supplied by the payload, inherited from Claude's cache variables, or set with `AI_STATUSLINE_CACHE_TTL` in the CLI environment. Otherwise no TTL is displayed.
+A countdown appears only when the payload includes `prompt_cache.expires_at`. Gemini's implicit cache has no guaranteed TTL, so none is invented. `AI_STATUSLINE_CACHE_TTL` still shows a configured duration. Antigravity has no `/compact` command; `/context` and `/rewind` are the documented context controls.
 
 Usage limits: the segment reads the payload's `quota` buckets (remaining fraction and reset time) and never reads or shows the account email. No network request is made. See [usage-limits.md](~/.config/ai-standards/statusline/docs/usage-limits.md).
