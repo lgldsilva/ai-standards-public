@@ -26,6 +26,22 @@ If a required field is missing, infer it only from unambiguous context. Ask for
 the missing value when guessing could open work on the wrong machine, project,
 harness, or model.
 
+## Clarification gate
+
+Ask before launching whenever the request leaves open any of these, even if a
+default exists:
+
+- **Target kind:** a subagent of this session, or a new instance of the harness
+  (new process, new mux pane/window).
+- **Mux and location:** herdr or tmux, and on which host. Detect the active
+  herdr server first (`herdr session list`); if one is running, prefer herdr and
+  say so. Only fall back to tmux when herdr is absent or the user names tmux.
+- **Harness and version:** the exact CLI and version the user means (e.g.
+  `opencode` v1 vs `opencode2`). Do not assume the newest or the oldest one.
+
+Ask all open questions in one message. Do not start a dispatch while a question
+is pending, and do not treat a default as the user's choice.
+
 ## Workflow
 
 1. Parse the request into the dispatch contract and display the resolved target
