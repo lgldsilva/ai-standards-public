@@ -154,6 +154,33 @@ wire_json_statusline() {
   esac
 }
 
+# Ensures one managed PreToolUse entry in a Claude-style settings.json, keyed by
+# MARKER (a substring of its command). Stale managed entries (old path/matcher)
+# are replaced; foreign hooks are never touched.
+# Args: SETTINGS_JSON MARKER MATCHER COMMAND LABEL
+wire_json_pretooluse_hook() {
+  local file="$1" marker="$2" matcher="$3" cmd="$4" label="$5" want tmp
+  [ -f "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — wire the hook manually"; return 0; fi
+  if ! jq -e . "$file" >/dev/null 2>&1; then chg "$label: settings.json invalid for jq — wire manually"; return 0; fi
+  want="$(jq -cn --arg m "$matcher" --arg c "$cmd" '{matcher:$m, hooks:[{type:"command", command:$c, timeout:10}]}')"
+  if jq -e --argjson w "$want" --arg k "$marker" '
+       [(.hooks.PreToolUse // [])[] | select(any(.hooks[]?; (.command // "") | contains($k)))] == [$w]' \
+       "$file" >/dev/null 2>&1; then
+    ok "$label: PreToolUse hook already wired"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$label: would wire PreToolUse hook"; return 0 ;;
+    dry)   chg "$label (dry-run): would wire PreToolUse hook"; return 0 ;;
+    apply)
+      tmp="$(jq --argjson w "$want" --arg k "$marker" '
+          .hooks.PreToolUse = ([(.hooks.PreToolUse // [])[]
+                                | select(any(.hooks[]?; (.command // "") | contains($k)) | not)] + [$w])' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: PreToolUse hook wired"
+      return 0 ;;
+  esac
+}
+
 # Gemini CLI has a native footer, not a documented external status-line command.
 # Remove only our legacy command wiring and enable its native context percentage
 # when the user has not explicitly chosen a value.
@@ -593,6 +620,15 @@ if [ -f "$RTK_TEMPLATE" ]; then
 fi
 
 [ -d "$HOME/.cagent" ] && skip "cagent: store-based (manual)"
+
+# ── Claude Code guard hook: git-hook bypasses need the human (core/30 §7) ──
+# AI_STANDARDS_SKIP, --no-verify and core.hooksPath overrides turn into a
+# permission prompt instead of running silently in auto mode.
+GUARD_HOOK="$AIS_HOME/agent-hooks/guard-hook-bypass.py"
+if [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
+  wire_json_pretooluse_hook "$HOME/.claude/settings.json" "guard-hook-bypass.py" \
+    "Bash|Edit|Write|MultiEdit" "python3 $GUARD_HOOK" "claude/guard-hook"
+fi
 
 # ── Statusline (managed scripts and native integrations) ──────────────────
 # Command harnesses share the normalized script; Gemini/Codex use native
