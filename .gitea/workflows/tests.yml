@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5   # test-hooks.sh exercises the Go gates (go, gofmt, go vet)
+        with:
+          go-version: stable
       - name: Tools (bash, jq, python3, git)
         run: |
           missing=""
