@@ -25,7 +25,7 @@ Runs before `/speckit.plan`. Advisory (`optional: true`): report and let the use
    `memory_read_page` — a settled decision is not reopened without the user
    saying so ([core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md)).
 2. **Search the code first.** Use grep/ripgrep and read the relevant files to see
-   how the codebase already solves the problem (principle 7; semidx is paused).
+   how the codebase already solves the problem (principle 7; semidx is archived).
 3. **Stack appendix.** Check whether `stacks/{java,go,react}.md` applies; the
    concrete build/test commands live there.
 

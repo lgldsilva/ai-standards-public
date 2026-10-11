@@ -72,7 +72,7 @@ git -C ~/.config/opencode pull --ff-only
 ## 5. Machine-local config the repos do not own — checklist
 
 These live in each harness's own files and drift per machine. Check after a
-standards change (e.g. semidx pause, 2026-09-25):
+standards change (e.g. semidx archived — confirm its MCP stays off):
 
 - [ ] **Claude:** `~/.claude.json` MCP entries; project-scope `~/.mcp.json`; and
       `enabledMcpjsonServers` in `~/.claude/settings.local.json` — a server listed

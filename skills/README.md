@@ -47,9 +47,8 @@ Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
 
 semidx's own skills (`semantic-search`, `auto-index`, `code-intel`,
 `impact-before-refactor`, `semantic-graph`, `workspace-agent`) are **not** kept
-here: they are tool-managed, and semidx is **paused since 2026-09-25** — its
-skills are parked, not installed. Do **not** run `semidx skills install` unless
-the user asks. History and re-enable steps:
+here. semidx is **archived** and is not used. Do **not** run `semidx skills install`.
+The old guide is historical only:
 [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md).
 
 ## Adding a skill

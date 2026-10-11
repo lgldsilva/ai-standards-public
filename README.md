@@ -40,7 +40,7 @@ relative paths resolve under `~/.grok/` (which does not exist).
 ```
 AGENTS.md            ← universal entry point (index)
 core/                ← essential — loaded by all agents in every session
-ref/                 ← reference — consulted on demand (tokens, sonar-ce-ci, ai-memory, spec-kit; semidx paused)
+ref/                 ← reference — consulted on demand (tokens, sonar-ce-ci, ai-memory, spec-kit; semidx archived)
 stacks/              ← language appendices — consulted on demand (java, go, react)
 skills/              ← Agent Skills (gitea-pr, homelab-cicd, …) — single source; sync → agents
 scripts/             ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts)
