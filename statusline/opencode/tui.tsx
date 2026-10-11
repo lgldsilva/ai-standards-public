@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { formatUsage } from "./usage-format.ts"
 import { baseRates, formatModelPrice } from "./price-format.ts"
 import { createUsageSource } from "./usage-source.ts"
-import { formatCacheLabel, idleCompactConfig, providerDeadline, shouldIdleCompact } from "../cache-policy.ts"
+import { formatCacheLabel, providerDeadline } from "../cache-policy.ts"
 
 function cavemanBadge(): string {
   const home = process.env.HOME
@@ -45,18 +45,17 @@ export default Plugin.define({
 
     const [tick, setTick] = createSignal(0)
     const usage = createUsageSource(() => setTick((n) => n + 1))
-    let activeSession: string | undefined
-    let firedForExpiry = 0
+    // No idle compaction here: OpenCode summarizes a text rendering of the transcript,
+    // which never matches the cached prefix, so compacting early saves nothing.
 
     function epochMs(value: unknown): number {
       if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0
       return value > 1e12 ? value : value * 1000
     }
 
-    function sessionSnapshot(id: string): { anchor: number; userAt: number; tokens: number | null } {
+    // The cache lifetime restarts when a request starts, so anchor on time.created.
+    function cacheAnchor(id: string): number {
       let anchor = 0
-      let userAt = 0
-      let tokens: number | null = null
       let messages: any[] = []
       try {
         messages = (context.data.session as any).message?.list?.(id) ?? []
@@ -64,81 +63,22 @@ export default Plugin.define({
         messages = []
       }
       for (const message of messages) {
-        if (message?.type === "assistant") {
-          const at = epochMs(message.time?.completed ?? message.time?.created)
-          if (at >= anchor) {
-            anchor = at
-            const usageTokens = message.tokens
-            tokens = usageTokens
-              ? (usageTokens.input ?? 0) + (usageTokens.cache?.read ?? 0) + (usageTokens.cache?.write ?? 0)
-              : null
-          }
-        } else if (message?.type === "user") {
-          userAt = Math.max(userAt, epochMs(message.time?.created))
-        }
+        if (message?.type === "assistant") anchor = Math.max(anchor, epochMs(message.time?.created ?? message.time?.completed))
       }
-      return { anchor, userAt, tokens }
+      return anchor
     }
 
     function deadlineFor(id: string) {
-      const snap = sessionSnapshot(id)
       const current = context.ui.model.current() as any
-      return {
-        snap,
-        deadline: providerDeadline({
-          provider: providerOf(id, current),
-          modelID: modelOf(current),
-          anchorMs: snap.anchor,
-          env: process.env,
-        }),
-      }
+      return providerDeadline({
+        provider: providerOf(id, current),
+        modelID: modelOf(current),
+        anchorMs: cacheAnchor(id),
+        env: process.env,
+      })
     }
 
-    async function maybeCompact() {
-      const id = activeSession
-      if (!id) return
-      const cfg = idleCompactConfig(process.env)
-      if (!cfg.enabled) return
-      let status = "running"
-      let pending = 0
-      try {
-        status = context.data.session.status(id)
-        pending = (context.data.session as any).pending?.list?.(id)?.length ?? 0
-      } catch {
-        return
-      }
-      const { snap, deadline } = deadlineFor(id)
-      const activity = Math.max(snap.anchor, snap.userAt)
-      const idle = status === "idle" && pending === 0
-      if (
-        !shouldIdleCompact({
-          enabled: true,
-          now: Date.now(),
-          idleSince: idle && activity > 0 ? activity : null,
-          idleAfterMs: cfg.idleAfterMs,
-          deadline,
-          marginMs: cfg.marginMs,
-          contextTokens: snap.tokens,
-          minTokens: cfg.minTokens,
-          inFlight: !idle,
-          composerDirty: false,
-          alreadyFiredForWindow: deadline != null && firedForExpiry === deadline.expiresAt,
-        })
-      ) {
-        return
-      }
-      firedForExpiry = deadline!.expiresAt
-      try {
-        await (context.client as any).session.compact({ sessionID: id })
-      } catch {
-        // Keep firedForExpiry so a failed compact is not retried every second.
-      }
-    }
-
-    const clock = setInterval(() => {
-      setTick((n) => n + 1)
-      void maybeCompact()
-    }, 1000)
+    const clock = setInterval(() => setTick((n) => n + 1), 1000)
     clock.unref?.()
 
     function providerOf(sessionID: string | undefined, current: any): string {
@@ -171,7 +111,6 @@ export default Plugin.define({
     const slot = context.ui.slot({
       append: "prompt.footer.status",
       render: ({ sessionID }) => {
-        activeSession = sessionID
         const parts: string[] = []
         const directory = location?.directory
         if (directory) parts.push(context.ui.format.path(directory))
@@ -193,8 +132,7 @@ export default Plugin.define({
         }
 
         if (sessionID) {
-          const { deadline } = deadlineFor(sessionID)
-          const label = formatCacheLabel(Date.now(), deadline)
+          const label = formatCacheLabel(Date.now(), deadlineFor(sessionID))
           if (label) parts.push(label)
         }
 

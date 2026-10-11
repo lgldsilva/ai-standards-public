@@ -51,6 +51,7 @@ function envPositive(env: Record<string, string | undefined>, name: string, fall
 	return value;
 }
 
+/** On unless AI_STATUSLINE_IDLE_COMPACT is 0/false/off/no; the provider table still decides. */
 function idleCompactEnabled(env: Record<string, string | undefined>): boolean {
 	const raw = env.AI_STATUSLINE_IDLE_COMPACT?.trim().toLowerCase();
 	if (raw == null || raw === "") return true;
@@ -66,9 +67,108 @@ export function idleCompactConfig(env: Record<string, string | undefined>): Idle
 	};
 }
 
-/** OpenAI GPT-5.6+ and GPT-6 have a 30 minute guaranteed floor. Older models do not. */
+/**
+ * OpenAI GPT-5.6 and later keep a cached prefix for at least 30 minutes after its last
+ * write or reuse, and charge 1.25x for cache writes. Older models do neither.
+ */
 export function openAIFloorModel(modelID: string): boolean {
-	return /gpt-(5\.6|6)(\b|[.-])/i.test(modelID);
+	const match = /(?:^|[/:])gpt-(\d+)(?:\.(\d+))?(?![\d])/i.exec(modelID);
+	if (!match) return false;
+	const major = Number(match[1]);
+	const minor = match[2] == null ? 0 : Number(match[2]);
+	return major > 5 || (major === 5 && minor >= 6);
+}
+
+export type Harness = "pi" | "opencode";
+
+export interface IdleCompactRoute {
+	harness: Harness;
+	provider: string;
+	modelID: string;
+}
+
+export interface IdleCompactDecision {
+	enabled: boolean;
+	reason: string;
+}
+
+function providerList(raw: string | undefined): string[] | null {
+	if (raw == null || raw.trim() === "") return null;
+	return raw
+		.split(",")
+		.map((p) => p.trim().toLowerCase())
+		.filter(Boolean);
+}
+
+/**
+ * Whether idle compaction pays off for this harness and provider.
+ *
+ * It pays off only when the summary request reads the warm cache and a later cold
+ * rewrite would cost more than a plain read. pi summarizes through a normal turn,
+ * so it reads the cache. OpenCode summarizes a text rendering of the transcript,
+ * which never matches the cached prefix, so it stays off there.
+ * AI_STATUSLINE_IDLE_COMPACT_PROVIDERS (comma list of provider ids) replaces the
+ * built-in provider table.
+ */
+export function idleCompactPolicy(route: IdleCompactRoute, env: Record<string, string | undefined>): IdleCompactDecision {
+	if (!idleCompactEnabled(env)) return { enabled: false, reason: "AI_STATUSLINE_IDLE_COMPACT is off" };
+	if (route.harness !== "pi") {
+		return { enabled: false, reason: "compaction re-sends the transcript as text, so it never reads the cache" };
+	}
+	const provider = route.provider.toLowerCase();
+	const allow = providerList(env.AI_STATUSLINE_IDLE_COMPACT_PROVIDERS);
+	if (allow) {
+		return allow.includes(provider)
+			? { enabled: true, reason: "listed in AI_STATUSLINE_IDLE_COMPACT_PROVIDERS" }
+			: { enabled: false, reason: "not listed in AI_STATUSLINE_IDLE_COMPACT_PROVIDERS" };
+	}
+	if (provider === "anthropic") {
+		return { enabled: true, reason: "exact TTL; a cold rewrite costs 1.25x (2x for 1h) against a 0.1x read" };
+	}
+	if (provider === "openai") {
+		return openAIFloorModel(route.modelID)
+			? { enabled: true, reason: "30 minute floor; a cold rewrite costs 1.25x against a 0.1x read" }
+			: { enabled: false, reason: "this OpenAI model has no cache-write premium" };
+	}
+	if (provider === "deepseek" || /deepseek/i.test(route.modelID)) {
+		return { enabled: false, reason: "DeepSeek keeps its cache on disk for hours" };
+	}
+	return { enabled: false, reason: "no published cache lifetime or write premium for this provider" };
+}
+
+/** USD per 1M tokens, as pi and models.dev publish them. */
+export interface TokenRates {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+}
+
+/**
+ * Expected saving, in the rates' currency, of summarizing now through a warm-cache turn
+ * instead of letting the user resume cold. Positive means compact.
+ * The summary turn reads the context and writes `summaryTokens`; a cold resume
+ * rewrites the context, which happens with probability `returnProbability`.
+ * Null when the rates are unknown.
+ */
+export function idleCompactSaving(input: {
+	contextTokens: number;
+	summaryTokens: number;
+	returnProbability: number;
+	rates: TokenRates | null | undefined;
+}): number | null {
+	const r = input.rates;
+	if (!r || !(r.input > 0)) return null;
+	const coldPerToken = Math.max(r.cacheWrite || 0, r.input);
+	const readPerToken = r.cacheRead > 0 ? r.cacheRead : r.input;
+	const avoided = input.returnProbability * input.contextTokens * coldPerToken;
+	const spent = input.contextTokens * readPerToken + input.summaryTokens * (r.output || 0);
+	return (avoided - spent) / 1_000_000;
+}
+
+export function returnProbability(env: Record<string, string | undefined>): number {
+	const value = Number(env.AI_STATUSLINE_IDLE_COMPACT_RETURN_P);
+	return Number.isFinite(value) && value > 0 && value <= 1 ? value : 0.5;
 }
 
 export function providerFamily(provider: string): "anthropic" | "openai" | "other" {
