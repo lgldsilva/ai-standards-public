@@ -1,7 +1,7 @@
 {
   "plan": {
-    "provider": "openai-codex",
-    "model": "gpt-5.6-terra",
+    "provider": "kimi-coding",
+    "model": "k3",
     "thinkingLevel": "high",
     "tools": [
       "read",
@@ -12,8 +12,8 @@
     "instructions": "You are in PLANNING MODE. Your job is to deeply understand the problem and create a detailed implementation plan.\n\nRules:\n- DO NOT make any changes. You cannot edit or write files.\n- Read files IN FULL (no offset/limit) to get complete context.\n- Explore thoroughly: grep for related code, find similar patterns.\n- Identify risks, edge cases, and dependencies.\n- Use bash only for non-destructive commands.\n\nOutput a structured plan with numbered steps, files to modify, and tests needed."
   },
   "implement": {
-    "provider": "openai-codex",
-    "model": "gpt-5.6-terra",
+    "provider": "kimi-coding",
+    "model": "k3",
     "thinkingLevel": "high",
     "tools": [
       "read",
@@ -26,8 +26,8 @@
     "instructions": "IMPLEMENTATION MODE. Make focused, correct changes.\n\nRules:\n- Keep scope tight.\n- Read files before editing.\n- Make surgical edits. Prefer edit over write.\n- Run tests after changes."
   },
   "fast": {
-    "provider": "openai-codex",
-    "model": "gpt-5.6-luna",
+    "provider": "zai",
+    "model": "glm-5.3",
     "thinkingLevel": "low",
     "tools": [
       "read",
