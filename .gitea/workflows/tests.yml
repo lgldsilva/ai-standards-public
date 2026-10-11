@@ -1,0 +1,33 @@
+name: tests
+# The suite was red on main for weeks (stale Codex assertions since ae843d9)
+# because nothing ran it. This runs tests/run.sh on every PR and push to main.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5   # test-hooks.sh exercises the Go gates (go, gofmt, go vet)
+        with:
+          go-version: stable
+      - name: Tools (bash, jq, python3, git)
+        run: |
+          missing=""
+          for t in jq python3 git; do command -v "$t" >/dev/null || missing="$missing $t"; done
+          if [ -n "$missing" ]; then
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO=sudo
+            $SUDO apt-get update -qq && $SUDO apt-get install -y -qq $missing
+          fi
+          bash --version | head -1; jq --version; python3 --version
+      - name: tests/run.sh
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          git config --global user.email ci@localhost
+          git config --global user.name ci
+          bash tests/run.sh

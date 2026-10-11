@@ -32,9 +32,12 @@ for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md 
          "$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do
   [ -n "$c" ] && [ -f "$c" ] && CRED="$c" && break
 done
-GT=$(grep -m1 'Gitea API token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')
-# No credentials file on this host? The git credential store has the same token:
-# GT=$(printf 'protocol=https\nhost=git.example.com\n\n' | git credential fill | sed -n 's/^password=//p')
+GT=""
+[ -n "$CRED" ] && GT=$(grep -m1 'Gitea API token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')
+# Fallback: the git credential store holds the same token on hosts that push over HTTPS.
+[ -n "$GT" ] || GT=$(printf 'protocol=https\nhost=git.example.com\n\n' \
+  | GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null | sed -n 's/^password=//p')
+[ -n "$GT" ] || echo "ERROR: Gitea token not found (credentials.md or git credential store)" >&2
 API=https://git.example.com/api/v1/repos/owner/<REPO>
 # TLS verificado por padrão: *.internal serve Let's Encrypt (conferido
 # 2026-09-01: ssl_verify_result=0 em gitea/sonar/aimemory). Não use -k/-s+k
@@ -156,20 +159,30 @@ Shell `-d '{"body":"…\n…"}'` breaks on newlines/control chars. Prefer:
 
 ```python
 #!/usr/bin/env python3
-import json, subprocess, urllib.request, urllib.error
+import json, os, subprocess, urllib.request, urllib.error
 
 def token():
     # Same portable lookup as section 1 (Mac share, ~/homelab on homeserver),
-    # falling back to the git credential store.
-    return subprocess.check_output(
-        'for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md '
-        '"$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do '
-        '[ -n "$c" ] && [ -f "$c" ] && { grep -m1 "Gitea API token:" "$c" '
-        '| sed "s/.*token: *//" | tr -d " \\`"; exit; }; done; '
-        "printf 'protocol=https\\nhost=git.example.com\\n\\n' "
-        "| git credential fill | sed -n 's/^password=//p'",
-        shell=True, text=True,
-    ).strip()
+    # then the git credential store. Never prompts; fails loudly when empty.
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    tok = subprocess.run(
+        ["sh", "-c",
+         'for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md '
+         '"$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do '
+         '[ -n "$c" ] && [ -f "$c" ] && { grep -m1 "Gitea API token:" "$c" '
+         '| sed "s/.*token: *//" | tr -d " \\`"; break; }; done'],
+        capture_output=True, text=True, env=env,
+    ).stdout.strip()
+    if not tok:
+        out = subprocess.run(
+            ["git", "credential", "fill"],
+            input="protocol=https\nhost=git.example.com\n\n",
+            capture_output=True, text=True, env=env,
+        ).stdout
+        tok = next((l.split("=", 1)[1] for l in out.splitlines() if l.startswith("password=")), "")
+    if not tok:
+        raise SystemExit("Gitea token not found (credentials.md or git credential store)")
+    return tok
 
 def api(repo, method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
@@ -344,7 +357,8 @@ If a runner is a container with docker.sock and does `docker run -v "$PWD":/x`, 
 ### Sonar preview (optional local)
 
 ```bash
-ST=$(grep -m1 'SonarQube token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')   # $CRED from section 1
+[ -n "$CRED" ] && ST=$(grep -m1 'SonarQube token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')   # $CRED from section 1
+[ -n "${ST:-}" ] || echo "ERROR: SonarQube token not found in credentials.md" >&2
 # Prefer project scripts/sonar-ephemeral.sh when present
 ```
 

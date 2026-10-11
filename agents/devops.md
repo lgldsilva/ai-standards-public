@@ -32,7 +32,7 @@ Um único **Docker Swarm** (Portainer) com 5 nós, ligados por WireGuard `203.0.
 
 | Alias (nó) | IP | Função |
 |---|---|---|
-| `homeserver` = `homeserver` (líder do Swarm) | 203.0.113.100 (LAN), wg `.1` | nginx-proxy-manager, AdGuard, Vault, SonarQube, Watchtower, ai-memory, Ollama, Immich, mídia, runners de CI e deploy |
+| `homeserver` = `homeserver` (líder do Swarm) | 203.0.113.100 (LAN), wg `.1` | nginx-proxy-manager, AdGuard, Vault, SonarQube, Watchtower, ai-memory, Ollama, Immich, mídia, runners de CI e deploy, cloudflared |
 | `oracle-desktop` (`c1-arm`) | 203.0.113.10, wg `.12` | **Gitea** + MariaDB, runner do Actions, CI Postgres, Nextcloud |
 | `oracle-aux` (`c2-arm`) | 203.0.113.10, wg `.11` | runner do Actions, Dependency-Track, bancos dev |
 | `oracle-home` (`c1-amd`) / `c2-amd` | wg `.13` / `.14` | cloudflared |
