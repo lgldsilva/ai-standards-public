@@ -75,6 +75,15 @@ test("anthropic 1h write and env override", () => {
 	);
 });
 
+test("chatgpt-plan codex is a 5 minute floor whatever the model", () => {
+	for (const modelID of ["gpt-5.6-luna", "gpt-5.4"]) {
+		assert.deepEqual(providerDeadline({ provider: "openai-codex", modelID, anchorMs: ANCHOR, env: {} }), {
+			kind: "floor",
+			expiresAt: ANCHOR + 5 * 60_000,
+		});
+	}
+});
+
 test("openai floor only for gpt-5.6 and gpt-6", () => {
 	const floor = providerDeadline({
 		provider: "openai",

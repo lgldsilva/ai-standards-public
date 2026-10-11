@@ -207,7 +207,12 @@ export function providerDeadline(input: {
 		const ttl = oneHour && !five ? 3_600_000 : 300_000;
 		return { kind: "exact", expiresAt: input.anchorMs + ttl };
 	}
-	if ((family === "openai" || openAIFloorModel(input.modelID)) && openAIFloorModel(input.modelID)) {
+	// The ChatGPT-plan Codex backend does not keep the API's 30 minute floor: measured in
+	// pi sessions, 99% of requests hit after <5 min idle, 77% after 5-10 min, 29% after 10-30.
+	if (input.provider.toLowerCase().includes("codex")) {
+		return { kind: "floor", expiresAt: input.anchorMs + 5 * 60_000 };
+	}
+	if (openAIFloorModel(input.modelID)) {
 		return { kind: "floor", expiresAt: input.anchorMs + 30 * 60_000 };
 	}
 	return null;
