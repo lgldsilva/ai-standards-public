@@ -56,7 +56,7 @@ an explicit exception is registered.
 | RTK and caveman (token economy) | [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md) |
 | spec-kit ops (commands, `.specify/`, hooks, limits) | [ref/95-spec-kit.md](~/.config/ai-standards/ref/95-spec-kit.md) |
 | ai-memory via zcode MCP | [ref/85-aimemory-zcode-mcp.md](~/.config/ai-standards/ref/85-aimemory-zcode-mcp.md) |
-| Semantic search (semidx) — **paused**, history + re-enable only | [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md) |
+| Semantic search (semidx) — **archived**, do not use | [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md) |
 
 ### Agent Skills (source of truth — synced into agent homes)
 
@@ -92,7 +92,7 @@ an explicit exception is registered.
 4. **Quality**: pass **SonarQube** (quality gate) and **OWASP dependency-check** before merging. Zero high-severity vulnerabilities without documented mitigation.
 5. **Test before delivering**: validate E2E (build/tests/curl/logs) before declaring done or requesting manual testing from the user — [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §4.
 6. **Token economy**: **use when installed** (optional *enhancements* — [ref/20-tokens.md](~/.config/ai-standards/ref/20-tokens.md)). **RTK** runs via hook when present. **caveman** compresses output if installed. Missing tool → operate normally.
-7. **Code search**: use grep/ripgrep (exact strings) and read files directly. **semidx is paused** (2026-09-25): agents did not adopt it (0 MCP searches in 30 days vs hundreds of greps) and fast, fresh embeddings need better hardware or a paid provider — the cost outweighed the benefit. Its MCP servers and skills are disabled in every harness; do not re-enable them or run `semidx skills install` without the user asking. History and re-enable steps: [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md).
+7. **Code search**: use grep/ripgrep (exact strings) and read files directly. **semidx is archived** and is not used. Do not install it, enable its MCP servers, or run `semidx skills install`. The old guide is historical only: [ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md).
 
 > The git hooks in [git-hooks/](~/.config/ai-standards/git-hooks) **enforce** items 1, 3, and 4 automatically in every repository.
 

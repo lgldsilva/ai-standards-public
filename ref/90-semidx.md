@@ -1,19 +1,12 @@
 # 90 — Semantic Code Search (semidx)
 
-> **Status: PAUSED since 2026-09-25.** Agents did not adopt it: 2 searches in the
-> 15 days before the pause, 0 `semantic_search` calls vs 242 greps in 30 days of
-> Claude transcripts, even with the MCP enabled. Server-side embeddings on the
-> homelab Ollama took ~6 s cold, and pushed indexes went stale without a manual
-> `semidx push`. Better hardware or a paid embedding provider would fix latency,
-> but the cost outweighs the benefit today.
->
-> What was turned off: the `semidx` MCP entry in every harness config (Claude,
-> Codex, OpenCode, Cursor, Crush, Pi, Kimi, MiMo) and the six semidx skills,
-> moved to `~/.local/share/semidx-skills-parked/`. To re-enable: flip the MCP
-> entries back on, run `semidx skills install`, and restore principle 7 in
-> `AGENTS.md`. The rest of this document is kept for that case.
+> **Status: ARCHIVED.** semidx is not used. Do not install the CLI, do not
+> enable its MCP servers, and do not run `semidx skills install`. It was paused
+> on 2026-09-25 (agents did not adopt it: 0 `semantic_search` calls vs 242
+> greps in 30 days) and later archived. The commands below are historical and
+> must not be executed.
 
-The user uses the **semidx** tool for semantic (vector) and keyword (FTS5) search across code and documents. This guide instructs AI agents on how to index projects, perform advanced (composite) searches, and use the tool's features to optimize engineering tasks.
+This guide records how semidx used to index projects and run semantic or keyword search. It is historical. Do not follow it.
 
 ---
 
@@ -215,7 +208,7 @@ hash ≠ indexed hash). A `[stale]` hit means the preview may be outdated —
 
 ## 6. AI Usage Guidelines and Routing (Auto-Index)
 
-> **Paused — applies only after re-enabling semidx.** While paused, use `grep`/`rg` and read files directly.
+> **Archived — do not apply.** Use `grep`/`rg` and read files directly.
 
 When starting a development session or entering a project, the AI should follow this decision flow:
 
