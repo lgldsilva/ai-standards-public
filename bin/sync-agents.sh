@@ -17,6 +17,7 @@ IMPORT_LINE="@$AGENTS_FILE"
 
 MODE="apply"; [ "${1:-}" = "--check" ] && MODE="check"; [ "${1:-}" = "--dry-run" ] && MODE="dry"
 DRIFT=0
+FAILED=0   # set by steps that could not do their job (e.g. agent transform)
 
 c_g=$'\033[32m'; c_y=$'\033[33m'; c_d=$'\033[2m'; c_r=$'\033[0m'; [ -t 1 ] || { c_g=''; c_y=''; c_d=''; c_r=''; }
 ok()   { printf '  %s✓%s %s\n' "$c_g" "$c_r" "$*"; }
@@ -128,6 +129,26 @@ deploy_generated() {
       [ -f "$dest" ] && cp "$dest" "$dest.ais-bak"
       printf '%s\n' "$content" > "$dest" && chg "$label regenerated"; return 0 ;;
   esac
+}
+
+# Transforms a canonical agent and deploys it. A failed transform must never
+# reach deploy_generated: piping it straight in wrote an empty file and then
+# reported it "up to date" forever (empty == "\n" after $(...) strips the
+# newline), silently blanking 7 Claude subagents. Failures set FAILED so the
+# run exits non-zero instead of printing "sync complete".
+# Args: TRANSFORMER TARGET SRC DEST LABEL
+deploy_transformed_agent() {
+  local transformer="$1" target="$2" src="$3" dest="$4" label="$5" out err errf rc
+  errf="$(mktemp)"
+  out="$(python3 "$transformer" --target "$target" "$src" 2>"$errf")"
+  rc=$?
+  err="$(cat "$errf")"; rm -f "$errf"
+  if [ $rc -ne 0 ] || [ -z "$out" ]; then
+    chg "$label transform FAILED, target left untouched: ${err:-empty output}"
+    FAILED=1
+    return 0
+  fi
+  printf '%s\n' "$out" | deploy_generated "$dest" "$label"
 }
 
 # Ensures .statusLine in settings.json via jq. Does not clobber
@@ -708,23 +729,42 @@ prune_dangling_skills() {
 # relative hop landing there) from a secondary mirror root. Third-party skills
 # and the harness's own skills stay untouched. No-op when the root is absent.
 # Args: DIR
+# Physical path a symlink points to (parent dir resolved with `pwd -P`), so a
+# relative hop like ../my-skills/foo is not mistaken for <root>/skills/foo.
+# Falls back to the lexical path when the target's parent does not exist.
+# Args: ENTRY TARGET
+_link_target_path() {
+  local entry="$1" target="$2" base phys
+  case "$target" in
+    /*) base="$(dirname "$target")" ;;
+    *)  base="$(dirname "$entry")/$(dirname "$target")" ;;
+  esac
+  if phys="$(cd "$base" 2>/dev/null && pwd -P)"; then
+    printf '%s/%s\n' "$phys" "$(basename "$target")"
+  else
+    printf '%s/%s\n' "$base" "$(basename "$target")"
+  fi
+}
+
 prune_managed_skills() {
-  local dir="$1" entry target resolved
+  local dir="$1" entry target resolved ais_phys dir_phys
   [ -d "$dir" ] || return 0
+  ais_phys="$(cd "$AIS_HOME" 2>/dev/null && pwd -P || printf '%s' "$AIS_HOME")"
+  dir_phys="$(cd "$dir" && pwd -P)"
   for entry in "$dir"/* "$dir"/.[!.]*; do
     [ -L "$entry" ] || continue
     target="$(readlink "$entry" 2>/dev/null || true)"
-    case "$target" in
-      /*) resolved="$target" ;;
-      *)  resolved="$(dirname "$entry")/$target" ;;
-    esac
+    resolved="$(_link_target_path "$entry" "$target")"
     # Match the canonical managed tree by structure, not by a substring: the
     # link target must be <repo>/skills/<name> where <repo> is either this
     # checkout (any AIS_HOME, worktree included) or the opencode-config repo.
+    # A link back into this same root belongs to whoever owns the root (e.g.
+    # opencode-config's committed relative links) and is never ours to prune.
     # Unlike prune_dangling_skills(), only managed targets are removed here —
     # a live third-party link in a mirror root stays.
     case "$resolved" in
-      "$AIS_HOME"/skills/*|*opencode-config/skills/*|*opencode/skills/*) ;;
+      "$dir_phys"/*) continue ;;
+      "$AIS_HOME"/skills/*|"$ais_phys"/skills/*|*/opencode-config/skills/*|*/.config/opencode/skills/*) ;;
       *) continue ;;
     esac
     case "$MODE" in
@@ -744,7 +784,7 @@ prune_managed_skills() {
 # "duplicate skill name" warnings. A primary root is emitted only once. Missing
 # harness homes make the line a no-op. Appending a harness later is one line.
 resolve_skill_roots() {
-  local entry label home root _mirror co ins dir
+  local entry label home root co ins dir
   local -a all_entries=()
   local -A mirror_set=() emitted=()
   # A co-read root counts even when it does not exist yet: the harness still
@@ -753,7 +793,7 @@ resolve_skill_roots() {
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     all_entries+=("$entry")
-    IFS='|' read -r label home root _mirror co <<<"$entry"
+    IFS='|' read -r label home root co <<<"$entry"
     [ -d "$home" ] || continue
     for ins in ${co:-}; do
       mirror_set["$ins"]=1
@@ -761,7 +801,7 @@ resolve_skill_roots() {
   done < /dev/stdin
   # Emit each mirror root once, then each primary root not also a mirror.
   for entry in "${all_entries[@]}"; do
-    IFS='|' read -r label home root _mirror co <<<"$entry"
+    IFS='|' read -r label home root co <<<"$entry"
     [ -d "$home" ] || continue
     for ins in ${co:-}; do
       [ -n "${emitted[$ins]:-}" ] && continue
@@ -770,7 +810,7 @@ resolve_skill_roots() {
     done
   done
   for entry in "${all_entries[@]}"; do
-    IFS='|' read -r label home root _mirror co <<<"$entry"
+    IFS='|' read -r label home root co <<<"$entry"
     [ -d "$home" ] || continue
     [ -n "${emitted[$root]:-}" ] && continue
     [ -n "${mirror_set[$root]:-}" ] && continue
@@ -789,34 +829,33 @@ sync_managed_skills() {
   local skills_src="$AIS_HOME/skills"
   [ -d "$skills_src" ] || { skip "skills/ missing from source"; return 0; }
 
-  # "<harness label>|<harness home>|<primary root>|<mirror root>|<co-read roots>".
   #
-  # OpenCode reads THREE global skill roots — ~/.config/opencode/skills,
-  # ~/.claude/skills and ~/.agents/skills — and warns "duplicate skill name"
-  # for every name it finds in more than one. The per-root count stays one;
-  # the harness itself indexes each root, so N mirrored roots multiply the
-  # bookkeeping and the boot scan. So OpenCode's own skills root gets the
-  # links, and the Claude/agents roots it merely co-reads get this repo's
-  # links pruned instead. Mirror = a root that is read only because another
-  # harness shares it; we never create it for a harness that is not installed.
+  # OpenCode reads THREE global skill roots (~/.config/opencode/skills,
+  # ~/.claude/skills, ~/.agents/skills) and warns "duplicate skill name" for
+  # every name found in more than one, multiplying its boot scan. So each skill
+  # goes to exactly one root OpenCode reads, and the others are "mirror" roots
+  # whose links from this repo get pruned. A mirror root is never created for a
+  # harness that is not installed.
   #
-  # Claude Code reads ONLY ~/.claude/skills, so when it is installed that root
-  # must stay primary and serves OpenCode too (opencode v2 always co-reads
-  # ~/.claude and has no switch to stop it). OpenCode's own root then becomes
-  # the mirror. Pruning ~/.claude/skills instead left Claude without any of
-  # this repo's skills on every host that also had OpenCode.
+  # Which root wins: Claude Code reads ONLY ~/.claude/skills, so when ~/.claude
+  # exists that root is the shared primary and ~/.config/opencode/skills is the
+  # mirror (opencode v2 always co-reads ~/.claude; there is no switch to stop it).
+  # Without Claude, OpenCode's own root is primary. Caveat: opencode v1 with
+  # OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 then sees none of this repo's skills.
+  #
+  # Entry format: "<label>|<harness home>|<primary root>|<co-read roots>".
   local opencode_entry
   if [ -d "$HOME/.claude" ]; then
-    opencode_entry="opencode|$HOME/.config/opencode|$HOME/.claude/skills||$HOME/.config/opencode/skills $HOME/.agents/skills"
+    opencode_entry="opencode|$HOME/.config/opencode|$HOME/.claude/skills|$HOME/.config/opencode/skills $HOME/.agents/skills"
   else
-    opencode_entry="opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills|$HOME/.claude/skills $HOME/.agents/skills|$HOME/.claude/skills $HOME/.agents/skills"
+    opencode_entry="opencode|$HOME/.config/opencode|$HOME/.config/opencode/skills|$HOME/.claude/skills $HOME/.agents/skills"
   fi
   local candidates=(
-    "claude|$HOME/.claude|$HOME/.claude/skills||"
-    "agents|$HOME/.agents|$HOME/.agents/skills|$HOME/.claude/skills|"
-    "grok|$HOME/.grok|$HOME/.grok/skills||"
-    "codex|$HOME/.codex|$HOME/.codex/skills||"
-    "copilot|$HOME/.copilot|$HOME/.copilot/skills||"
+    "claude|$HOME/.claude|$HOME/.claude/skills|"
+    "agents|$HOME/.agents|$HOME/.agents/skills|"
+    "grok|$HOME/.grok|$HOME/.grok/skills|"
+    "codex|$HOME/.codex|$HOME/.codex/skills|"
+    "copilot|$HOME/.copilot|$HOME/.copilot/skills|"
     # crush reads ~/.agents/skills/ directly; syncing here would duplicate
     "$opencode_entry"
   )
@@ -868,21 +907,6 @@ sync_managed_agents() {
   local agents_src="$AIS_HOME/agents"
   [ -d "$agents_src" ] || { skip "agents/ missing from source"; return 0; }
 
-  # A failed transform must never reach deploy_generated: piping it straight in
-  # wrote an empty file and then reported it "up to date" forever (empty == "\n"
-  # after $(...) strips the newline), silently blanking 7 Claude subagents.
-  deploy_transformed_agent() {
-    local target="$1" src="$2" dest="$3" label="$4" out err errf
-    errf="$(mktemp)"
-    out="$(python3 "$transformer" --target "$target" "$src" 2>"$errf")"
-    local rc=$?
-    err="$(cat "$errf")"; rm -f "$errf"
-    if [ $rc -ne 0 ] || [ -z "$out" ]; then
-      chg "$label transform FAILED, target left untouched: ${err:-empty output}"
-      return 0
-    fi
-    printf '%s\n' "$out" | deploy_generated "$dest" "$label"
-  }
 
   local opencode_agents="$HOME/.config/opencode/agents"
   local pi_agents="$HOME/.pi/agent/agents"
@@ -928,8 +952,8 @@ sync_managed_agents() {
       fi
     fi
     [ $can_transform -eq 1 ] || continue
-    [ $has_pi -eq 1 ] && deploy_transformed_agent pi "$f" "$pi_agents/$name.md" "agent:$name → pi"
-    [ $has_cl -eq 1 ] && deploy_transformed_agent claude "$f" "$claude_agents/$name.md" "agent:$name → claude"
+    [ $has_pi -eq 1 ] && deploy_transformed_agent "$transformer" pi "$f" "$pi_agents/$name.md" "agent:$name → pi"
+    [ $has_cl -eq 1 ] && deploy_transformed_agent "$transformer" claude "$f" "$claude_agents/$name.md" "agent:$name → claude"
   done
 
   # Backups from previous syncs sit next to the agents and get indexed as
@@ -960,6 +984,9 @@ sync_pi_extensions() {
 sync_pi_extensions
 
 echo
+if [ "$FAILED" -ne 0 ]; then
+  echo "${c_y}sync finished with FAILURES (see 'FAILED' lines above).${c_r}"; exit 2
+fi
 if [ "$MODE" = "check" ] && [ "$DRIFT" -ne 0 ]; then
   echo "${c_y}drift detected — run 'sync-agents.sh' to apply.${c_r}"; exit 1
 fi

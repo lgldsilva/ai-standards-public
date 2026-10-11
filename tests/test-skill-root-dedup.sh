@@ -31,6 +31,12 @@ mkdir -p "$FAKE/.claude/skills" "$FAKE/.agents/skills/third-party" \
          "$FAKE/.config/opencode/skills" "$FAKE/.pi/agent"
 touch "$FAKE/.agents/skills/third-party/SKILL.md"
 
+# Links de terceiros relativos na raiz espelho do opencode (o repo opencode-config
+# commita links relativos): nunca podem ser tratados como gerenciados.
+mkdir -p "$FAKE/.config/opencode/my-skills/foo" "$FAKE/.config/opencode/skills/real-oc"
+ln -sfn ../my-skills/foo "$FAKE/.config/opencode/skills/foo"
+ln -sfn real-oc "$FAKE/.config/opencode/skills/alias-oc"
+
 # Link gerenciado pré-existente nas raízes espelho (o que a correção remove).
 ln -sfn "$AIS_HOME/skills/gitea-pr" "$FAKE/.config/opencode/skills/gitea-pr"
 ln -sfn "$AIS_HOME/skills/gitea-pr" "$FAKE/.agents/skills/gitea-pr"
@@ -54,6 +60,11 @@ run >/dev/null || fail "sync retornou erro"
   && fail "raiz espelho ~/.config/opencode/skills recebeu/manteve link gerenciado"
 [ -L "$FAKE/.agents/skills/gitea-pr" ] \
   && fail "raiz espelho ~/.agents/skills recebeu/manteve link gerenciado"
+
+echo "$out" | grep -q "needs removal: $FAKE/.config/opencode/skills/foo" \
+  && fail "--check marcou link relativo de terceiro (../my-skills/foo) como gerenciado"
+[ -L "$FAKE/.config/opencode/skills/foo" ] || fail "link relativo de terceiro na raiz espelho foi removido"
+[ -L "$FAKE/.config/opencode/skills/alias-oc" ] || fail "link para dentro da própria raiz espelho foi removido"
 
 # 3) terceiros nas raízes espelho intocados
 [ -d "$FAKE/.agents/skills/third-party" ] || fail "diretório de terceiro foi removido"

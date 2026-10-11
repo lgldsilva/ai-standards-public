@@ -14,7 +14,12 @@ fail() { echo "✗ FALHOU: $1"; exit 1; }
 
 # 1. Todo agent canônico transforma para cada alvo, com frontmatter fechado.
 for f in "$AIS_HOME"/agents/*.md; do
-  grep -qE '.---[[:space:]]*$' "$f" && fail "$(basename "$f"): '---' colado no fim de uma linha"
+  # Frontmatter abre e fecha com '---' sozinho na linha, antes de qualquer '---'
+  # colado (um '----' de régua horizontal no corpo continua permitido).
+  awk 'NR==1 { if ($0 != "---") exit 1; next }
+       /^---[[:space:]]*$/ { ok=1; exit }
+       /.---[[:space:]]*$/ { exit 1 }
+       END { exit !ok }' "$f" || fail "$(basename "$f"): frontmatter sem '---' de fechamento em linha própria"
   for target in claude pi; do
     out="$(python3 "$transformer" --target "$target" "$f" 2>&1)" \
       || fail "$(basename "$f") → $target: $out"
@@ -32,11 +37,17 @@ tar -C "$AIS_HOME" --exclude=.git -cf - . | tar -C "$SRC" -xf -
 printf -- '---\ndescription: broken\nmode: subagent---\n\nbody\n' > "$SRC/agents/broken.md"
 echo "conteúdo anterior" > "$FAKE/home/.claude/agents/broken.md"
 
-out="$(HOME="$FAKE/home" AI_STANDARDS_HOME="$SRC" "$SRC/bin/sync-agents.sh" 2>&1)"
+out="$(HOME="$FAKE/home" AI_STANDARDS_HOME="$SRC" "$SRC/bin/sync-agents.sh" 2>&1)"; rc=$?
+[ $rc -eq 2 ] || fail "sync com transform quebrado deveria sair 2 (saiu $rc)"
 echo "$out" | grep -q 'agent:broken → claude transform FAILED' \
   || fail "sync não relatou o transform quebrado"
 [ "$(cat "$FAKE/home/.claude/agents/broken.md")" = "conteúdo anterior" ] \
   || fail "sync sobrescreveu o destino com saída de transform quebrado"
 [ -s "$FAKE/home/.claude/agents/oracle.md" ] || fail "agent válido não foi gerado"
 
-echo "✓ OK: agents transformam; transform quebrado não apaga destino"
+# Régua horizontal no corpo não é confundida com delimitador.
+printf -- '---\ndescription: ok\n---\n\ntexto\n\n----\n' > "$FAKE/hr.md"
+awk 'NR==1 { if ($0 != "---") exit 1; next } /^---[[:space:]]*$/ { ok=1; exit } /.---[[:space:]]*$/ { exit 1 } END { exit !ok }' "$FAKE/hr.md" \
+  || fail "régua '----' no corpo foi rejeitada"
+
+echo "✓ OK: agents transformam; transform quebrado não apaga destino e sai 2"
