@@ -1,7 +1,7 @@
 # Runbook — new machine / re-sync an existing one
 
 Applies to every host (macbookpro, homeserver, CachyOS desktop,
-homeserver3-srv, WSL). Everything is **GitOps**: clone the repos, run their
+WSL). Everything is **GitOps**: clone the repos, run their
 bootstrap, never `scp` configs between hosts — the repos are the source of truth.
 
 Supersedes the 2026-09 Linux host hand-sync notes (they installed semidx and copied
