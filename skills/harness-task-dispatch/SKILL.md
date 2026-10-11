@@ -1,6 +1,6 @@
 ---
 name: harness-task-dispatch
-description: Dispatch a coding task to a specified AI harness on a specified local or remote host, with an exact model, project path, and workspace manager (Herdr tab/workspace or tmux session/window). Supports Claude, Codex, OpenCode, Pi, Gemini, Kimi, and other verified harnesses.
+description: Dispatch a coding task to a specified AI harness on a specified local or remote host, with an exact model, project path, and workspace manager (Herdr tab/workspace or tmux session/window). Supports Claude, Codex, OpenCode (v1/v2 channels), Pi, Gemini, Kimi, Cursor Agent, and other verified harnesses.
 ---
 
 # Harness task dispatch
@@ -17,7 +17,7 @@ Resolve these fields before launching:
 |---|---|
 | `host` | `local` or an exact SSH alias/address, such as `homeserver` / `homeserver` |
 | `project` | Exact path on that host; normally a Git repository or worktree |
-| `harness` | Verified CLI: `claude`, `codex`, `opencode`, `pi`, `gemini`, `kimi` |
+| `harness` | Verified CLI: `claude`, `codex`, `opencode`, `opencode-v1`, `opencode-v2`, `pi`, `gemini`, `kimi`, `cursor-agent` |
 | `model` | Exact model/provider ID requested by the user; never silently fall back |
 | `task` | Complete prompt, acceptance criteria, constraints, and non-goals |
 | `mux` | `herdr` (tabs/workspaces) or `tmux` (sessions/windows); `attach` is optional |
@@ -112,13 +112,21 @@ Selected explicitly with `--mux herdr`; the default stays tmux.
 The launcher uses the target's current working directory and these forms:
 
 ```text
-claude   --model MODEL PROMPT
-codex    --model MODEL PROMPT
-opencode --model MODEL --prompt PROMPT
-pi       --model MODEL PROMPT
-gemini   --model MODEL PROMPT
-kimi     -m MODEL -p PROMPT
+claude       --model MODEL PROMPT
+codex        --model MODEL PROMPT
+opencode     --model MODEL --prompt PROMPT
+opencode-v1  --model MODEL --prompt PROMPT (parallel v1 install channel)
+opencode-v2  --model MODEL --prompt PROMPT (parallel v2 install channel)
+pi           --model MODEL PROMPT
+gemini       --model MODEL PROMPT
+kimi         -m MODEL -p PROMPT
+cursor-agent --model MODEL PROMPT
 ```
+
+Name the `cursor-agent` binary exactly: the bare `cursor` launcher is an IDE
+shim, not the agent CLI, and fails preflight. `opencode-v1`/`opencode-v2`
+resolve only on hosts with parallel installs; elsewhere preflight reports the
+binary missing — that is the signal to use plain `opencode` on that host.
 
 Use a mapping only after the target's `--help` confirms the flags. Harnesses
 that do not expose a safe initial-prompt/model interface are report-only until
