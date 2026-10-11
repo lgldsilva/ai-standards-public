@@ -15,7 +15,9 @@
 #   - Kimi Code: plano — .model (string), .cwd, .gitBranch, .contextUsage (0–1),
 #     .contextTokens, .maxContextTokens. Kimi usa só a 1ª linha e mata em 300 ms.
 #   - pi: payload montado pela extensão pi-extensions/statusline no formato Claude.
-# Cache TTL só é mostrado quando o payload ou o ambiente fornece esse valor.
+# Sem expires_at, "cache 5m" é a duração configurada. Com prompt_cache.expires_at,
+# a linha mostra o tempo restante (cache 4m02) ou "cache cold". display=extension
+# deixa o segmento para o processo dono (extensão pi).
 
 unset LC_ALL 2>/dev/null || true
 export LC_NUMERIC=C
@@ -29,7 +31,7 @@ if [ -n "${AI_STATUSLINE_DEBUG_PAYLOAD:-}" ]; then
 fi
 
 # Defaults: se o jq falhar (JSON inválido/jq ausente) a linha sai vazia, sem abortar no set -u.
-CWD="" MODEL="" BRANCH_HINT="" HARNESS_HINT="" CACHE_TTL="" CTX_SIZE=0 USED_INT=0
+CWD="" MODEL="" BRANCH_HINT="" HARNESS_HINT="" CACHE_TTL="" CACHE_EXPIRES="" CACHE_WARM="" CACHE_FLOOR=0 CACHE_DISPLAY="" CTX_SIZE=0 USED_INT=0
 FMT_USED="0" FMT_TOTAL="0" FMT_REM="0" FMT_COST=""
 
 # --- Single-pass JQ Parse & Exact Metric Calculation ---
@@ -68,6 +70,10 @@ eval "$(
     (.workspace.branch // .git.branch // .gitBranch // "") as $branch |
     (if (.harness | type) == "string" then (.harness | ascii_downcase | gsub("[^a-z0-9_-]"; "")) else "" end) as $harness |
     (.prompt_cache.ttl // .cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "") as $cache_ttl |
+    (if (.prompt_cache.expires_at | type) == "number" then (.prompt_cache.expires_at | floor | tostring) else "" end) as $cache_expires |
+    (if .prompt_cache.warm == false then "false" elif .prompt_cache.warm == true then "true" else "" end) as $cache_warm |
+    (if .prompt_cache.floor == true then "1" else "0" end) as $cache_floor |
+    (if .prompt_cache.display == "extension" then "extension" else "" end) as $cache_display |
     (($cw.context_window_size // $cw.displayed_context_limit // .maxContextTokens) | n) as $ctx_size |
     (($cw.used_percentage // (if .contextUsage != null then (.contextUsage | n) * 100 else null end)) | n) as $raw_pct |
     .cost.total_cost_usd as $cost |
@@ -105,6 +111,10 @@ eval "$(
       "BRANCH_HINT=\($branch | tostring | @sh)",
       "HARNESS_HINT=\($harness | @sh)",
       "CACHE_TTL=\($cache_ttl | tostring | @sh)",
+      "CACHE_EXPIRES=\($cache_expires | @sh)",
+      "CACHE_WARM=\($cache_warm | @sh)",
+      "CACHE_FLOOR=\($cache_floor)",
+      "CACHE_DISPLAY=\($cache_display | @sh)",
       "CTX_SIZE=\($ctx_size | floor)",
       "USED_INT=\($used_int)",
       "FMT_USED=\($in_ctx_tokens | fmt_tok | @sh)",
@@ -237,9 +247,37 @@ if [ -n "$FMT_COST" ]; then
   cost_info=" ${c_cost}💵 ${FMT_COST}${c_reset}"
 fi
 
-# --- Prompt-cache time-to-live (configuration value, not a countdown) ---
+# --- Prompt cache: countdown when expires_at is known, else configured duration ---
+cache_span() {
+  local s="$1"
+  if [ "$s" -ge 3600 ]; then
+    printf '%dh%02d' $((s / 3600)) $(((s % 3600) / 60))
+  elif [ "$s" -ge 60 ]; then
+    printf '%dm%02d' $((s / 60)) $((s % 60))
+  else
+    printf '%ds' "$s"
+  fi
+}
+
 cache_info=""
-if [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
+if [ "$CACHE_DISPLAY" = "extension" ]; then
+  cache_info=""
+elif [[ "$CACHE_EXPIRES" =~ ^[0-9]+$ ]]; then
+  cache_now="${AI_STATUSLINE_NOW:-$(date +%s)}"
+  cache_rem=$((CACHE_EXPIRES - cache_now))
+  if [ "$CACHE_FLOOR" = "1" ]; then
+    if [ "$cache_rem" -le 0 ]; then
+      cache_text="cache ?"
+    else
+      cache_text="cache ≥$(cache_span "$cache_rem")"
+    fi
+  elif [ "$CACHE_WARM" = "false" ] || [ "$cache_rem" -le 0 ]; then
+    cache_text="cache cold"
+  else
+    cache_text="cache $(cache_span "$cache_rem")"
+  fi
+  cache_info=" ${c_dim}${cache_text}${c_reset}"
+elif [[ "$CACHE_TTL" =~ ^[0-9]+[smhd]$ ]]; then
   cache_info=" ${c_dim}cache ${CACHE_TTL}${c_reset}"
 fi
 

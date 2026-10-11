@@ -31,6 +31,13 @@ import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+	formatCacheLabel,
+	idleCompactConfig,
+	providerFamily,
+	shouldIdleCompact,
+	type CacheDeadline,
+} from "../../statusline/cache-policy.ts";
 import { formatModelPrice } from "./price-format.ts";
 
 const SCRIPT = join(homedir(), ".pi/agent/statusline-command.sh");
@@ -68,6 +75,34 @@ function routeOf(ctx: ExtensionContext): Route {
 	return { provider: model?.provider, base_url: model?.baseUrl, auth };
 }
 
+function assistantCache(ctx: ExtensionContext): { at: number; wrote1h: boolean } | null {
+	let found: { at: number; wrote1h: boolean } | null = null;
+	for (const e of ctx.sessionManager.getBranch()) {
+		if (e.type !== "message" || e.message.role !== "assistant") continue;
+		const at = Date.parse(e.timestamp);
+		if (!Number.isFinite(at)) continue;
+		const wrote1h = ((e.message as AssistantMessage).usage?.cacheWrite1h ?? 0) > 0;
+		found = { at, wrote1h };
+	}
+	return found;
+}
+
+/** Lifetime from the model's promptCache tier. A 1h Anthropic write wins over the short tier. */
+function piDeadline(ctx: ExtensionContext): CacheDeadline | null {
+	const model = ctx.model;
+	const cache = model?.promptCache;
+	const last = assistantCache(ctx);
+	if (!cache || !last) return null;
+	if (last.wrote1h) {
+		const seconds = cache.long ?? 3600;
+		return { kind: "exact", expiresAt: last.at + seconds * 1000 };
+	}
+	const seconds = process.env.PI_CACHE_RETENTION === "long" && cache.long != null ? cache.long : cache.short;
+	if (seconds == null) return null;
+	const kind = providerFamily(model?.provider ?? "") === "openai" ? "floor" : "exact";
+	return { kind, expiresAt: last.at + seconds * 1000 };
+}
+
 function buildPayload(ctx: ExtensionContext): Record<string, unknown> {
 	let input = 0;
 	let output = 0;
@@ -82,6 +117,7 @@ function buildPayload(ctx: ExtensionContext): Record<string, unknown> {
 	}
 	const usage = ctx.getContextUsage();
 	const route = routeOf(ctx);
+	const deadline = piDeadline(ctx);
 	return {
 		harness: "pi",
 		cwd: ctx.cwd,
@@ -101,6 +137,16 @@ function buildPayload(ctx: ExtensionContext): Record<string, unknown> {
 			total_output_tokens: output,
 		},
 		cost: { total_cost_usd: cost },
+		...(deadline
+			? {
+					prompt_cache: {
+						expires_at: Math.floor(deadline.expiresAt / 1000),
+						warm: deadline.expiresAt > Date.now(),
+						floor: deadline.kind === "floor",
+						display: "extension",
+					},
+				}
+			: {}),
 	};
 }
 
@@ -275,7 +321,14 @@ export default function (pi: ExtensionAPI) {
 				},
 				invalidate() {},
 				render(width: number): string[] {
-					const lines = [truncateToWidth(cached ?? "", width)];
+					let label = "";
+					try {
+						if (lastCtx) label = formatCacheLabel(Date.now(), piDeadline(lastCtx));
+					} catch {
+						label = "";
+					}
+					const suffix = label ? `  \x1b[38;5;244m${label}\x1b[0m` : "";
+					const lines = [truncateToWidth(`${cached ?? ""}${suffix}`, width)];
 					const statuses = [...footerData.getExtensionStatuses().values()].filter(Boolean);
 					if (statuses.length > 0) lines.push(truncateToWidth(statuses.join(" "), width));
 					return lines;
@@ -348,6 +401,9 @@ export default function (pi: ExtensionAPI) {
 	// A cold usage cache only starts ai-usage's background fetch, so the first draw has
 	// no quota: look again shortly, then periodically so balances/resets stay current.
 	let lastCtx: ExtensionContext | null = null;
+	let lastActivity = 0;
+	let compacting = false;
+	let firedForExpiry = 0;
 	let followUp: ReturnType<typeof setTimeout> | undefined;
 	const refreshSoon = (ctx: ExtensionContext) => {
 		lastCtx = ctx;
@@ -364,9 +420,59 @@ export default function (pi: ExtensionAPI) {
 	}, TICK_MS);
 	ticker.unref?.();
 
+	const noteActivity = (at = Date.now()) => {
+		if (at > lastActivity) lastActivity = at;
+	};
+	// Redraws the countdown without re-running the script, and may compact once per warm window.
+	const cacheTick = setInterval(() => {
+		if (requestRender) requestRender();
+		const ctx = lastCtx;
+		if (!ctx || compacting) return;
+		try {
+			if (ctx.mode !== "tui" || !ctx.isIdle() || ctx.hasPendingMessages()) return;
+			const deadline = piDeadline(ctx);
+			const cfg = idleCompactConfig(process.env);
+			if (
+				!shouldIdleCompact({
+					enabled: cfg.enabled,
+					now: Date.now(),
+					idleSince: lastActivity > 0 ? lastActivity : null,
+					idleAfterMs: cfg.idleAfterMs,
+					deadline,
+					marginMs: cfg.marginMs,
+					contextTokens: ctx.getContextUsage()?.tokens ?? null,
+					minTokens: cfg.minTokens,
+					inFlight: false,
+					composerDirty: false,
+					alreadyFiredForWindow: deadline != null && firedForExpiry === deadline.expiresAt,
+				})
+			) {
+				return;
+			}
+			compacting = true;
+			firedForExpiry = deadline!.expiresAt;
+			ctx.compact({
+				onComplete: () => {
+					compacting = false;
+				},
+				onError: () => {
+					compacting = false;
+				},
+			});
+		} catch {
+			compacting = false;
+		}
+	}, 1000);
+	cacheTick.unref?.();
+
 	pi.on("session_start", async (_e, ctx) => {
+		lastCtx = ctx;
+		noteActivity(assistantCache(ctx)?.at ?? Date.now());
 		showPrice(ctx);
 		refreshSoon(ctx);
+	});
+	pi.on("input", () => {
+		noteActivity();
 	});
 	pi.on("model_select", async (_e, ctx) => {
 		showPrice(ctx);
@@ -375,9 +481,16 @@ export default function (pi: ExtensionAPI) {
 	for (const ev of ["turn_end", "agent_end", "session_compact"] as const) {
 		pi.on(ev, async (_e, ctx) => {
 			lastCtx = ctx;
+			if (ev !== "session_compact") noteActivity();
+			else compacting = false;
 			refresh(ctx);
 		});
 	}
+	pi.on("session_compact_failed", async (_e, ctx) => {
+		compacting = false;
+		lastCtx = ctx;
+		refresh(ctx);
+	});
 
 	// Sync handler on purpose: pi awaits each handler before the provider stream is
 	// consumed, so nothing here may wait on a process.

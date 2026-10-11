@@ -302,8 +302,7 @@ else
   fail "statusline-command: force-5m precedence failed (got: $out)"
 fi
 
-# Test 17: Claude's documented prompt_cache.ttl payload is shown without relying
-# on shell environment overrides.
+# Test 17: a past expires_at is cold even when the payload also carries ttl.
 out=$(cat << 'JSON' | AI_STATUSLINE_CACHE_TTL='' CLAUDE_CODE_PROMPT_CACHE_TTL='' ENABLE_PROMPT_CACHING_1H='' FORCE_PROMPT_CACHING_5M='' bash "$SL_CMD"
 {
   "model": { "display_name": "Claude Sonnet" },
@@ -311,10 +310,103 @@ out=$(cat << 'JSON' | AI_STATUSLINE_CACHE_TTL='' CLAUDE_CODE_PROMPT_CACHE_TTL=''
 }
 JSON
 )
-if echo "$out" | grep -q 'cache 1h'; then
-  pass "statusline-command: Claude prompt_cache.ttl from documented payload"
+if echo "$out" | grep -q 'cache cold' && ! echo "$out" | grep -q 'cache 1h'; then
+  pass "statusline-command: past prompt_cache.expires_at is cold"
 else
-  fail "statusline-command: Claude prompt_cache.ttl was ignored (got: $out)"
+  fail "statusline-command: past expires_at was not cold (got: $out)"
+fi
+
+# Test 17b: remaining time is computed from expires_at, not from ttl.
+EXP=$((NOW_EPOCH + 242))
+out=$(cat << JSON | AI_STATUSLINE_NOW=$NOW_EPOCH AI_STATUSLINE_CACHE_TTL='' bash "$SL_CMD"
+{
+  "model": { "display_name": "Claude Sonnet" },
+  "prompt_cache": { "warm": true, "ttl": "1h", "expires_at": $EXP }
+}
+JSON
+)
+if echo "$out" | grep -q 'cache 4m02'; then
+  pass "statusline-command: countdown from prompt_cache.expires_at"
+else
+  fail "statusline-command: countdown missing (got: $out)"
+fi
+
+# Test 17c: warm=false is cold even when the deadline is still ahead.
+out=$(cat << JSON | AI_STATUSLINE_NOW=$NOW_EPOCH bash "$SL_CMD"
+{
+  "model": { "display_name": "Claude Sonnet" },
+  "prompt_cache": { "warm": false, "ttl": "5m", "expires_at": $EXP }
+}
+JSON
+)
+if echo "$out" | grep -q 'cache cold'; then
+  pass "statusline-command: warm=false is cold"
+else
+  fail "statusline-command: warm=false still counted down (got: $out)"
+fi
+
+# Test 17d: without expires_at the configured duration is unchanged.
+out=$(cat << 'JSON' | AI_STATUSLINE_CACHE_TTL='' CLAUDE_CODE_PROMPT_CACHE_TTL='' ENABLE_PROMPT_CACHING_1H='' FORCE_PROMPT_CACHING_5M='' bash "$SL_CMD"
+{
+  "model": { "display_name": "Claude Sonnet" },
+  "prompt_cache": { "warm": true, "ttl": "1h" }
+}
+JSON
+)
+if echo "$out" | grep -q 'cache 1h' && ! echo "$out" | grep -q 'cache cold'; then
+  pass "statusline-command: ttl duration when expires_at is absent"
+else
+  fail "statusline-command: duration label missing (got: $out)"
+fi
+
+# Test 17e: floor windows use a guaranteed-remaining mark and "?" after the floor.
+FLOOR=$((NOW_EPOCH + 720))
+out=$(cat << JSON | AI_STATUSLINE_NOW=$NOW_EPOCH bash "$SL_CMD"
+{ "prompt_cache": { "floor": true, "expires_at": $FLOOR } }
+JSON
+)
+out_gone=$(cat << JSON | AI_STATUSLINE_NOW=$NOW_EPOCH bash "$SL_CMD"
+{ "prompt_cache": { "floor": true, "expires_at": 1 } }
+JSON
+)
+if echo "$out" | grep -q 'cache ≥12m00' && echo "$out_gone" | grep -q 'cache ?'; then
+  pass "statusline-command: floor countdown and elapsed marker"
+else
+  fail "statusline-command: floor label failed (got: $out | $out_gone)"
+fi
+
+# Test 17f: the extension draws its own countdown; the script stays quiet.
+out=$(cat << JSON | AI_STATUSLINE_NOW=$NOW_EPOCH AI_STATUSLINE_CACHE_TTL=1h bash "$SL_CMD"
+{ "prompt_cache": { "display": "extension", "ttl": "5m", "expires_at": $EXP } }
+JSON
+)
+if ! echo "$out" | grep -q 'cache '; then
+  pass "statusline-command: display=extension suppresses the cache segment"
+else
+  fail "statusline-command: extension display still printed cache (got: $out)"
+fi
+
+# Test 17g: Cursor reads prompt_cache.ttl and expires_at.
+out=$(cat << JSON | AI_STATUSLINE_NOW=$NOW_EPOCH AI_STATUSLINE_CACHE_TTL='' bash "$SL_CURSOR"
+{
+  "model": { "display_name": "Cursor" },
+  "workspace": { "current_dir": "/" },
+  "prompt_cache": { "ttl": "1h", "expires_at": $EXP, "warm": true }
+}
+JSON
+)
+out_ttl=$(cat << 'JSON' | AI_STATUSLINE_CACHE_TTL='' CLAUDE_CODE_PROMPT_CACHE_TTL='' ENABLE_PROMPT_CACHING_1H='' FORCE_PROMPT_CACHING_5M='' bash "$SL_CURSOR"
+{
+  "model": { "display_name": "Cursor" },
+  "workspace": { "current_dir": "/" },
+  "prompt_cache": { "ttl": "1h" }
+}
+JSON
+)
+if echo "$out" | grep -q 'cache 4m02' && echo "$out_ttl" | grep -q 'cache 1h'; then
+  pass "statusline-cursor: prompt_cache countdown and ttl"
+else
+  fail "statusline-cursor: prompt_cache mapping failed (got: $out | $out_ttl)"
 fi
 
 # --- Segmento de cota (ai-usage) ---

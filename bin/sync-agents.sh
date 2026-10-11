@@ -200,6 +200,35 @@ wire_json_statusline() {
   esac
 }
 
+# Claude Code redraws a command status line on refreshInterval (seconds) while
+# the session is idle, which is what makes a cache countdown move. Only the
+# managed command is touched, and an explicit numeric interval is left alone.
+# Args: SETTINGS_JSON LABEL
+wire_claude_cache_refresh() {
+  local file="$1" label="$2" cur interval tmp
+  [ -f "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then return 0; fi
+  if ! jq -e . "$file" >/dev/null 2>&1; then return 0; fi
+  cur="$(jq -r '.statusLine.command // empty' "$file" 2>/dev/null)"
+  case "$cur" in
+    *statusline-command.sh*) ;;
+    *) return 0 ;;
+  esac
+  interval="$(jq -r '.statusLine.refreshInterval // empty' "$file" 2>/dev/null)"
+  if [[ "$interval" =~ ^[0-9]+$ ]]; then
+    ok "$label: refreshInterval already set"
+    return 0
+  fi
+  case "$MODE" in
+    check) chg "$label: would set statusLine.refreshInterval=15"; return 0 ;;
+    dry)   chg "$label (dry-run): would set statusLine.refreshInterval=15"; return 0 ;;
+    apply)
+      tmp="$(jq '.statusLine.refreshInterval = 15' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: statusLine.refreshInterval=15"
+      return 0 ;;
+  esac
+}
+
 # Ensures one managed PreToolUse entry in a Claude-style settings.json, keyed by
 # MARKER (a substring of its command). Stale managed entries (old path/matcher)
 # are replaced; foreign hooks are never touched.
@@ -685,6 +714,7 @@ SL_CURSOR="$AIS_HOME/statusline/statusline-cursor.sh"
 if [ -f "$SL_PREMIUM" ]; then
   deploy_script "$SL_PREMIUM" "$HOME/.claude/statusline-command.sh" "claude/statusline"
   wire_json_statusline "$HOME/.claude/settings.json" "bash $HOME/.claude/statusline-command.sh" "claude/statusline"
+  wire_claude_cache_refresh "$HOME/.claude/settings.json" "claude/statusline"
   remove_managed_json_statusline "$HOME/.gemini/settings.json" "gemini/statusline"
   wire_gemini_native_footer "$HOME/.gemini/settings.json" "gemini/statusline"
   deploy_script "$SL_PREMIUM" "$HOME/.gemini/antigravity-cli/statusline-command.sh" "antigravity/statusline"
