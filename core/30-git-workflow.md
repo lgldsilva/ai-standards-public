@@ -94,4 +94,9 @@ git push
 **AI agents:** forbidden to set `AI_STANDARDS_ALLOW_SKIP`, `AI_STANDARDS_SKIP` or
 `AI_STANDARDS_SKIP_REASON` without **explicit user order in the current session prompt**.
 If a gate fails: fix the root cause, or stop and ask — never silent bypass.
+
+In Claude Code this is enforced: [agent-hooks/guard-hook-bypass.py](~/.config/ai-standards/agent-hooks/guard-hook-bypass.py)
+(wired into `~/.claude/settings.json` by `sync-agents.sh`) turns `AI_STANDARDS_SKIP*=`,
+`--no-verify`, `git commit -n`, `core.hooksPath` overrides and enabling `AI_STANDARDS_ALLOW_SKIP`
+in `standards.env` into a permission prompt, even in auto mode.
 See [80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md).
