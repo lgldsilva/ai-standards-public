@@ -37,7 +37,7 @@ import {
 	providerFamily,
 	shouldIdleCompact,
 	type CacheDeadline,
-} from "../../statusline/cache-policy.ts";
+} from "./cache-policy.ts";
 import { formatModelPrice } from "./price-format.ts";
 
 const SCRIPT = join(homedir(), ".pi/agent/statusline-command.sh");

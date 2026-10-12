@@ -535,4 +535,16 @@ else
   fail "AI_STATUSLINE_DEBUG_PAYLOAD dump missing or not private"
 fi
 
+# Test: pi-extensions/statusline/cache-policy.ts é cópia exata de statusline/cache-policy.ts
+# (o loader do pi resolve imports pelo caminho do symlink de deploy, então a
+# extensão não pode importar ../.. fora do próprio diretório; e o guard de
+# test-skill-symlinks.sh proíbe symlinks dentro de pi-extensions/. Por isso a
+# cópia local — e este cmp impede que ela drifte da fonte).
+if cmp -s "$ROOT/statusline/cache-policy.ts" \
+        "$ROOT/pi-extensions/statusline/cache-policy.ts"; then
+  pass "pi-extension cache-policy.ts é cópia idêntica à fonte em statusline/"
+else
+  fail "pi-extensions/statusline/cache-policy.ts divergiu de statusline/cache-policy.ts — copie de novo"
+fi
+
 exit $FAILED
