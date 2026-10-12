@@ -10,7 +10,7 @@
 | `statusline-cursor.sh` | Cursor CLI | Cursor model/worktree fields, directory, branch, context and USD cost when supplied, optional cache TTL |
 | Native footer | Gemini CLI | Gemini-provided model and context percentage |
 | Native item list | Codex CLI | Current directory, Git branch, model/reasoning, context used/remaining percentages, context-window size |
-| `statusline/opencode/` plugin | OpenCode v2 CLI | Cache TTL, plan usage, selected model's USD price per 1M tokens when known, Caveman mode; same emoji and pace colours as the shell renderer, sized to the free footer space (OpenCode already shows directory, branch, model, context and cost) |
+| `statusline/opencode/` plugin | OpenCode v2 CLI | Cache TTL, plan usage, selected model's USD price per 1M tokens when known (models.dev API price, marked `≈`, for subscription models, plus their API-equivalent session cost), Caveman mode; same emoji and pace colours as the shell renderer, sized to the free footer space (OpenCode already shows directory, branch, model, context and cost) |
 | Usage limits (`statusline/usage/ai-usage`) | Claude Code, Antigravity CLI, Copilot CLI, Grok CLI, Kimi Code, pi, Qwen Code, Cursor CLI, OpenCode v2 CLI | Consumed share of each quota window (`⏳ 5h 23% ↻2h13 · sem 41%`) and remaining balance (`💰 $12.34`) from the harness payload or a cached provider adapter; empty when no provider resolves |
 
 Provider usage limits, per-harness sources, provider endpoints, cache, and limitations: [statusline/docs/usage-limits.md](~/.config/ai-standards/statusline/docs/usage-limits.md).

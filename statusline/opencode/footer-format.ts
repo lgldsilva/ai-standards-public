@@ -15,6 +15,10 @@ export type FooterInput = {
   usageCompact?: Part[][]
   /** Selected model's list price, `$0.30/$1.20` (USD per 1M input/output tokens). */
   price?: string
+  /** True when the price is the public catalog's API price for a subscription model. */
+  priceEstimated?: boolean
+  /** API-equivalent session cost (`$0.42`) when the host bills nothing per token. */
+  cost?: string
   caveman?: string
 }
 
@@ -53,7 +57,8 @@ export function footerSegments(input: FooterInput): Segment[] {
   const segments: Segment[] = [
     { parts: input.cache ? [{ text: input.cache, tone: "muted" }] : [] },
     ...usage.map((parts, i) => ({ parts, compact: compact[i] })),
-    { parts: input.price ? [{ text: `🏷 ${input.price}` }] : [] },
+    { parts: input.cost ? [{ text: `💵 ≈${input.cost}`, tone: "money" }] : [] },
+    { parts: input.price ? [{ text: `🏷 ${input.priceEstimated ? "≈" : ""}${input.price}` }] : [] },
     { parts: input.caveman ? [{ text: input.caveman, tone: "caveman" }] : [] },
   ]
   return segments.filter((s) => s.parts.length > 0)

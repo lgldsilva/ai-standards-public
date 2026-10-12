@@ -8,6 +8,8 @@ import { type Tone, usageParts } from "./usage-format.ts"
 import { baseRates, formatModelPrice } from "./price-format.ts"
 import { cavemanLabel, footerSegments, placeFooter } from "./footer-format.ts"
 import { createUsageSource } from "./usage-source.ts"
+import { createCatalogSource } from "./catalog-source.ts"
+import { formatUsd, messageCost, type Rates } from "./catalog-price.ts"
 import { formatCacheLabel, idleCompactConfig, providerDeadline, shouldIdleCompact } from "../cache-policy.ts"
 
 function cavemanMode(): string {
@@ -53,6 +55,7 @@ export default Plugin.define({
       onRowResize()
     }
     const usage = createUsageSource(() => setTick((n) => n + 1))
+    const catalog = createCatalogSource()
     let activeSession: string | undefined
     let firedForExpiry = 0
 
@@ -159,18 +162,45 @@ export default Plugin.define({
       return id.includes("/") ? id.split("/")[0] : ""
     }
 
-    // Price of the selected model from the host catalog (USD per 1M tokens), the same
-    // list the built-in footer reads. Never throws: a missing API just hides the segment.
-    function priceOf(sessionID: string | undefined, current: any): string {
+    // Price of the selected model (USD per 1M tokens) from the host catalog, the same list the
+    // built-in footer reads. Subscription providers (e.g. `openai` via ChatGPT/Codex login) are
+    // listed without cost; then the public models.dev API price is shown, marked as estimated.
+    // Never throws: a missing API just hides the segment.
+    function priceOf(sessionID: string | undefined, current: any): { text: string; estimated: boolean } {
       try {
         const providerID = providerOf(sessionID, current)
         const modelID = modelOf(current)
-        if (!providerID || !modelID) return ""
+        if (!providerID || !modelID) return { text: "", estimated: false }
         const models = (context.data as any).location.model.list(location)
         const record = Array.isArray(models)
           ? models.find((m: any) => m?.providerID === providerID && m?.id === modelID)
           : undefined
-        return formatModelPrice(baseRates(record?.cost))
+        const listed = formatModelPrice(baseRates(record?.cost))
+        if (listed) return { text: listed, estimated: false }
+        const rates = catalog.rates(providerID, modelID)
+        return { text: rates ? formatModelPrice(rates) : "", estimated: Boolean(rates) }
+      } catch {
+        return { text: "", estimated: false }
+      }
+    }
+
+    // API-equivalent cost of the session when the host bills nothing per token (its own footer
+    // shows real spend, so this stays empty once the session cost is above zero).
+    function estimatedCost(sessionID: string | undefined, current: any): string {
+      if (!sessionID) return ""
+      try {
+        if ((context.data.session.cost(sessionID) ?? 0) > 0) return ""
+        const messages: any[] = (context.data.session as any).message?.list?.(sessionID) ?? []
+        const fallback: [string, string] = [providerOf(sessionID, current), modelOf(current)]
+        let total = 0
+        for (const m of messages) {
+          if (m?.type !== "assistant" || !m.tokens) continue
+          const provider = m.model?.providerID ?? m.providerID ?? fallback[0]
+          const model = m.model?.id ?? m.model?.modelID ?? m.modelID ?? fallback[1]
+          const rates: Rates | undefined = catalog.rates(provider, model)
+          if (rates) total += messageCost(m.tokens, rates)
+        }
+        return formatUsd(total)
       } catch {
         return ""
       }
@@ -225,11 +255,14 @@ export default Plugin.define({
         const model = modelOf(current)
         usage.setProvider(providerOf(sessionID, current))
         const now = Math.floor(Date.now() / 1000)
+        const price = model ? priceOf(sessionID, current) : { text: "", estimated: false }
         const segments = footerSegments({
           cache: sessionID ? formatCacheLabel(Date.now(), deadlineFor(sessionID).deadline) : "",
           usage: usageParts(usage.current(), now),
           usageCompact: usageParts(usage.current(), now, undefined, false),
-          price: model ? priceOf(sessionID, current) : "",
+          price: price.text,
+          priceEstimated: price.estimated,
+          cost: price.estimated ? estimatedCost(sessionID, current) : "",
           caveman: cavemanMode(),
         })
         if (!segments.length) return null
