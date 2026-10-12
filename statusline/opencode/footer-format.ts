@@ -1,24 +1,41 @@
 // Pure assembly of the plugin's footer segment. OpenCode already shows the model in the prompt
 // and directory:branch, context tokens and session cost in its footer; none is repeated here.
-// Everything is ASCII apart from the host's own " · " separator: GNU screen 4.x and many
-// terminal fonts mis-measure or cannot draw emoji, which garbles the whole row.
+// Same emoji and colour roles as the shell renderer; glyphs that many fonts lack (🪨, ⎇, Nerd
+// Font icons) are not used.
+
+import { type Part, partsText } from "./usage-format.ts"
 
 /** One footer segment; `compact` is a shorter fallback used before dropping segments. */
-export type Segment = { text: string; compact?: string }
+export type Segment = { parts: Part[]; compact?: Part[] }
 
 export type FooterInput = {
   cache?: string
-  /** formatUsage() with and without reset times. */
-  usage?: string[]
-  usageCompact?: string[]
+  /** usageParts() with and without reset times. */
+  usage?: Part[][]
+  usageCompact?: Part[][]
   /** Selected model's list price, `$0.30/$1.20` (USD per 1M input/output tokens). */
   price?: string
   caveman?: string
 }
 
-export const SEPARATOR = " · "
+export const SEPARATOR = "  "
 
-/** Caveman mode from ~/.config/opencode/.caveman-active: "caveman", "caveman:lite", or "" when off. */
+/** Terminal columns of `s`: emoji (astral plane, ⌚⌛, ⏩–⏳, ⏸–⏺) take two. */
+export function displayWidth(s: string): number {
+  let n = 0
+  for (const ch of s) {
+    const cp = ch.codePointAt(0) ?? 0
+    const wide =
+      cp >= 0x1f000 ||
+      (cp >= 0x231a && cp <= 0x231b) ||
+      (cp >= 0x23e9 && cp <= 0x23f3) ||
+      (cp >= 0x23f8 && cp <= 0x23fa)
+    n += wide ? 2 : 1
+  }
+  return n
+}
+
+/** Caveman badge as in the shell renderer: `🗿 [CAVEMAN]`, `🗿 [CAVEMAN:LITE]`; "" when off. */
 export function cavemanLabel(raw: string | null | undefined): string {
   const mode = (raw ?? "")
     .slice(0, 64)
@@ -26,7 +43,7 @@ export function cavemanLabel(raw: string | null | undefined): string {
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, "")
   if (!mode || mode === "off") return ""
-  return mode === "full" ? "caveman" : `caveman:${mode}`
+  return mode === "full" ? "🗿 [CAVEMAN]" : `🗿 [CAVEMAN:${mode.toUpperCase()}]`
 }
 
 /** Segments in priority order (most important first); empty ones are left out. */
@@ -34,31 +51,38 @@ export function footerSegments(input: FooterInput): Segment[] {
   const usage = input.usage ?? []
   const compact = input.usageCompact ?? []
   const segments: Segment[] = [
-    { text: input.cache ?? "" },
-    ...usage.map((text, i) => ({ text, compact: compact[i] })),
-    { text: input.price ? `${input.price}/M` : "" },
-    { text: input.caveman ?? "" },
+    { parts: input.cache ? [{ text: input.cache, tone: "muted" }] : [] },
+    ...usage.map((parts, i) => ({ parts, compact: compact[i] })),
+    { parts: input.price ? [{ text: `🏷 ${input.price}` }] : [] },
+    { parts: input.caveman ? [{ text: input.caveman, tone: "caveman" }] : [] },
   ]
-  return segments.filter((s) => s.text)
+  return segments.filter((s) => s.parts.length > 0)
 }
+
+function join(segments: Part[][]): Part[] {
+  return segments.flatMap((parts, i) => (i === 0 ? parts : [{ text: SEPARATOR }, ...parts]))
+}
+
+/** Columns of a line of parts. */
+export const lineWidth = (parts: Part[]): number => displayWidth(partsText(parts))
 
 /**
  * The richest line that fits `width` columns: every segment in full, then with compact
- * fallbacks, then dropping segments from the lowest priority. "" when nothing fits.
+ * fallbacks, then dropping segments from the lowest priority. Empty when nothing fits.
  * A negative or non-finite width means "unknown" and returns the full line.
  */
-export function fitFooter(segments: Segment[], width: number): string {
-  const full = segments.map((s) => s.text).join(SEPARATOR)
-  if (!Number.isFinite(width) || width < 0 || full.length <= width) return full
-  const short = segments.map((s) => s.compact || s.text)
+export function fitFooter(segments: Segment[], width: number): Part[] {
+  const full = join(segments.map((s) => s.parts))
+  if (!Number.isFinite(width) || width < 0 || lineWidth(full) <= width) return full
+  const short = segments.map((s) => s.compact || s.parts)
   for (let n = short.length; n > 0; n--) {
-    const line = short.slice(0, n).join(SEPARATOR)
-    if (line.length <= width) return line
+    const line = join(short.slice(0, n))
+    if (lineWidth(line) <= width) return line
   }
-  return ""
+  return []
 }
 
-export type Placement = { line: string; width: number }
+export type Placement = { parts: Part[]; width: number }
 
 /**
  * Where the segment goes in the host's wrapping footer row (`gap` columns between items).
@@ -71,11 +95,11 @@ export function placeFooter(
   segments: Segment[],
   row: { width: number; location: number; trailing: number; gap: number },
 ): Placement {
-  if (row.width <= 0 || !segments.length) return { line: "", width: 0 }
-  const full = segments.map((s) => s.text).join(SEPARATOR)
-  const compact = segments.map((s) => s.compact || s.text).join(SEPARATOR)
+  if (row.width <= 0 || !segments.length) return { parts: [], width: 0 }
+  const full = join(segments.map((s) => s.parts))
+  const compact = join(segments.map((s) => s.compact || s.parts))
   const inline = row.width - row.location - row.gap - (row.trailing > 0 ? row.trailing + row.gap : 0)
-  if (full.length <= inline) return { line: full, width: full.length }
-  if (compact.length <= inline) return { line: compact, width: compact.length }
-  return { line: fitFooter(segments, row.width), width: row.width }
+  if (lineWidth(full) <= inline) return { parts: full, width: lineWidth(full) }
+  if (lineWidth(compact) <= inline) return { parts: compact, width: lineWidth(compact) }
+  return { parts: fitFooter(segments, row.width), width: row.width }
 }
