@@ -1,4 +1,5 @@
-// Pure formatter for ai-usage cache schema v1. Mirrors statusline/usage/lib/render.sh (plain mode).
+// Pure formatter for ai-usage cache schema v1. Same rules as statusline/usage/lib/render.sh (plain mode),
+// but ASCII-only: GNU screen and many terminal fonts cannot render the emoji/arrow glyphs.
 
 export type UsageWindow = {
   label?: string
@@ -29,10 +30,10 @@ export function formatMoney(value: number): string {
 export function formatReset(resetsAt: number | null | undefined, now: number): string {
   if (resetsAt == null || resetsAt <= now) return ""
   const s = resetsAt - now
-  if (s < 3600) return ` ↻${Math.floor(s / 60)}m`
-  if (s < 86400) return ` ↻${Math.floor(s / 3600)}h${pad2(Math.floor((s % 3600) / 60))}`
+  if (s < 3600) return ` (${Math.floor(s / 60)}m)`
+  if (s < 86400) return ` (${Math.floor(s / 3600)}h${pad2(Math.floor((s % 3600) / 60))})`
   const h = Math.floor((s % 86400) / 3600)
-  return ` ↻${Math.floor(s / 86400)}d${h > 0 ? `${h}h` : ""}`
+  return ` (${Math.floor(s / 86400)}d${h > 0 ? `${h}h` : ""})`
 }
 
 /** Consumed share shown for a window (the cache stores what remains). */
@@ -64,8 +65,17 @@ function formatBalance(b: UsageCache["balance"]): string {
   return cur === "" ? m : `${m} ${cur}`
 }
 
-/** Returns segments like ["⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h", "💰 $12.34"] (red windows get "⚠" after the percentage) ("~" appended to the last when stale). */
-export function formatUsage(cache: UsageCache | null | undefined, now: number, paceOk = envPaceOk()): string[] {
+/**
+ * Returns segments like ["5h 23% (2h13), sem 41% (3d4h)", "$12.34 left"]: consumed share and time to reset
+ * per window, red windows get "!" after the percentage, "~" is appended to the last segment when stale.
+ * `withResets: false` drops the reset times for narrow footers.
+ */
+export function formatUsage(
+  cache: UsageCache | null | undefined,
+  now: number,
+  paceOk = envPaceOk(),
+  withResets = true,
+): string[] {
   if (!cache || typeof cache !== "object") return []
   const windows = (Array.isArray(cache.windows) ? cache.windows : []).filter(
     (w) => w.resets_at == null || w.resets_at > now,
@@ -73,13 +83,13 @@ export function formatUsage(cache: UsageCache | null | undefined, now: number, p
   const wtxt = windows
     .map(
       (w) =>
-        `${w.label ?? ""} ${usedPct(w)}%${paceClass(w, now, paceOk) === "r" ? "⚠" : ""}${formatReset(w.resets_at, now)}`,
+        `${w.label ?? ""} ${usedPct(w)}%${paceClass(w, now, paceOk) === "r" ? "!" : ""}${withResets ? formatReset(w.resets_at, now) : ""}`,
     )
-    .join(" · ")
+    .join(", ")
   const btxt = formatBalance(cache.balance)
   const out: string[] = []
-  if (wtxt) out.push(`⏳ ${wtxt}`)
-  if (btxt) out.push(`💰 ${btxt}`)
+  if (wtxt) out.push(wtxt)
+  if (btxt) out.push(`${btxt} left`)
   if (out.length && cache.ok === false) out[out.length - 1] += "~"
   return out
 }
