@@ -1058,7 +1058,7 @@ sync_managed_agents
 
 # ── pi extensions (single source: pi-extensions/<name>/ under this repo) ──
 # Symlink each managed pi extension so edits happen ONLY here. Non-managed
-# extensions (subagent, plan-mode — copied from pi's examples/) are left alone.
+# extensions (plan-mode — copied from pi's examples/) are left alone.
 sync_pi_extensions() {
   local ext_src="$AIS_HOME/pi-extensions"
   [ -d "$ext_src" ] || { skip "pi-extensions/ missing from source"; return 0; }

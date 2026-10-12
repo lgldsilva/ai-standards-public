@@ -8,9 +8,8 @@
 | Arquivo | Papel | Instalação |
 |---|---|---|
 | `EXTENSIONS.md` | Inventário/plano de remoção das extensões e equivalências do catálogo | symlink → `~/.pi/agent/EXTENSIONS.md` (2 hosts) |
-| `settings.json` | Settings do pi (packages, compaction, subagents, tema) | **snapshot do desktop**; o Mac mantém `settings.json` **local** (ver "Campos por host") |
+| `settings.json` | Settings do pi (packages, compaction, tema) | **snapshot do desktop**; o Mac mantém `settings.json` **local** (ver "Campos por host") |
 | `presets.json` | Presets (`/preset`, `--preset`, Ctrl+Shift+U) | symlink → `~/.pi/agent/presets.json` (2 hosts) |
-| `subagent-models.json` | Overrides de modelo por subagente | symlink → `~/.pi/agent/subagent-models.json` (2 hosts) |
 
 As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlink).
 
