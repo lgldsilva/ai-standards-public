@@ -223,7 +223,7 @@ if [ -f "$caveman_flag" ] && [ ! -L "$caveman_flag" ]; then
       savings=$(head -c 64 "$savings_file" 2>/dev/null | tr -d '\000-\037')
       [ -n "$savings" ] && caveman_badge="${caveman_badge} ${savings}"
     fi
-    caveman_info=" ${c_caveman}🪨 ${caveman_badge}${c_reset}"
+    caveman_info=" ${c_caveman}🗿 ${caveman_badge}${c_reset}"
   fi
 fi
 
@@ -250,7 +250,7 @@ if [ "$CTX_SIZE" -gt 0 ] || [ "$USED_INT" -gt 0 ]; then
     token_metrics=" ${c_dim}(${FMT_USED}/${FMT_TOTAL}, ${FMT_REM} left)${c_reset}"
   fi
 
-  ctx_core=" ${bar_color}󰘚 [${bar}] ${USED_INT}%${c_reset}"
+  ctx_core=" ${bar_color}📊 [${bar}] ${USED_INT}%${c_reset}"
   ctx_info="${ctx_core}${token_metrics}"
 fi
 
@@ -334,7 +334,7 @@ join_groups() {
 vis_len() {
   local s wide
   s=$(printf '%b' "$1" | sed $'s/\x1b\\[[0-9;]*m//g')
-  wide="${s//[^🤖💵🪨⏳💰🏷]/}"
+  wide="${s//[^🤖💵🗿📊⏳💰🏷]/}"
   printf '%d' $(( ${#s} + ${#wide} ))
 }
 # Verdadeiro quando todas as linhas (separadas por \n literal) cabem em $sl_cols.

@@ -1,5 +1,5 @@
-// Pure formatter for ai-usage cache schema v1. Same rules as statusline/usage/lib/render.sh (plain mode),
-// but ASCII-only: GNU screen and many terminal fonts cannot render the emoji/arrow glyphs.
+// Pure formatter for ai-usage cache schema v1. Same output as statusline/usage/lib/render.sh in
+// colour mode: `⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h`, `💰 $12.34`, each window coloured by pace.
 
 export type UsageWindow = {
   label?: string
@@ -30,10 +30,10 @@ export function formatMoney(value: number): string {
 export function formatReset(resetsAt: number | null | undefined, now: number): string {
   if (resetsAt == null || resetsAt <= now) return ""
   const s = resetsAt - now
-  if (s < 3600) return ` (${Math.floor(s / 60)}m)`
-  if (s < 86400) return ` (${Math.floor(s / 3600)}h${pad2(Math.floor((s % 3600) / 60))})`
+  if (s < 3600) return ` ↻${Math.floor(s / 60)}m`
+  if (s < 86400) return ` ↻${Math.floor(s / 3600)}h${pad2(Math.floor((s % 3600) / 60))}`
   const h = Math.floor((s % 86400) / 3600)
-  return ` (${Math.floor(s / 86400)}d${h > 0 ? `${h}h` : ""})`
+  return ` ↻${Math.floor(s / 86400)}d${h > 0 ? `${h}h` : ""}`
 }
 
 /** Consumed share shown for a window (the cache stores what remains). */
@@ -65,31 +65,52 @@ function formatBalance(b: UsageCache["balance"]): string {
   return cur === "" ? m : `${m} ${cur}`
 }
 
+/** Colour role of a footer part; the plugin maps it to theme colours. */
+export type Tone = "muted" | "good" | "warn" | "bad" | "money" | "caveman"
+export type Part = { text: string; tone?: Tone }
+
+const PACE_TONE = { g: "good", a: "warn", r: "bad" } as const
+
+export const partsText = (parts: Part[]): string => parts.map((p) => p.text).join("")
+
 /**
- * Returns segments like ["5h 23% (2h13), sem 41% (3d4h)", "$12.34 left"]: consumed share and time to reset
- * per window, red windows get "!" after the percentage, "~" is appended to the last segment when stale.
+ * Usage as styled segments: `⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h` (window coloured by pace, reset
+ * times muted) and `💰 $12.34`. A muted "~" ends the last segment when the cache is stale.
  * `withResets: false` drops the reset times for narrow footers.
  */
+export function usageParts(
+  cache: UsageCache | null | undefined,
+  now: number,
+  paceOk = envPaceOk(),
+  withResets = true,
+): Part[][] {
+  if (!cache || typeof cache !== "object") return []
+  const windows = (Array.isArray(cache.windows) ? cache.windows : []).filter(
+    (w) => w.resets_at == null || w.resets_at > now,
+  )
+  const out: Part[][] = []
+  if (windows.length) {
+    const parts: Part[] = [{ text: "⏳ " }]
+    windows.forEach((w, i) => {
+      if (i > 0) parts.push({ text: " · ", tone: "muted" })
+      parts.push({ text: `${w.label ?? ""} ${usedPct(w)}%`, tone: PACE_TONE[paceClass(w, now, paceOk)] })
+      const reset = withResets ? formatReset(w.resets_at, now) : ""
+      if (reset) parts.push({ text: reset, tone: "muted" })
+    })
+    out.push(parts)
+  }
+  const btxt = formatBalance(cache.balance)
+  if (btxt) out.push([{ text: `💰 ${btxt}`, tone: "money" }])
+  if (out.length && cache.ok === false) out[out.length - 1].push({ text: "~", tone: "muted" })
+  return out
+}
+
+/** Plain text of usageParts(), one string per segment. */
 export function formatUsage(
   cache: UsageCache | null | undefined,
   now: number,
   paceOk = envPaceOk(),
   withResets = true,
 ): string[] {
-  if (!cache || typeof cache !== "object") return []
-  const windows = (Array.isArray(cache.windows) ? cache.windows : []).filter(
-    (w) => w.resets_at == null || w.resets_at > now,
-  )
-  const wtxt = windows
-    .map(
-      (w) =>
-        `${w.label ?? ""} ${usedPct(w)}%${paceClass(w, now, paceOk) === "r" ? "!" : ""}${withResets ? formatReset(w.resets_at, now) : ""}`,
-    )
-    .join(", ")
-  const btxt = formatBalance(cache.balance)
-  const out: string[] = []
-  if (wtxt) out.push(wtxt)
-  if (btxt) out.push(`${btxt} left`)
-  if (out.length && cache.ok === false) out[out.length - 1] += "~"
-  return out
+  return usageParts(cache, now, paceOk, withResets).map(partsText)
 }

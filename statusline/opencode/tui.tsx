@@ -4,7 +4,7 @@ import { Plugin } from "@opencode/plugin/tui"
 import { createSignal } from "solid-js"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { formatUsage } from "./usage-format.ts"
+import { type Tone, usageParts } from "./usage-format.ts"
 import { baseRates, formatModelPrice } from "./price-format.ts"
 import { cavemanLabel, footerSegments, placeFooter } from "./footer-format.ts"
 import { createUsageSource } from "./usage-source.ts"
@@ -176,6 +176,25 @@ export default Plugin.define({
       }
     }
 
+    // Theme colours for the shell renderer's roles (pace green/amber/red, mint balance, amber caveman).
+    function toneColor(tone: Tone | undefined) {
+      const t = context.theme.text as any
+      switch (tone) {
+        case "muted":
+          return t.muted
+        case "good":
+        case "money":
+          return t.feedback?.success?.base ?? t.base
+        case "warn":
+        case "caveman":
+          return t.feedback?.warning?.base ?? t.base
+        case "bad":
+          return t.feedback?.error?.base ?? t.base
+        default:
+          return t.base
+      }
+    }
+
     // The host's own footer label, `~/dir:branch`, at its natural (untruncated) width.
     function locationLabel(sessionID: string | undefined): string {
       try {
@@ -208,8 +227,8 @@ export default Plugin.define({
         const now = Math.floor(Date.now() / 1000)
         const segments = footerSegments({
           cache: sessionID ? formatCacheLabel(Date.now(), deadlineFor(sessionID).deadline) : "",
-          usage: formatUsage(usage.current(), now),
-          usageCompact: formatUsage(usage.current(), now, undefined, false),
+          usage: usageParts(usage.current(), now),
+          usageCompact: usageParts(usage.current(), now, undefined, false),
           price: model ? priceOf(sessionID, current) : "",
           caveman: cavemanMode(),
         })
@@ -229,8 +248,10 @@ export default Plugin.define({
             flexShrink={0}
             width={place.width}
           >
-            <text fg={context.theme.text.muted} wrapMode="none">
-              {place.line}
+            <text wrapMode="none">
+              {place.parts.map((p) => (
+                <span style={{ fg: toneColor(p.tone) }}>{p.text}</span>
+              ))}
             </text>
           </box>
         )

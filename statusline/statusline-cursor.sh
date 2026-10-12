@@ -227,4 +227,4 @@ fi
 DIR_NAME="${DIR##*/}"
 printf "\033[38;5;86m%s\033[0m\033[38;5;244m%s\033[0m" "$LABEL" "$EXTRAS"
 printf "  \033[38;5;75m%s%s\033[0m" "$DIR_NAME$BRANCH" "$DIRTY"
-printf "  \033[38;5;244m|\033[0m %s󰘚 [%s] %s%%\033[0m%b%b%b%s\n" "$BAR_COLOR" "$BAR" "$PCT_INT" "$TOKEN_METRICS" "$COST_INFO" "$CACHE_INFO" "$USAGE_INFO"
+printf "  \033[38;5;244m|\033[0m %s📊 [%s] %s%%\033[0m%b%b%b%s\n" "$BAR_COLOR" "$BAR" "$PCT_INT" "$TOKEN_METRICS" "$COST_INFO" "$CACHE_INFO" "$USAGE_INFO"
