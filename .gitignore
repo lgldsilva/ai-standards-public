@@ -14,3 +14,4 @@ update.log
 *.bak-*
 *.old
 .DS_Store
+.mimosa/
