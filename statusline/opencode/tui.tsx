@@ -6,29 +6,18 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { formatUsage } from "./usage-format.ts"
 import { baseRates, formatModelPrice } from "./price-format.ts"
+import { cavemanLabel, fitFooter, footerSegments } from "./footer-format.ts"
 import { createUsageSource } from "./usage-source.ts"
 import { formatCacheLabel, idleCompactConfig, providerDeadline, shouldIdleCompact } from "../cache-policy.ts"
 
-function cavemanBadge(): string {
+function cavemanMode(): string {
   const home = process.env.HOME
   if (!home) return ""
   try {
-    const mode = readFileSync(join(home, ".config/opencode/.caveman-active"), "utf8")
-      .slice(0, 64)
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, "")
-    if (!mode || mode === "off") return ""
-    return mode === "full" ? "[CAVEMAN]" : `[CAVEMAN:${mode.toUpperCase()}]`
+    return cavemanLabel(readFileSync(join(home, ".config/opencode/.caveman-active"), "utf8"))
   } catch {
     return ""
   }
-}
-
-function formatCost(value: unknown): string {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return ""
-  const amount = value < 0.01 ? value.toFixed(4) : value.toFixed(2)
-  return `$${amount.replace(/0+$/, "").replace(/\.$/, "")}`
 }
 
 // ui.model.current() is {providerID, modelID, variant} in v2; older hosts exposed `id`.
@@ -41,9 +30,9 @@ export default Plugin.define({
   id: "ai-standards.statusline",
   setup(context) {
     const location = context.location ?? context.data.location.default()
-    if (location) void context.data.location.vcs.sync(location).catch(() => {})
 
     const [tick, setTick] = createSignal(0)
+    const [width, setWidth] = createSignal(0) // measured; nothing is drawn before the first layout
     const usage = createUsageSource(() => setTick((n) => n + 1))
     let activeSession: string | undefined
     let firedForExpiry = 0
@@ -172,40 +161,40 @@ export default Plugin.define({
       append: "prompt.footer.status",
       render: ({ sessionID }) => {
         activeSession = sessionID
-        const parts: string[] = []
-        const directory = location?.directory
-        if (directory) parts.push(context.ui.format.path(directory))
-
-        const branch = location
-          ? context.data.location.vcs.info(location)?.branch.current
-          : undefined
-        if (branch) parts.push(`⎇ ${branch}`)
-
+        tick() // re-render every second and when async usage data arrives
         const current = context.ui.model.current() as any
         const model = modelOf(current)
-        if (model) parts.push(`🤖 ${model}`)
-        const price = model ? priceOf(sessionID, current) : ""
-        if (price) parts.push(price)
-
-        if (sessionID) {
-          const cost = formatCost(context.data.session.cost(sessionID))
-          if (cost) parts.push(`💵 ${cost}`)
-        }
-
-        if (sessionID) {
-          const { deadline } = deadlineFor(sessionID)
-          const label = formatCacheLabel(Date.now(), deadline)
-          if (label) parts.push(label)
-        }
-
-        tick() // re-render when async usage data arrives
         usage.setProvider(providerOf(sessionID, current))
-        parts.push(...formatUsage(usage.current(), Math.floor(Date.now() / 1000)))
-
-        const badge = cavemanBadge()
-        if (badge) parts.push(`🪨 ${badge}`)
-
-        return parts.length ? <text>{parts.join("  |  ")}</text> : null
+        const now = Math.floor(Date.now() / 1000)
+        const segments = footerSegments({
+          cache: sessionID ? formatCacheLabel(Date.now(), deadlineFor(sessionID).deadline) : "",
+          usage: formatUsage(usage.current(), now),
+          usageCompact: formatUsage(usage.current(), now, undefined, false),
+          price: model ? priceOf(sessionID, current) : "",
+          caveman: cavemanMode(),
+        })
+        if (!segments.length) return null
+        // Shares the row's free space with the host's directory:branch box (grow 3:1, basis 0, so the
+        // text never squeezes it; a larger ratio starves its self-truncation loop), right-aligned,
+        // and shows only whole segments that fit instead of wrapping or cutting mid-word.
+        return (
+          <box
+            flexGrow={3}
+            flexShrink={1}
+            flexBasis={0}
+            minWidth={0}
+            flexDirection="row"
+            justifyContent="flex-end"
+            onSizeChange={function (this: { width: number }) {
+              const w = this.width
+              queueMicrotask(() => setWidth(w))
+            }}
+          >
+            <text fg={context.theme.text.muted} wrapMode="none">
+              {fitFooter(segments, width())}
+            </text>
+          </box>
+        )
       },
     })
     return () => {

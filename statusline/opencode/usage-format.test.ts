@@ -9,13 +9,13 @@ test("reset on every window, past windows dropped", () => {
     { label: "sem", remaining_pct: 59, resets_at: now + 5 * 86400 + 4 * 3600 },
     { label: "old", remaining_pct: 1, resets_at: now - 5 },
   ] }, now)
-  assert.deepEqual(r, ["⏳ 5h 23% ↻2h13 · sem 41% ↻5d4h"])
+  assert.deepEqual(r, ["5h 23% (2h13), sem 41% (5d4h)"])
 })
 test("reset formats: 0h omitted, minutes, hours", () => {
-  assert.equal(formatReset(now + 3 * 86400, now), " ↻3d")
-  assert.equal(formatReset(now + 3 * 86400 + 4 * 3600, now), " ↻3d4h")
-  assert.equal(formatReset(now + 2700, now), " ↻45m")
-  assert.equal(formatReset(now + 7980, now), " ↻2h13")
+  assert.equal(formatReset(now + 3 * 86400, now), " (3d)")
+  assert.equal(formatReset(now + 3 * 86400 + 4 * 3600, now), " (3d4h)")
+  assert.equal(formatReset(now + 2700, now), " (45m)")
+  assert.equal(formatReset(now + 7980, now), " (2h13)")
 })
 test("usedPct: consumed share of a window, clamped to 0..100", () => {
   assert.equal(usedPct({ remaining_pct: 91 }), 9)
@@ -40,21 +40,35 @@ test("pace classes", () => {
   assert.equal(paceClass(mk(30, 100, null), now), "a")
   assert.equal(paceClass(mk(80, 100, null), now), "g")
 })
-test("red windows get warning after percentage", () => {
+test("red windows get ! after percentage", () => {
   const r = formatUsage({ ok: true, windows: [
     { label: "sem", remaining_pct: 12, resets_at: now + 3 * 86400, window_s: 604800 },
     { label: "5h", remaining_pct: 90, resets_at: now + 3600, window_s: 18000 },
   ] }, now, 0.85)
-  assert.deepEqual(r, ["⏳ sem 88%⚠ ↻3d · 5h 10% ↻1h00"])
+  assert.deepEqual(r, ["sem 88%! (3d), 5h 10% (1h00)"])
 })
 test("balance formats and negative", () => {
-  assert.deepEqual(formatUsage({ ok: true, balance: { amount: 12.34, currency: "usd" } }, now), ["💰 $12.34"])
-  assert.deepEqual(formatUsage({ ok: true, balance: { amount: -2.5, currency: "USD" } }, now), ["💰 $-2.50"])
-  assert.deepEqual(formatUsage({ ok: true, balance: { amount: 3, currency: "EUR" } }, now), ["💰 3.00 EUR"])
+  assert.deepEqual(formatUsage({ ok: true, balance: { amount: 12.34, currency: "usd" } }, now), ["$12.34 left"])
+  assert.deepEqual(formatUsage({ ok: true, balance: { amount: -2.5, currency: "USD" } }, now), ["$-2.50 left"])
+  assert.deepEqual(formatUsage({ ok: true, balance: { amount: 3, currency: "EUR" } }, now), ["3.00 EUR left"])
 })
 test("stale marker and minutes", () => {
   const r = formatUsage({ ok: false, windows: [{ label: "5h", remaining_pct: 10, resets_at: now + 600 }], balance: null }, now)
-  assert.deepEqual(r, ["⏳ 5h 90%⚠ ↻10m~"])
+  assert.deepEqual(r, ["5h 90%! (10m)~"])
+})
+test("without reset times", () => {
+  const r = formatUsage({ ok: true, windows: [
+    { label: "5h", remaining_pct: 77, resets_at: now + 7980 },
+    { label: "sem", remaining_pct: 12, resets_at: now + 3 * 86400, window_s: 604800 },
+  ] }, now, 0.85, false)
+  assert.deepEqual(r, ["5h 23%, sem 88%!"])
+})
+test("output is plain ASCII", () => {
+  const r = formatUsage({ ok: false, windows: [
+    { label: "5h", remaining_pct: 5, resets_at: now + 600, window_s: 18000 },
+    { label: "sem", remaining_pct: 50, resets_at: now + 2 * 86400, window_s: 604800 },
+  ], balance: { amount: 1, currency: "USD" } }, now)
+  assert.match(r.join(" "), /^[\x20-\x7e]+$/)
 })
 test("empty/invalid", () => {
   assert.deepEqual(formatUsage(null, now), [])
