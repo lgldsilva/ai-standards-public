@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { formatUsage } from "./usage-format.ts"
 import { baseRates, formatModelPrice } from "./price-format.ts"
-import { cavemanLabel, fitFooter, footerSegments } from "./footer-format.ts"
+import { cavemanLabel, footerSegments, placeFooter } from "./footer-format.ts"
 import { createUsageSource } from "./usage-source.ts"
 import { formatCacheLabel, idleCompactConfig, providerDeadline, shouldIdleCompact } from "../cache-policy.ts"
 
@@ -32,7 +32,26 @@ export default Plugin.define({
     const location = context.location ?? context.data.location.default()
 
     const [tick, setTick] = createSignal(0)
-    const [width, setWidth] = createSignal(0) // measured; nothing is drawn before the first layout
+    // Width of the host's footer row; nothing is drawn before the first measurement.
+    const [rowWidth, setRowWidth] = createSignal(0)
+    let row: any
+    let self: any
+    const ROW_GAP = 2 // the host's footer row uses gap 2
+    const onRowResize = () => setRowWidth(row?.width ?? 0)
+    // The footer row (directory:branch, this segment, shortcuts) is a single flex row. Letting it
+    // wrap moves this segment to its own line when a long path or branch leaves no room, instead
+    // of squeezing both. rowGap 0: the row's gap of 2 would otherwise add blank lines.
+    function adoptRow(el: any) {
+      self = el
+      const parent = el?.parent
+      if (!parent || parent === row) return
+      row?.off?.("resize", onRowResize)
+      row = parent
+      row.flexWrap = "wrap"
+      row.rowGap = 0
+      row.on?.("resize", onRowResize)
+      onRowResize()
+    }
     const usage = createUsageSource(() => setTick((n) => n + 1))
     let activeSession: string | undefined
     let firedForExpiry = 0
@@ -157,6 +176,27 @@ export default Plugin.define({
       }
     }
 
+    // The host's own footer label, `~/dir:branch`, at its natural (untruncated) width.
+    function locationLabel(sessionID: string | undefined): string {
+      try {
+        const loc = (sessionID && (context.data.session as any).get?.(sessionID)?.location) || location
+        if (!loc?.directory) return ""
+        const dir = context.ui.format.path(loc.directory)
+        const branch = context.data.location.vcs.info(loc)?.branch.current
+        return branch ? `${dir}:${branch}` : dir
+      } catch {
+        return ""
+      }
+    }
+
+    // Columns taken by the row's items after this segment (shortcuts, subagent count).
+    function trailingWidth(): number {
+      const kids: any[] = row?.getChildren?.() ?? []
+      const after = kids.slice(kids.indexOf(self) + 1).filter((k) => (k?.width ?? 0) > 0)
+      if (!self || kids.indexOf(self) < 0 || !after.length) return 0
+      return after.reduce((n, k) => n + k.width, 0) + ROW_GAP * (after.length - 1)
+    }
+
     const slot = context.ui.slot({
       append: "prompt.footer.status",
       render: ({ sessionID }) => {
@@ -174,30 +214,30 @@ export default Plugin.define({
           caveman: cavemanMode(),
         })
         if (!segments.length) return null
-        // Shares the row's free space with the host's directory:branch box (grow 3:1, basis 0, so the
-        // text never squeezes it; a larger ratio starves its self-truncation loop), right-aligned,
-        // and shows only whole segments that fit instead of wrapping or cutting mid-word.
+        // Inline after directory:branch when everything fits; otherwise as wide as the row minus
+        // the shortcuts, so the wrapping row puts it on the next line beside them.
+        const place = placeFooter(segments, {
+          width: rowWidth(),
+          location: locationLabel(sessionID).length,
+          trailing: trailingWidth(),
+          gap: ROW_GAP,
+        })
         return (
           <box
-            flexGrow={3}
-            flexShrink={1}
-            flexBasis={0}
-            minWidth={0}
-            flexDirection="row"
-            justifyContent="flex-end"
-            onSizeChange={function (this: { width: number }) {
-              const w = this.width
-              queueMicrotask(() => setWidth(w))
-            }}
+            ref={(el: any) => queueMicrotask(() => adoptRow(el))}
+            flexGrow={0}
+            flexShrink={0}
+            width={place.width}
           >
             <text fg={context.theme.text.muted} wrapMode="none">
-              {fitFooter(segments, width())}
+              {place.line}
             </text>
           </box>
         )
       },
     })
     return () => {
+      row?.off?.("resize", onRowResize)
       clearInterval(clock)
       usage.dispose()
       slot()

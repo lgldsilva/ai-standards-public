@@ -9,3 +9,5 @@ The status-line JSON includes `prompt_cache.expires_at` (epoch seconds), `warm`,
 Sync sets `statusLine.refreshInterval` to 15 when the command is the managed script and the field is absent, so Claude redraws the countdown during idle. There is no idle hook that can run `/compact`. For pauses longer than five minutes, set `promptCacheTtl` or `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` (a more expensive cache write, a one-hour window). That default is not changed here.
 
 Usage limits: the segment (`⏳ 5h … · sem …`) reads the payload's `rate_limits` when present (Pro/Max subscriptions). Without it, the Claude adapter uses Claude Code's own credentials. An `ANTHROPIC_BASE_URL` that points at a known provider switches to that provider's adapter. See [usage-limits.md](~/.config/ai-standards/statusline/docs/usage-limits.md).
+
+Layout: Claude Code sets `COLUMNS` before running the command and draws every output line. When the status line is wider than the terminal, the renderer prints two lines: directory, branch and model, then context, cost, cache and usage. See the width-aware layout notes in [statusline/README.md](~/.config/ai-standards/statusline/README.md).
