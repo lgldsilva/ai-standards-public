@@ -72,6 +72,15 @@ test("placeFooter: inline full, inline compact, else own full-width line", () =>
   assert.equal(text(own.parts), FULL)
 })
 
+test("subscription models: estimated price and API-equivalent cost are marked ≈", () => {
+  const segs = footerSegments({ price: "$2.00/$10.00", priceEstimated: true, cost: "$0.42" })
+  assert.deepEqual(segs, [
+    { parts: [{ text: "💵 ≈$0.42", tone: "money" }] },
+    { parts: [{ text: "🏷 ≈$2.00/$10.00" }] },
+  ])
+  assert.deepEqual(footerSegments({ price: "$2.00/$10.00" }), [{ parts: [{ text: "🏷 $2.00/$10.00" }] }])
+})
+
 test("placeFooter: unmeasured row or nothing to show", () => {
   assert.deepEqual(placeFooter(all, { width: 0, location: 10, trailing: 33, gap: 2 }), { parts: [], width: 0 })
   assert.deepEqual(placeFooter([], { width: 100, location: 10, trailing: 33, gap: 2 }), { parts: [], width: 0 })

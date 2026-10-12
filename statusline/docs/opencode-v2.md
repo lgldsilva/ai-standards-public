@@ -14,6 +14,14 @@ OpenCode already shows the model in the prompt and `directory:branch`, context t
 
 The footer shows the selected model's list price (`🏷 $0.30/$1.20`, USD per 1M input/output tokens, as in pi). `tui.tsx` takes the untiered `cost` entry of the selected model from `context.data.location.model.list()`, the host's model catalog, so it needs no network call and suits OpenCode Go's dollar-based quotas. Free models and models without cost data show no segment. Formatting lives in the pure `price-format.ts` (2 decimals, up to 3 below $0.10); test with `node --test price-format.test.ts`.
 
+## Subscription models
+
+OpenCode lists models reached through a subscription login with an empty cost. One example is `openai` through ChatGPT/Codex OAuth. For those models neither the price nor OpenCode's own `spent` shows. The plugin then falls back to the public models.dev list price from OpenCode's cache (`~/.cache/opencode/models.json`, re-read when it changes, checked at most once a minute). The price is marked as estimated (`🏷 ≈$2.00/$10.00`). It also shows the session's API-equivalent cost (`💵 ≈$0.42`), summed from each assistant message's tokens:
+- input, output plus reasoning (billed as output, as OpenCode does), cache read and cache write, each at its own rate;
+- context-tier rates once the prompt exceeds the tier size.
+
+`≈` marks what the usage would cost on the API, not what the subscription bills. When the host does report a session cost, its own footer shows it and the estimate is hidden. The pure helpers are in `catalog-price.ts`; test with `node --test catalog-price.test.ts`.
+
 ## Usage segment
 
 The footer also shows plan usage (`⏳ 5h 23% ↻2h13 · sem 41%`, `💰 $12.34`; each percentage is the consumed share of its window, coloured by pace, and `↻` is the time left until it resets) for the current model's provider. `usage-source.ts` resolves the provider id through `statusline/usage/ai-usage resolve` (provider from the selected model, `baseURL` from `opencode.json`, and only the auth type from `auth.json`, never the secrets) and reads `ai-usage get <id> --json` asynchronously with a 2 s timeout, on model/provider change and every 60 s; render only reads the cached result. Formatting lives in the pure `usage-format.ts` (same rules as `usage/lib/render.sh`, `~` suffix when stale); test with `node --test usage-format.test.ts`.
