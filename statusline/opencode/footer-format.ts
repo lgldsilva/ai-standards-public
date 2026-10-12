@@ -57,3 +57,25 @@ export function fitFooter(segments: Segment[], width: number): string {
   }
   return ""
 }
+
+export type Placement = { line: string; width: number }
+
+/**
+ * Where the segment goes in the host's wrapping footer row (`gap` columns between items).
+ * Inline after directory:branch when every segment fits there (compact forms allowed);
+ * otherwise a box as wide as the row, which always wraps onto its own line and leaves the
+ * first line to directory:branch (narrower boxes could still squeeze it). A zero row width
+ * (not measured yet) draws nothing.
+ */
+export function placeFooter(
+  segments: Segment[],
+  row: { width: number; location: number; trailing: number; gap: number },
+): Placement {
+  if (row.width <= 0 || !segments.length) return { line: "", width: 0 }
+  const full = segments.map((s) => s.text).join(SEPARATOR)
+  const compact = segments.map((s) => s.compact || s.text).join(SEPARATOR)
+  const inline = row.width - row.location - row.gap - (row.trailing > 0 ? row.trailing + row.gap : 0)
+  if (full.length <= inline) return { line: full, width: full.length }
+  if (compact.length <= inline) return { line: compact, width: compact.length }
+  return { line: fitFooter(segments, row.width), width: row.width }
+}

@@ -17,7 +17,9 @@ ROOT="$(cd "$DIR/.." && pwd)"
 USAGE_T=$(mktemp -d "$(d=${TMPDIR:-/tmp}; echo "${d%/}")/sl-usage.XXXXXX")
 trap 'rm -rf "$USAGE_T"' EXIT
 export AI_STANDARDS_HOME="$ROOT" AI_USAGE_CACHE_DIR="$USAGE_T/cache" AI_USAGE_NO_BG=1
-unset AI_STATUSLINE_USAGE_PROVIDER ANTHROPIC_BASE_URL OPENAI_BASE_URL
+unset AI_STATUSLINE_USAGE_PROVIDER ANTHROPIC_BASE_URL OPENAI_BASE_URL AI_STATUSLINE_MAX_LINES
+# Largura desconhecida = uma linha completa (o layout tem testes próprios abaixo).
+export AI_STATUSLINE_COLUMNS=0
 NOW_EPOCH=$(date +%s)
 
 # Test 1: Long session token accounting (context occupancy vs cumulative)
@@ -533,6 +535,64 @@ if [ "$dump_ok" -eq 1 ]; then
   pass "AI_STATUSLINE_DEBUG_PAYLOAD dumps the payload privately (both renderers)"
 else
   fail "AI_STATUSLINE_DEBUG_PAYLOAD dump missing or not private"
+fi
+
+# Test: layout por largura (AI_STATUSLINE_COLUMNS / terminal_width / COLUMNS)
+LAY_T="$USAGE_T/lay/very-long-project-directory-name"
+mkdir -p "$LAY_T"
+git -C "$LAY_T" init -q 2>/dev/null
+git -C "$LAY_T" checkout -q -b feature/a-really-long-branch-name-for-layout 2>/dev/null
+lay_payload=$(printf '{"model":{"display_name":"Claude Opus 5.5"},"workspace":{"current_dir":"%s"},"context_window":{"context_window_size":200000,"used_percentage":28.5},"cost":{"total_cost_usd":1.82}}' "$LAY_T")
+lay_lines() { printf '%s\n' "$1" | awk 'END{print NR}'; }
+lay_max() { printf '%s\n' "$1" | awk '{ if (length($0) > m) m = length($0) } END{print m+0}'; }
+
+out=$(printf '%s' "$lay_payload" | AI_STATUSLINE_COLUMNS=400 AI_STATUSLINE_MAX_LINES=2 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD" | sed 's/\x1b\[[0-9;]*m//g')
+if [ "$(lay_lines "$out")" -eq 1 ] && echo "$out" | grep -q "very-long-project-directory-name feature/a-really-long" && echo "$out" | grep -q "57k/200k"; then
+  pass "layout: wide terminal keeps one full line"
+else
+  fail "layout: wide terminal should be one full line (got: $out)"
+fi
+
+out=$(printf '%s' "$lay_payload" | AI_STATUSLINE_COLUMNS=130 AI_STATUSLINE_MAX_LINES=2 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD" | sed 's/\x1b\[[0-9;]*m//g')
+l1=$(printf '%s\n' "$out" | sed -n 1p); l2=$(printf '%s\n' "$out" | sed -n 2p)
+if [ "$(lay_lines "$out")" -eq 2 ] && echo "$l1" | grep -q "feature/a-really-long.*Opus 5.5" && echo "$l2" | grep -q "29% (57k/200k, 143k left)" && ! echo "$l2" | grep -q "Opus"; then
+  pass "layout: too wide → where (dir, branch, model) on line 1, metrics on line 2"
+else
+  fail "layout: expected two lines where/metrics (got: $out)"
+fi
+
+out=$(printf '%s' "$lay_payload" | AI_STATUSLINE_COLUMNS=88 AI_STATUSLINE_MAX_LINES=2 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD" | sed 's/\x1b\[[0-9;]*m//g')
+l1=$(printf '%s\n' "$out" | sed -n 1p); l2=$(printf '%s\n' "$out" | sed -n 2p)
+if echo "$l1" | grep -q "^ …/lay/very-long-project-directory-name feature/a-really-long-branch-name-for-layout$" && echo "$l2" | grep -q "Opus 5.5.*29%" && ! echo "$out" | grep -q "57k/200k"; then
+  pass "layout: long path+branch alone on line 1 (…/parent/dir), model joins metrics, token details dropped"
+else
+  fail "layout: expected path-only first line (got: $out)"
+fi
+
+out=$(printf '%s' "$lay_payload" | AI_STATUSLINE_COLUMNS=150 AI_STATUSLINE_MAX_LINES=1 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD" | sed 's/\x1b\[[0-9;]*m//g')
+if [ "$(lay_lines "$out")" -eq 1 ] && echo "$out" | grep -q "^ …/lay/very-long" && ! echo "$out" | grep -q "57k/200k" && [ "$(lay_max "$out")" -le 150 ]; then
+  pass "layout: single-line harness compacts instead of wrapping"
+else
+  fail "layout: single-line harness should compact (got: $out)"
+fi
+
+out=$(printf '%s' "$lay_payload" | env -u AI_STATUSLINE_COLUMNS COLUMNS=130 AI_STATUSLINE_MAX_LINES=2 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD" | sed 's/\x1b\[[0-9;]*m//g')
+tw_payload=$(printf '%s' "$lay_payload" | jq -c '. + {terminal_width: 130}')
+out_tw=$(printf '%s' "$tw_payload" | env -u AI_STATUSLINE_COLUMNS COLUMNS=999 AI_STATUSLINE_MAX_LINES=2 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD" | sed 's/\x1b\[[0-9;]*m//g')
+if [ "$(lay_lines "$out")" -eq 2 ] && [ "$(lay_lines "$out_tw")" -eq 2 ]; then
+  pass "layout: width from COLUMNS (Claude) and payload terminal_width (Antigravity, wins over COLUMNS)"
+else
+  fail "layout: COLUMNS / terminal_width not honoured (got: $out / $out_tw)"
+fi
+
+kimi=$(printf '%s' "$lay_payload" | jq -c '. + {harness: "kimi"}')
+out=$(printf '%s' "$kimi" | env -u AI_STATUSLINE_MAX_LINES AI_STATUSLINE_COLUMNS=130 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD")
+claude=$(printf '%s' "$lay_payload" | jq -c '. + {harness: "claude"}')
+out_c=$(printf '%s' "$claude" | env -u AI_STATUSLINE_MAX_LINES AI_STATUSLINE_COLUMNS=130 AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD")
+if [ "$(lay_lines "$out")" -eq 1 ] && [ "$(lay_lines "$out_c")" -eq 2 ]; then
+  pass "layout: two lines only for multi-line harnesses (claude yes, kimi no)"
+else
+  fail "layout: harness line policy wrong (kimi: $(lay_lines "$out"), claude: $(lay_lines "$out_c"))"
 fi
 
 # Test: pi-extensions/statusline/cache-policy.ts é cópia exata de statusline/cache-policy.ts
