@@ -1071,6 +1071,13 @@ sync_pi_extensions() {
     name="$(basename "$d")"
     ensure_symlink "${d%/}" "$pi_ext/$name" "pi-ext:$name → pi"
   done
+  # The extension symlink is loaded via ~/.pi/agent/extensions/statusline, so
+  # imports outside that tree resolve from ~/.pi/agent rather than AIS_HOME.
+  # Provide the shared cache policy at the path expected by that import.
+  if [ -d "$pi_ext/statusline" ]; then
+    ensure_symlink "$AIS_HOME/statusline/cache-policy.ts" \
+      "$HOME/.pi/agent/statusline/cache-policy.ts" "pi statusline cache policy"
+  fi
 }
 sync_pi_extensions
 
