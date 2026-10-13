@@ -110,7 +110,7 @@ ai-memory install-hooks --agent claude-code --apply \
 ai-memory install-hooks --agent grok --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
-ai-memory install-hooks --agent opencode --apply \
+ai-memory install-hooks --agent opencode2 --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
 ai-memory install-hooks --agent pi --apply \
