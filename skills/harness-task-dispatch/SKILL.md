@@ -1,6 +1,7 @@
 ---
 name: harness-task-dispatch
 description: Dispatch a coding task to a specified AI harness on a specified local or remote host, with an exact model, project path, and workspace manager (Herdr tab/workspace or tmux session/window). Supports Claude, Codex, OpenCode (v1/v2 channels), Pi, Gemini, Kimi, Cursor Agent, and other verified harnesses.
+disable-model-invocation: true
 ---
 
 # Harness task dispatch

@@ -1,6 +1,7 @@
 ---
 name: project-docs
 description: "Write or improve a software project's documentation \u2014 README, ARCHITECTURE.md, design-decision docs, docs/ tree \u2014 following the akitaonrails navigable-markdown model. Use when the user asks to write or improve project docs."
+disable-model-invocation: true
 ---
 
 # project-docs — documenting a project well

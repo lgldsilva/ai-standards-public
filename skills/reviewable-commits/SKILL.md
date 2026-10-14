@@ -10,6 +10,7 @@ description: >
   exact final code state, avoid unrelated refactors, create a safety snapshot before
   rewriting history, verify the result, and never push rewritten history unless explicitly
   requested.
+disable-model-invocation: true
 ---
 
 # Reviewable Commits
