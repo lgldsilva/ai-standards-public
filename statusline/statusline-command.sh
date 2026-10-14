@@ -42,7 +42,14 @@ case "$sl_input_timeout" in
 esac
 input=""
 IFS= read -r -d '' -t "$sl_input_timeout" input || true
+# Vazio ou só-espaço (ex: `echo ""` não fecha como JSON): sai sem desenhar nada.
+# `$(cat)` antigo descartava trailing newlines; o `read -d ''` preserva — daí o
+# filtro explícito para manter o contrato do teste empty/zero.
 [ -z "$input" ] && exit 0
+case "$input" in
+  *[![:space:]]*) ;;
+  *) exit 0 ;;
+esac
 # Diagnóstico opt-in: grava o último payload recebido (pode conter e-mail/ids; arquivo 0600).
 if [ -n "${AI_STATUSLINE_DEBUG_PAYLOAD:-}" ]; then
   ( umask 077; printf '%s\n' "$input" > "$AI_STATUSLINE_DEBUG_PAYLOAD" ) 2>/dev/null || true
