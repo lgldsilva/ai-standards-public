@@ -10,6 +10,8 @@
 #   - Claude Code / Antigravity / Copilot CLI / Qwen Code: .model{}, .workspace.current_dir,
 #     .context_window.{context_window_size,used_percentage,current_usage}, .cost.*
 #     Doc: https://code.claude.com/docs/en/statusline.md
+#   - Antigravity também envia .vcs{branch,dirty}: branch + sujeira vêm do payload,
+#     sem fork de git. Doc: https://www.antigravity.google/docs/cli/statusline/
 #   - Grok CLI: mesmo formato + .context_window.context_tokens, .workspace.branch
 #   - Qwen Code: também .git.branch no payload de statusline
 #   - Kimi Code: plano — .model (string), .cwd, .gitBranch, .contextUsage (0–1),
@@ -29,7 +31,17 @@ unset LC_ALL 2>/dev/null || true
 export LC_NUMERIC=C
 set -uo pipefail
 
-input=$(cat)
+# Leitura do payload com deadline: se o harness mantiver o stdin aberto sem EOF,
+# um `cat` bloquearia até o harness matar o processo (signal: killed, stderr
+# vazio). `read -d ''` lê tudo até EOF (retorna != 0 sem NUL — daí o `|| true`);
+# `-t` garante saída limpa (exit 0) quando nada chega a tempo. Portável (sem
+# `timeout`, ausente no macOS padrão).
+sl_input_timeout="${AI_STATUSLINE_INPUT_TIMEOUT:-2}"
+case "$sl_input_timeout" in
+  ''|*[!0-9]*) sl_input_timeout=2 ;;
+esac
+input=""
+IFS= read -r -d '' -t "$sl_input_timeout" input || true
 [ -z "$input" ] && exit 0
 # Diagnóstico opt-in: grava o último payload recebido (pode conter e-mail/ids; arquivo 0600).
 if [ -n "${AI_STATUSLINE_DEBUG_PAYLOAD:-}" ]; then
@@ -37,7 +49,7 @@ if [ -n "${AI_STATUSLINE_DEBUG_PAYLOAD:-}" ]; then
 fi
 
 # Defaults: se o jq falhar (JSON inválido/jq ausente) a linha sai vazia, sem abortar no set -u.
-CWD="" MODEL="" BRANCH_HINT="" HARNESS_HINT="" TERM_WIDTH="" CACHE_TTL="" CACHE_EXPIRES="" CACHE_WARM="" CACHE_FLOOR=0 CACHE_DISPLAY="" CTX_SIZE=0 USED_INT=0
+CWD="" MODEL="" BRANCH_HINT="" VCS_DIRTY_HINT="" HARNESS_HINT="" TERM_WIDTH="" CACHE_TTL="" CACHE_EXPIRES="" CACHE_WARM="" CACHE_FLOOR=0 CACHE_DISPLAY="" CTX_SIZE=0 USED_INT=0
 FMT_USED="0" FMT_TOTAL="0" FMT_REM="0" FMT_COST=""
 
 # --- Single-pass JQ Parse & Exact Metric Calculation ---
@@ -73,7 +85,8 @@ eval "$(
     (if (.model | type) == "object" then (.model.display_name // .model.id)
      elif (.model | type) == "string" then .model
      else null end // "") as $model |
-    (.workspace.branch // .git.branch // .gitBranch // "") as $branch |
+    (.workspace.branch // .git.branch // .gitBranch // .vcs.branch // "") as $branch |
+    (if .vcs.dirty == true then "true" elif .vcs.dirty == false then "false" else "" end) as $vcs_dirty |
     (if (.harness | type) == "string" then (.harness | ascii_downcase | gsub("[^a-z0-9_-]"; "")) else "" end) as $harness |
     (if (.terminal_width | type) == "number" and .terminal_width > 0 then (.terminal_width | floor | tostring) else "" end) as $term_width |
     (.prompt_cache.ttl // .cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "") as $cache_ttl |
@@ -116,6 +129,7 @@ eval "$(
       "CWD=\($cwd | @sh)",
       "MODEL=\($model | tostring | @sh)",
       "BRANCH_HINT=\($branch | tostring | @sh)",
+      "VCS_DIRTY_HINT=\($vcs_dirty | @sh)",
       "HARNESS_HINT=\($harness | @sh)",
       "TERM_WIDTH=\($term_width | @sh)",
       "CACHE_TTL=\($cache_ttl | tostring | @sh)",
@@ -174,9 +188,14 @@ fi
 # --- Git Branch ---
 # Uma única chamada (porcelain v2 traz branch + sujeira) e --no-optional-locks:
 # a statusline roda o tempo todo e não pode disputar o index.lock com o git do agente.
+# Quando o payload já traz branch + dirty explícitos (Antigravity `vcs`), o fork
+# do git é pulado — além de mais rápido, evita uma fonte de timeout/kill.
 git_info=""
 branch="" dirty="" oid=""
-if [ -d "$CWD" ] && git_out=$(git --no-optional-locks -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
+if [ -n "$VCS_DIRTY_HINT" ]; then
+  branch="$BRANCH_HINT"
+  [ "$VCS_DIRTY_HINT" = "true" ] && dirty="*"
+elif [ -d "$CWD" ] && git_out=$(git --no-optional-locks -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
   while IFS= read -r line; do
     case "$line" in
       "# branch.head "*) branch="${line#"# branch.head "}" ;;
