@@ -6,6 +6,7 @@ description: >
   fold the changes into the distilled best-practices digest. Use when the user wants to
   check, refresh, update, or sync skill best practices, asks whether the skill guidelines
   are up to date, or before running a skills audit.
+disable-model-invocation: true
 ---
 
 # Skill Best Practices Sync

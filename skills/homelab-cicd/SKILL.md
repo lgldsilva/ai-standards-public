@@ -4,6 +4,7 @@ description: >-
   Scaffold a CI/CD pipeline for the owner's homelab: Gitea Actions → Gitea registry →
   Watchtower auto-deploy (SonarQube, SBOM, Trivy; Jenkins decommissioned). Use
   when automating build/test/scan/deploy for apps on the homelab hosts.
+disable-model-invocation: true
 ---
 
 # Homelab CI/CD scaffolder

@@ -2,6 +2,7 @@
 name: frontend-design
 description: New distinctive visual design creation only (art direction, palette, typography). Not code review — for React perf use vercel-react-best-practices, for UX/a11y audit use web-design-guidelines.
 license: Complete terms in LICENSE.txt
+disable-model-invocation: true
 ---
 
 # Frontend Design

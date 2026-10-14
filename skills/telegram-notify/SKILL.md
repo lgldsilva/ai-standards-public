@@ -5,6 +5,7 @@ description: >-
   read from the homelab credentials file, never hardcoded). Use when the user
   asks to send a message/report/alert to Telegram or when an automation should
   notify him (job finished, build done, WOL wake, backup result, etc.).
+disable-model-invocation: true
 ---
 
 # Telegram notify — homelab bot
