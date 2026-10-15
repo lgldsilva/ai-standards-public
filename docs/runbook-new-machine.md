@@ -89,7 +89,7 @@ standards change (e.g. semidx archived — confirm its MCP stays off):
 ```bash
 ~/.config/ai-standards/bin/doctor.sh
 ~/.config/ai-standards/tests/run.sh
-for r in ~/.claude/skills ~/.agents/skills ~/.grok/skills ~/.codex/skills ~/.copilot/skills; do
+for r in ~/.claude/skills ~/.agents/skills ~/.grok/skills ~/.codex/skills ~/.copilot/skills ~/.zcode/skills; do
   [ -d "$r" ] && find "$r" -maxdepth 1 -type l ! -exec test -e {} \; -print
 done                                              # expect no output (no dangling links)
 claude -p "Responda apenas OK"; opencode run --agent plan "Responda apenas OK"

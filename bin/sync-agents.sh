@@ -949,6 +949,7 @@ sync_managed_skills() {
     "copilot|$HOME/.copilot|$HOME/.copilot/skills|"
     # crush reads ~/.agents/skills/ directly; syncing here would duplicate
     "$opencode_entry"
+    "zcode|$HOME/.zcode|$HOME/.zcode/skills|"
   )
 
   local labels=() roots=() role=() entry label root r
