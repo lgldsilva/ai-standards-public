@@ -217,8 +217,9 @@ esac
 EOF
 cat > "$T/bin/opencode-v1" <<'EOF'
 #!/usr/bin/env bash
-case "$1" in
-  --help) printf 'usage: opencode [--model M] [--prompt P]\n  --model\n';;
+case "${1:-} ${2:-}" in
+  "run --help") printf 'usage: opencode run [--model M] [MESSAGE]\n  --model\n';;
+  "--help ") printf 'usage: opencode [--model M] [--prompt P]\n  --model\n';;
   *) printf 'opencode-v1 ran: %s\n' "$*";;
 esac
 EOF
@@ -232,7 +233,7 @@ has "cursor-agent command line" "$T/log/o11" "cursor-agent --model gpt-5"
 "$SCRIPT" --harness opencode-v1 --model "opencode-go/muse-spark" --project "$REPO" \
   --task-file "$TASK_FILE" --dry-run > "$T/log/o12" 2>&1
 check "opencode-v1 dry-run rc" 0 $?
-has "opencode-v1 command line" "$T/log/o12" "opencode-v1 --model opencode-go/muse-spark --prompt"
+has "opencode-v1 command line" "$T/log/o12" "opencode-v1 run --model opencode-go/muse-spark"
 
 "$SCRIPT" --harness cursor --model m1 --project "$REPO" \
   --task-file "$TASK_FILE" --dry-run > "$T/log/o13" 2>&1
