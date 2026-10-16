@@ -16,7 +16,15 @@ decide() {  # TOOL JSON_TOOL_INPUT → "ask" ou vazio
   jq -cn --arg t "$1" --argjson i "$2" '{hook_event_name:"PreToolUse", tool_name:$t, tool_input:$i}' \
     | python3 "$GUARD" | jq -r '.hookSpecificOutput.permissionDecision // empty' 2>/dev/null
 }
+decide_deny() {  # como decide, no modo Codex (--deny) → "deny" ou vazio
+  jq -cn --arg t "$1" --argjson i "$2" '{hook_event_name:"PreToolUse", tool_name:$t, tool_input:$i}' \
+    | python3 "$GUARD" --deny | jq -r '.hookSpecificOutput.permissionDecision // empty' 2>/dev/null
+}
 bash_cmd() { jq -cn --arg c "$1" '{command:$c}'; }
+patch_cmd() { jq -cn --arg c "$1" '{command:$c}'; }
+PATCH_ON=$'*** Begin Patch\n*** Update File: /h/.config/ai-standards/standards.env\n@@\n-AI_STANDARDS_ALLOW_SKIP=0\n+AI_STANDARDS_ALLOW_SKIP=1\n*** End Patch'
+PATCH_OFF=$'*** Begin Patch\n*** Update File: /h/.config/ai-standards/standards.env\n@@\n-AI_STANDARDS_ALLOW_SKIP=1\n+AI_STANDARDS_ALLOW_SKIP=0\n*** End Patch'
+PATCH_OTHER=$'*** Begin Patch\n*** Add File: /h/notes.md\n+AI_STANDARDS_ALLOW_SKIP=1\n*** End Patch'
 
 # 1. Bypasses → ask
 for c in \
@@ -85,4 +93,44 @@ out="$(run --check)"   # captura antes: grep -q + pipefail daria SIGPIPE no sync
 echo "$out" | grep -q 'claude/guard-hook: PreToolUse hook already wired' \
   || fail "segunda passada não está idempotente"
 
-echo "✓ OK: guard pede o humano nos bypasses, sem falsos positivos; sync liga 1 entrada e é idempotente"
+# 6. apply_patch (Codex) só pede quando habilita ALLOW_SKIP em standards.env
+[ "$(decide apply_patch "$(patch_cmd "$PATCH_ON")")" = ask ] || fail "apply_patch habilitando ALLOW_SKIP não pediu o humano"
+[ -z "$(decide apply_patch "$(patch_cmd "$PATCH_OFF")")" ] || fail "apply_patch desligando ALLOW_SKIP não deveria pedir"
+[ -z "$(decide apply_patch "$(patch_cmd "$PATCH_OTHER")")" ] || fail "apply_patch em arquivo que não é standards.env não deveria pedir"
+
+# 7. Modo Codex (--deny): mesmos casos, decisão "deny" (Codex não implementa "ask")
+for c in 'git commit --no-verify -m x' 'AI_STANDARDS_SKIP=1 git push' 'git -c core.hooksPath=/dev/null commit -m x'; do
+  [ "$(decide_deny Bash "$(bash_cmd "$c")")" = deny ] || fail "--deny não negou: $c"
+done
+[ -z "$(decide_deny Bash "$(bash_cmd 'git commit -m "feat: add x"')")" ] || fail "--deny: falso positivo em comando comum"
+[ "$(decide_deny apply_patch "$(patch_cmd "$PATCH_ON")")" = deny ] || fail "--deny não negou apply_patch habilitando ALLOW_SKIP"
+[ -z "$(decide_deny apply_patch "$(patch_cmd "$PATCH_OTHER")")" ] || fail "--deny: falso positivo em apply_patch"
+
+# 8. Sync liga o Codex (~/.codex/hooks.json) com --deny. Preserva o hook do ai-memory
+#    que já existe no arquivo real, e cria o arquivo quando ele não existe.
+mkdir -p "$FAKE/.codex"
+cat > "$FAKE/.codex/hooks.json" <<'EOF'
+{"hooks":{"PreToolUse":[
+  {"matcher":"","hooks":[{"type":"command","command":"/usr/bin/ai-memory hook --event pre-tool-use --agent codex"}]}
+]}}
+EOF
+run >/dev/null || fail "sync com ~/.codex retornou erro"
+H="$FAKE/.codex/hooks.json"
+jq -e '.hooks.PreToolUse[] | select(.hooks[].command | contains("ai-memory hook --event pre-tool-use"))' "$H" >/dev/null \
+  || fail "hook alheio do Codex (ai-memory) foi removido"
+[ "$(jq '[.hooks.PreToolUse[] | select(.hooks[].command | contains("guard-hook-bypass.py"))] | length' "$H")" = 1 ] \
+  || fail "esperava exatamente 1 entrada do guard no Codex"
+jq -e '.hooks.PreToolUse[] | select(.hooks[].command | endswith("guard-hook-bypass.py --deny"))' "$H" >/dev/null \
+  || fail "entrada do Codex sem --deny"
+out="$(run --check)"
+echo "$out" | grep -q 'codex/guard-hook: PreToolUse hook already wired' \
+  || fail "Codex: segunda passada não está idempotente"
+
+FAKE2="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"
+trap 'rm -rf "$FAKE" "$FAKE2"' EXIT
+mkdir -p "$FAKE2/.codex"
+HOME="$FAKE2" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" >/dev/null 2>&1 || fail "sync sem hooks.json retornou erro"
+[ "$(jq '[.hooks.PreToolUse[]? | select(.hooks[].command | contains("guard-hook-bypass.py"))] | length' "$FAKE2/.codex/hooks.json")" = 1 ] \
+  || fail "sync não criou ~/.codex/hooks.json com o guard"
+
+echo "✓ OK: guard pede o humano nos bypasses (Claude) e nega (Codex, --deny); apply_patch coberto; sync liga 1 entrada por harness e é idempotente"
