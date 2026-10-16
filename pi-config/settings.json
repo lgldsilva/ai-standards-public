@@ -1,6 +1,6 @@
 {
   "instructions": "@/home/owner/.config/ai-standards/AGENTS.md",
-  "lastChangelogVersion": "1.1.0",
+  "lastChangelogVersion": "1.3.0",
   "theme": "dark",
   "defaultProvider": "zai",
   "defaultModel": "glm-5.3",
@@ -33,7 +33,7 @@
     "npm:pi-lens@4.3.0",
     "npm:pi-context-view@0.6.0",
     "npm:@monotykamary/pi-tps@1.3.13",
-    "npm:pi-subagent-manager"
+    "npm:pi-subagents"
   ],
   "httpIdleTimeoutMs": 300000,
   "collapseChangelog": true,
