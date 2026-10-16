@@ -705,6 +705,17 @@ if [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
     "Bash|Edit|Write|MultiEdit" "python3 $GUARD_HOOK" "claude/guard-hook"
 fi
 
+# Codex has no "ask" decision (its hooks would fail open), so the same guard runs
+# with --deny there. Codex loads hooks.json and asks for a one-time trust in /hooks.
+CODEX_HOOKS="$HOME/.codex/hooks.json"
+if [ -d "$HOME/.codex" ] && [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
+  if [ ! -f "$CODEX_HOOKS" ]; then
+    if [ "$MODE" = apply ]; then printf '{}\n' > "$CODEX_HOOKS"; else chg "codex/guard-hook: would create hooks.json"; fi
+  fi
+  wire_json_pretooluse_hook "$CODEX_HOOKS" "guard-hook-bypass.py" \
+    "Bash|apply_patch" "python3 $GUARD_HOOK --deny" "codex/guard-hook"
+fi
+
 # ── Statusline (managed scripts and native integrations) ──────────────────
 # Command harnesses share the normalized script; Gemini/Codex use native
 # footers, pi uses an extension, OpenCode v2 uses a TUI plugin, and Cursor keeps
