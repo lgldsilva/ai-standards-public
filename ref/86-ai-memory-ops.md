@@ -86,8 +86,10 @@ ai-memory install-mcp --client zcode --apply \
   --auth-token "$AI_MEMORY_AUTH_TOKEN"
 ```
 
-**pi does NOT support `install-mcp`** ("Pi has no native mcp.json; refusing to
-write MCP config"). For pi, `install-hooks --agent pi --apply` generates a
+**`install-mcp` refuses pi** ("Pi has no native mcp.json; refusing to write MCP
+config"). That message is stale: pi 1.3.0 reads `~/.pi/agent/mcp.json` natively
+(`pi mcp add|list|login`). The bridge below is still the supported ai-memory path
+for pi. For pi, `install-hooks --agent pi --apply` generates a
 single bridge extension (`~/.pi/agent/extensions/ai-memory-pi.ts`) that
 provides BOTH lifecycle capture and the MCP tools. ⚠️ On upgrade from the old
 generation the installer removes `ai-memory.ts` but leaves the
