@@ -705,6 +705,17 @@ if [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
     "Bash|Edit|Write|MultiEdit" "python3 $GUARD_HOOK" "claude/guard-hook"
 fi
 
+# Codex has no "ask" decision (its hooks would fail open), so the same guard runs
+# with --deny there. Codex loads hooks.json and asks for a one-time trust in /hooks.
+CODEX_HOOKS="$HOME/.codex/hooks.json"
+if [ -d "$HOME/.codex" ] && [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
+  if [ ! -f "$CODEX_HOOKS" ]; then
+    if [ "$MODE" = apply ]; then printf '{}\n' > "$CODEX_HOOKS"; else chg "codex/guard-hook: would create hooks.json"; fi
+  fi
+  wire_json_pretooluse_hook "$CODEX_HOOKS" "guard-hook-bypass.py" \
+    "Bash|apply_patch" "python3 $GUARD_HOOK --deny" "codex/guard-hook"
+fi
+
 # ── Statusline (managed scripts and native integrations) ──────────────────
 # Command harnesses share the normalized script; Gemini/Codex use native
 # footers, pi uses an extension, OpenCode v2 uses a TUI plugin, and Cursor keeps
@@ -949,6 +960,7 @@ sync_managed_skills() {
     "copilot|$HOME/.copilot|$HOME/.copilot/skills|"
     # crush reads ~/.agents/skills/ directly; syncing here would duplicate
     "$opencode_entry"
+    "zcode|$HOME/.zcode|$HOME/.zcode/skills|"
   )
 
   local labels=() roots=() role=() entry label root r
@@ -1058,7 +1070,7 @@ sync_managed_agents
 
 # ── pi extensions (single source: pi-extensions/<name>/ under this repo) ──
 # Symlink each managed pi extension so edits happen ONLY here. Non-managed
-# extensions (subagent, plan-mode — copied from pi's examples/) are left alone.
+# extensions (plan-mode — copied from pi's examples/) are left alone.
 sync_pi_extensions() {
   local ext_src="$AIS_HOME/pi-extensions"
   [ -d "$ext_src" ] || { skip "pi-extensions/ missing from source"; return 0; }
@@ -1071,6 +1083,13 @@ sync_pi_extensions() {
     name="$(basename "$d")"
     ensure_symlink "${d%/}" "$pi_ext/$name" "pi-ext:$name → pi"
   done
+  # The extension symlink is loaded via ~/.pi/agent/extensions/statusline, so
+  # imports outside that tree resolve from ~/.pi/agent rather than AIS_HOME.
+  # Provide the shared cache policy at the path expected by that import.
+  if [ -d "$pi_ext/statusline" ]; then
+    ensure_symlink "$AIS_HOME/statusline/cache-policy.ts" \
+      "$HOME/.pi/agent/statusline/cache-policy.ts" "pi statusline cache policy"
+  fi
 }
 sync_pi_extensions
 

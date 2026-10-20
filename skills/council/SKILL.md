@@ -7,6 +7,7 @@ description: >-
   anchoring on one framing. Not for routine implementation, trivial lookups,
   or decisions the user has already made. Runs independent parallel analyses
   plus an honest synthesis that preserves disagreement.
+disable-model-invocation: true
 ---
 
 # Council

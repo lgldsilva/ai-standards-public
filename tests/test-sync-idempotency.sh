@@ -10,7 +10,7 @@ FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-sync.XXXXXX")"
 trap 'rm -rf "$FAKE"' EXIT
 mkdir -p "$FAKE/.claude" "$FAKE/.agents" "$FAKE/.codex" "$FAKE/.gemini" "$FAKE/.pi/agent" \
          "$FAKE/.config/opencode" "$FAKE/.grok" "$FAKE/.cursor" \
-         "$FAKE/.kimi-code" "$FAKE/.copilot" "$FAKE/.gemini/antigravity-cli" "$FAKE/.qwen"
+         "$FAKE/.kimi-code" "$FAKE/.copilot" "$FAKE/.gemini/antigravity-cli" "$FAKE/.qwen" "$FAKE/.zcode"
 # statusline: grok tem [ui] prévio (deve ser preservado); kimi com comentários do
 # próprio writer; copilot JSON; antigravity com statusLine CUSTOM (não pode ser tocado).
 printf '[ui]\ntheme = "auto"\n\n[privacy]\nx = 1\n' > "$FAKE/.grok/config.toml"
@@ -70,7 +70,7 @@ grep -qF "$SOURCE" "$FAKE/.cursor/rules/ai-standards.mdc" || fail "regra do Curs
 #    a lê). As outras raízes que o opencode lê (~/.config/opencode/skills,
 #    ~/.agents/skills) NÃO recebem link gerenciado, senão o opencode avisa
 #    "duplicate skill name" e multiplica o scan de boot.
-for root in .grok .codex .claude; do
+for root in .grok .codex .claude .zcode; do
   [ -L "$FAKE/$root/skills/gitea-pr" ] \
     || fail "skill gitea-pr não chegou a ~/$root/skills (symlink ausente)"
 done
@@ -244,4 +244,4 @@ if ! HOME="$FAKE" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" -
   fail "drift after Claude refreshInterval"
 fi
 
-echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots, subagents pi/claude/opencode, statusline em todos os harnesses"
+echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots (incluindo ZCode), subagents pi/claude/opencode, statusline em todos os harnesses"

@@ -1,4 +1,5 @@
-// Pure formatter for ai-usage cache schema v1. Mirrors statusline/usage/lib/render.sh (plain mode).
+// Pure formatter for ai-usage cache schema v1. Same output as statusline/usage/lib/render.sh in
+// colour mode: `⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h`, `💰 $12.34`, each window coloured by pace.
 
 export type UsageWindow = {
   label?: string
@@ -64,22 +65,52 @@ function formatBalance(b: UsageCache["balance"]): string {
   return cur === "" ? m : `${m} ${cur}`
 }
 
-/** Returns segments like ["⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h", "💰 $12.34"] (red windows get "⚠" after the percentage) ("~" appended to the last when stale). */
-export function formatUsage(cache: UsageCache | null | undefined, now: number, paceOk = envPaceOk()): string[] {
+/** Colour role of a footer part; the plugin maps it to theme colours. */
+export type Tone = "muted" | "good" | "warn" | "bad" | "money" | "caveman"
+export type Part = { text: string; tone?: Tone }
+
+const PACE_TONE = { g: "good", a: "warn", r: "bad" } as const
+
+export const partsText = (parts: Part[]): string => parts.map((p) => p.text).join("")
+
+/**
+ * Usage as styled segments: `⏳ 5h 23% ↻2h13 · sem 41% ↻3d4h` (window coloured by pace, reset
+ * times muted) and `💰 $12.34`. A muted "~" ends the last segment when the cache is stale.
+ * `withResets: false` drops the reset times for narrow footers.
+ */
+export function usageParts(
+  cache: UsageCache | null | undefined,
+  now: number,
+  paceOk = envPaceOk(),
+  withResets = true,
+): Part[][] {
   if (!cache || typeof cache !== "object") return []
   const windows = (Array.isArray(cache.windows) ? cache.windows : []).filter(
     (w) => w.resets_at == null || w.resets_at > now,
   )
-  const wtxt = windows
-    .map(
-      (w) =>
-        `${w.label ?? ""} ${usedPct(w)}%${paceClass(w, now, paceOk) === "r" ? "⚠" : ""}${formatReset(w.resets_at, now)}`,
-    )
-    .join(" · ")
+  const out: Part[][] = []
+  if (windows.length) {
+    const parts: Part[] = [{ text: "⏳ " }]
+    windows.forEach((w, i) => {
+      if (i > 0) parts.push({ text: " · ", tone: "muted" })
+      parts.push({ text: `${w.label ?? ""} ${usedPct(w)}%`, tone: PACE_TONE[paceClass(w, now, paceOk)] })
+      const reset = withResets ? formatReset(w.resets_at, now) : ""
+      if (reset) parts.push({ text: reset, tone: "muted" })
+    })
+    out.push(parts)
+  }
   const btxt = formatBalance(cache.balance)
-  const out: string[] = []
-  if (wtxt) out.push(`⏳ ${wtxt}`)
-  if (btxt) out.push(`💰 ${btxt}`)
-  if (out.length && cache.ok === false) out[out.length - 1] += "~"
+  if (btxt) out.push([{ text: `💰 ${btxt}`, tone: "money" }])
+  if (out.length && cache.ok === false) out[out.length - 1].push({ text: "~", tone: "muted" })
   return out
+}
+
+/** Plain text of usageParts(), one string per segment. */
+export function formatUsage(
+  cache: UsageCache | null | undefined,
+  now: number,
+  paceOk = envPaceOk(),
+  withResets = true,
+): string[] {
+  return usageParts(cache, now, paceOk, withResets).map(partsText)
 }

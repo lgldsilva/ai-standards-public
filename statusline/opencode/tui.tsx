@@ -4,31 +4,22 @@ import { Plugin } from "@opencode/plugin/tui"
 import { createSignal } from "solid-js"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { formatUsage } from "./usage-format.ts"
+import { type Tone, usageParts } from "./usage-format.ts"
 import { baseRates, formatModelPrice } from "./price-format.ts"
+import { cavemanLabel, footerSegments, placeFooter } from "./footer-format.ts"
 import { createUsageSource } from "./usage-source.ts"
+import { createCatalogSource } from "./catalog-source.ts"
+import { formatUsd, messageCost, type Rates } from "./catalog-price.ts"
 import { formatCacheLabel, providerDeadline } from "../cache-policy.ts"
 
-function cavemanBadge(): string {
+function cavemanMode(): string {
   const home = process.env.HOME
   if (!home) return ""
   try {
-    const mode = readFileSync(join(home, ".config/opencode/.caveman-active"), "utf8")
-      .slice(0, 64)
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, "")
-    if (!mode || mode === "off") return ""
-    return mode === "full" ? "[CAVEMAN]" : `[CAVEMAN:${mode.toUpperCase()}]`
+    return cavemanLabel(readFileSync(join(home, ".config/opencode/.caveman-active"), "utf8"))
   } catch {
     return ""
   }
-}
-
-function formatCost(value: unknown): string {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return ""
-  const amount = value < 0.01 ? value.toFixed(4) : value.toFixed(2)
-  return `$${amount.replace(/0+$/, "").replace(/\.$/, "")}`
 }
 
 // ui.model.current() is {providerID, modelID, variant} in v2; older hosts exposed `id`.
@@ -41,10 +32,30 @@ export default Plugin.define({
   id: "ai-standards.statusline",
   setup(context) {
     const location = context.location ?? context.data.location.default()
-    if (location) void context.data.location.vcs.sync(location).catch(() => {})
 
     const [tick, setTick] = createSignal(0)
+    // Width of the host's footer row; nothing is drawn before the first measurement.
+    const [rowWidth, setRowWidth] = createSignal(0)
+    let row: any
+    let self: any
+    const ROW_GAP = 2 // the host's footer row uses gap 2
+    const onRowResize = () => setRowWidth(row?.width ?? 0)
+    // The footer row (directory:branch, this segment, shortcuts) is a single flex row. Letting it
+    // wrap moves this segment to its own line when a long path or branch leaves no room, instead
+    // of squeezing both. rowGap 0: the row's gap of 2 would otherwise add blank lines.
+    function adoptRow(el: any) {
+      self = el
+      const parent = el?.parent
+      if (!parent || parent === row) return
+      row?.off?.("resize", onRowResize)
+      row = parent
+      row.flexWrap = "wrap"
+      row.rowGap = 0
+      row.on?.("resize", onRowResize)
+      onRowResize()
+    }
     const usage = createUsageSource(() => setTick((n) => n + 1))
+    const catalog = createCatalogSource()
     // No idle compaction here: OpenCode summarizes a text rendering of the transcript,
     // which never matches the cached prefix, so compacting early saves nothing.
 
@@ -91,62 +102,135 @@ export default Plugin.define({
       return id.includes("/") ? id.split("/")[0] : ""
     }
 
-    // Price of the selected model from the host catalog (USD per 1M tokens), the same
-    // list the built-in footer reads. Never throws: a missing API just hides the segment.
-    function priceOf(sessionID: string | undefined, current: any): string {
+    // Price of the selected model (USD per 1M tokens) from the host catalog, the same list the
+    // built-in footer reads. Subscription providers (e.g. `openai` via ChatGPT/Codex login) are
+    // listed without cost; then the public models.dev API price is shown, marked as estimated.
+    // Never throws: a missing API just hides the segment.
+    function priceOf(sessionID: string | undefined, current: any): { text: string; estimated: boolean } {
       try {
         const providerID = providerOf(sessionID, current)
         const modelID = modelOf(current)
-        if (!providerID || !modelID) return ""
+        if (!providerID || !modelID) return { text: "", estimated: false }
         const models = (context.data as any).location.model.list(location)
         const record = Array.isArray(models)
           ? models.find((m: any) => m?.providerID === providerID && m?.id === modelID)
           : undefined
-        return formatModelPrice(baseRates(record?.cost))
+        const listed = formatModelPrice(baseRates(record?.cost))
+        if (listed) return { text: listed, estimated: false }
+        const rates = catalog.rates(providerID, modelID)
+        return { text: rates ? formatModelPrice(rates) : "", estimated: Boolean(rates) }
+      } catch {
+        return { text: "", estimated: false }
+      }
+    }
+
+    // API-equivalent cost of the session when the host bills nothing per token (its own footer
+    // shows real spend, so this stays empty once the session cost is above zero).
+    function estimatedCost(sessionID: string | undefined, current: any): string {
+      if (!sessionID) return ""
+      try {
+        if ((context.data.session.cost(sessionID) ?? 0) > 0) return ""
+        const messages: any[] = (context.data.session as any).message?.list?.(sessionID) ?? []
+        const fallback: [string, string] = [providerOf(sessionID, current), modelOf(current)]
+        let total = 0
+        for (const m of messages) {
+          if (m?.type !== "assistant" || !m.tokens) continue
+          const provider = m.model?.providerID ?? m.providerID ?? fallback[0]
+          const model = m.model?.id ?? m.model?.modelID ?? m.modelID ?? fallback[1]
+          const rates: Rates | undefined = catalog.rates(provider, model)
+          if (rates) total += messageCost(m.tokens, rates)
+        }
+        return formatUsd(total)
       } catch {
         return ""
       }
     }
 
+    // Theme colours for the shell renderer's roles (pace green/amber/red, mint balance, amber caveman).
+    function toneColor(tone: Tone | undefined) {
+      const t = context.theme.text as any
+      switch (tone) {
+        case "muted":
+          return t.muted
+        case "good":
+        case "money":
+          return t.feedback?.success?.base ?? t.base
+        case "warn":
+        case "caveman":
+          return t.feedback?.warning?.base ?? t.base
+        case "bad":
+          return t.feedback?.error?.base ?? t.base
+        default:
+          return t.base
+      }
+    }
+
+    // The host's own footer label, `~/dir:branch`, at its natural (untruncated) width.
+    function locationLabel(sessionID: string | undefined): string {
+      try {
+        const loc = (sessionID && (context.data.session as any).get?.(sessionID)?.location) || location
+        if (!loc?.directory) return ""
+        const dir = context.ui.format.path(loc.directory)
+        const branch = context.data.location.vcs.info(loc)?.branch.current
+        return branch ? `${dir}:${branch}` : dir
+      } catch {
+        return ""
+      }
+    }
+
+    // Columns taken by the row's items after this segment (shortcuts, subagent count).
+    function trailingWidth(): number {
+      const kids: any[] = row?.getChildren?.() ?? []
+      const after = kids.slice(kids.indexOf(self) + 1).filter((k) => (k?.width ?? 0) > 0)
+      if (!self || kids.indexOf(self) < 0 || !after.length) return 0
+      return after.reduce((n, k) => n + k.width, 0) + ROW_GAP * (after.length - 1)
+    }
+
     const slot = context.ui.slot({
       append: "prompt.footer.status",
       render: ({ sessionID }) => {
-        const parts: string[] = []
-        const directory = location?.directory
-        if (directory) parts.push(context.ui.format.path(directory))
-
-        const branch = location
-          ? context.data.location.vcs.info(location)?.branch.current
-          : undefined
-        if (branch) parts.push(`⎇ ${branch}`)
-
+        tick() // re-render every second and when async usage data arrives
         const current = context.ui.model.current() as any
         const model = modelOf(current)
-        if (model) parts.push(`🤖 ${model}`)
-        const price = model ? priceOf(sessionID, current) : ""
-        if (price) parts.push(price)
-
-        if (sessionID) {
-          const cost = formatCost(context.data.session.cost(sessionID))
-          if (cost) parts.push(`💵 ${cost}`)
-        }
-
-        if (sessionID) {
-          const label = formatCacheLabel(Date.now(), deadlineFor(sessionID))
-          if (label) parts.push(label)
-        }
-
-        tick() // re-render when async usage data arrives
         usage.setProvider(providerOf(sessionID, current))
-        parts.push(...formatUsage(usage.current(), Math.floor(Date.now() / 1000)))
-
-        const badge = cavemanBadge()
-        if (badge) parts.push(`🪨 ${badge}`)
-
-        return parts.length ? <text>{parts.join("  |  ")}</text> : null
+        const now = Math.floor(Date.now() / 1000)
+        const price = model ? priceOf(sessionID, current) : { text: "", estimated: false }
+        const segments = footerSegments({
+          cache: sessionID ? formatCacheLabel(Date.now(), deadlineFor(sessionID)) : "",
+          usage: usageParts(usage.current(), now),
+          usageCompact: usageParts(usage.current(), now, undefined, false),
+          price: price.text,
+          priceEstimated: price.estimated,
+          cost: price.estimated ? estimatedCost(sessionID, current) : "",
+          caveman: cavemanMode(),
+        })
+        if (!segments.length) return null
+        // Inline after directory:branch when everything fits; otherwise as wide as the row minus
+        // the shortcuts, so the wrapping row puts it on the next line beside them.
+        const place = placeFooter(segments, {
+          width: rowWidth(),
+          location: locationLabel(sessionID).length,
+          trailing: trailingWidth(),
+          gap: ROW_GAP,
+        })
+        return (
+          <box
+            ref={(el: any) => queueMicrotask(() => adoptRow(el))}
+            flexGrow={0}
+            flexShrink={0}
+            width={place.width}
+          >
+            <text wrapMode="none">
+              {place.parts.map((p) => (
+                <span style={{ fg: toneColor(p.tone) }}>{p.text}</span>
+              ))}
+            </text>
+          </box>
+        )
       },
     })
     return () => {
+      row?.off?.("resize", onRowResize)
       clearInterval(clock)
       usage.dispose()
       slot()

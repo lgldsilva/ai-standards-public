@@ -1,5 +1,5 @@
 // Pure price formatter for the selected model. Costs are USD per 1M tokens.
-// pi-extensions/statusline/price-format.ts keeps the same formatModelPrice rules.
+// pi-extensions/statusline/price-format.ts keeps the same rules, with a 🏷 prefix.
 
 export type PriceRates = { input?: unknown; output?: unknown }
 
@@ -19,14 +19,14 @@ function decimal(value: number): string {
 }
 
 /**
- * `🏷 $0.30/$1.20` (input/output). Empty when a rate is unknown or both are 0
+ * `$0.30/$1.20` (input/output; ASCII so it renders under GNU screen). Empty when a rate is unknown or both are 0
  * (free model), so the caller can omit the segment.
  */
 export function formatModelPrice(rates: PriceRates | null | undefined): string {
   const input = rate(rates?.input)
   const output = rate(rates?.output)
   if (input === undefined || output === undefined || (input === 0 && output === 0)) return ""
-  return `🏷 $${decimal(input)}/$${decimal(output)}`
+  return `$${decimal(input)}/$${decimal(output)}`
 }
 
 function pick(entry: unknown): PriceRates | undefined {

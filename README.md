@@ -22,7 +22,7 @@ Here, **you edit in one place** and it propagates to all.
 > **Agent Skills** live under [`skills/`](~/.config/ai-standards/skills/) (e.g. `gitea-pr`, `homelab-cicd`).
 > `sync-agents.sh` symlinks them into `~/.claude/skills/`, `~/.agents/skills/`,
 > `~/.grok/skills/`, `~/.codex/skills/`, `~/.copilot/skills/` and
-> `~/.config/opencode/skills/` (only where the harness exists; Crush reads
+> `~/.config/opencode/skills/` and `~/.zcode/skills/` (only where the harness exists; Crush reads
 > `~/.agents/skills/`). OpenCode also reads `~/.claude/skills/` and
 > `~/.agents/skills/`, so each skill goes to only one of its roots: with Claude
 > installed that is `~/.claude/skills/` (the only root Claude reads), otherwise
@@ -108,7 +108,7 @@ optional tools and gates configured.
 | Kilo | `~/.config/kilo/kilo.jsonc` | — | `instructions: [source]` |
 | pi | `~/.pi/agent/settings.json` | — | `instructions: "@source"` |
 | Cursor | `~/.cursor/rules/ai-standards.mdc` | — | generated `alwaysApply` rule |
-| Skills | 6 roots (see Golden rule) | — | **symlink** per skill → `skills/<name>` |
+| Skills | 7 roots (see Golden rule) | — | **symlink** per skill → `skills/<name>` |
 | Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`) |
 | Statusline | Claude, Gemini (native), Antigravity, Copilot, Grok, Kimi, pi, Cursor, Codex (native), Qwen, OpenCode v2 | — | per-harness implementation and data-source docs — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
 | RTK.md | `~/.{claude,codex,zcode,grok,qwen,kimi,kimi-code,kilo}/RTK.md` | — | copied from `templates/RTK.md` |

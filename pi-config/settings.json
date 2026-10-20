@@ -1,18 +1,12 @@
 {
   "instructions": "@/home/owner/.config/ai-standards/AGENTS.md",
-  "lastChangelogVersion": "0.87.1",
+  "lastChangelogVersion": "1.3.0",
   "theme": "dark",
   "defaultProvider": "zai",
   "defaultModel": "glm-5.3",
-  "defaultThinkingLevel": "high",
+  "defaultThinkingLevel": "xhigh",
   "enableInstallTelemetry": false,
-  "defaultProjectTrust": "always",
-  "tuiMode": "fullscreen",
-  "fullscreenExitOutput": "resume-hint",
-  "doubleEscapeAction": "tree",
-  "quietStartup": true,
-  "collapseChangelog": true,
-  "httpIdleTimeoutMs": 300000,
+  "defaultProjectTrust": "ask",
   "terminal": {
     "showTerminalProgress": true,
     "clearOnShrink": true
@@ -22,103 +16,62 @@
     "blockImages": false
   },
   "showHardwareCursor": true,
+  "tuiMode": "fullscreen",
+  "fullscreenExitOutput": "resume-hint",
   "transport": "auto",
   "followUpMode": "all",
   "steeringMode": "all",
-  "compaction": {
-    "enabled": true,
-    "reserveTokens": 26000,
-    "keepRecentTokens": 50000,
-    "modelOverrides": {
-      "zai/glm-5.3": { "reserveTokens": 200000 },
-      "qwen-token-plan/deepseek-v4-flash-0731": { "reserveTokens": 200000 },
-      "qwen-token-plan/qwen3.8-max": { "reserveTokens": 200000 },
-      "deepseek/deepseek-v4-flash": { "reserveTokens": 200000 },
-      "deepseek/deepseek-v4-pro": { "reserveTokens": 200000 },
-      "kimi-coding/k3": { "reserveTokens": 200000 },
-      "openai-codex/gpt-5.6-terra": { "reserveTokens": 54000 },
-      "openai-codex/gpt-5.6-luna": { "reserveTokens": 54000 },
-      "kilo-gateway/auto/free": { "reserveTokens": 51200 }
-    }
-  },
   "warnings": {
     "anthropicExtraUsage": true
   },
   "treeFilterMode": "all",
   "packages": [
-    "npm:pi-subagent-workflows",
     "npm:@vigolium/piolium",
-    "npm:pi-mcp-adapter@3.1.0",
     "npm:pi-web-access@0.33.0",
     "npm:context-mode",
     "npm:pi-desktop-ui",
     "npm:pi-lens@4.3.0",
     "npm:pi-context-view@0.6.0",
-    "npm:@monotykamary/pi-tps@1.3.13"
+    "npm:@monotykamary/pi-tps@1.3.13",
+    "npm:pi-subagents"
   ],
-  "subagents": {
-    "agentOverrides": {
-      "explorer": {
-        "tools": [
-          "read",
-          "grep",
-          "find",
-          "ls"
-        ],
-        "acceptanceRole": "read-only"
+  "httpIdleTimeoutMs": 300000,
+  "collapseChangelog": true,
+  "quietStartup": true,
+  "doubleEscapeAction": "tree",
+  "compaction": {
+    "enabled": true,
+    "reserveTokens": 26000,
+    "keepRecentTokens": 50000,
+    "modelOverrides": {
+      "zai/glm-5.3": {
+        "reserveTokens": 200000
       },
-      "oracle": {
-        "tools": [
-          "read",
-          "grep",
-          "find",
-          "ls"
-        ],
-        "acceptanceRole": "read-only"
+      "qwen-token-plan/deepseek-v4-flash-0731": {
+        "reserveTokens": 200000
       },
-      "reviewer": {
-        "tools": [
-          "read",
-          "grep",
-          "find",
-          "ls"
-        ],
-        "acceptanceRole": "read-only"
+      "qwen-token-plan/qwen3.8-max": {
+        "reserveTokens": 200000
       },
-      "security": {
-        "tools": [
-          "read",
-          "grep",
-          "find",
-          "ls"
-        ],
-        "acceptanceRole": "read-only"
+      "deepseek/deepseek-v4-flash": {
+        "reserveTokens": 200000
       },
-      "librarian": {
-        "tools": [
-          "read",
-          "grep",
-          "find",
-          "ls",
-          "web_search",
-          "source_check",
-          "fetch_content",
-          "get_search_content"
-        ],
-        "acceptanceRole": "read-only"
+      "deepseek/deepseek-v4-pro": {
+        "reserveTokens": 200000
       },
-      "implementer": {
-        "tools": [
-          "read",
-          "grep",
-          "find",
-          "ls",
-          "bash",
-          "edit",
-          "write"
-        ],
-        "acceptanceRole": "writer"
+      "kimi-coding/k3": {
+        "reserveTokens": 200000
+      },
+      "openai-codex/gpt-5.6-terra": {
+        "reserveTokens": 54000
+      },
+      "openai-codex/gpt-5.6-luna": {
+        "reserveTokens": 54000
+      },
+      "kilo-gateway/auto/free": {
+        "reserveTokens": 51200
       }
     }
-  }
+  },
+  "deviceId": "1fe04e1f-9939-4e5c-b946-051803c7ce10"
 }

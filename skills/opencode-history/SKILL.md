@@ -1,6 +1,7 @@
 ---
 name: opencode-history
 description: Extrair histórico de sessões, agentes, prompts, todos e diffs do opencode a partir do banco SQLite local (~/.local/share/opencode/opencode.db). Use quando o usuário pedir para investigar o que foi feito/pedido em sessões anteriores do opencode, mapear trabalho orquestrado (orchestrator/subagentes), recuperar prompts antigos, auditar entregas por projeto, ou cruzar sessões com branches/worktrees.
+disable-model-invocation: true
 ---
 
 # opencode-history — extrair dados do opencode

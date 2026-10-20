@@ -8,7 +8,7 @@
  */
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { providerDeadline, providerFamily, type CacheDeadline } from "../../statusline/cache-policy.ts";
+import { providerDeadline, providerFamily, type CacheDeadline } from "./cache-policy.ts";
 
 export interface CacheActivity {
 	/** Epoch ms of the last request that touched the cache. */

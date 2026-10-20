@@ -8,7 +8,7 @@ this page is for install, health, and hygiene.
 
 | Piece | Value |
 |---|---|
-| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:2.6.3` (pinned in `~/deploy/ai-memory/docker-compose.yml`; bump deliberately, never `:latest`) |
+| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:3.0.0` (pinned in `~/deploy/ai-memory/docker-compose.yml`; bump deliberately, never `:latest`) (upgrade 2026-10-15; backup pre-3.0 em ~/deploy/ai-memory/backups/ai-memory-pre-3.0-20261015-013057.tar.gz) |
 | Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy, cert valid externally) |
 | Direct HTTP API | `http://aimemory.example.com:49374` — **server loopback only**; NOT reachable from LAN clients (verified 2026-08). Remote clients use the https URL. |
 | Data volume | Docker volume `ai-memory-data` → `/data` (OKF v0.2 wiki, SQLite db, `backups/`) |
@@ -52,7 +52,7 @@ export AI_MEMORY_SERVER_URL="${AI_MEMORY_SERVER_URL:-https://aimemory.example.co
 Sanity check:
 
 ```bash
-ai-memory --version          # 2.0.x — SemVer from 2.0; keep major (ideally minor) matched with the server
+ai-memory --version          # 3.0.x — keep major matched with the server
 ai-memory status --json      # providers.llm.status should be ok when the LLM is healthy
 ```
 
@@ -63,7 +63,7 @@ and ingest counters (`ingest.accepted`, `dropped_by_policy`, `shed_saturated`,
 `shed_rate_limited`).
 
 CLI and server versions should stay close (pinned server image
-`akitaonrails/ai-memory:2.0.0` on the Pi; Mac binary under `~/.local/bin/ai-memory`
+`akitaonrails/ai-memory:3.0.0` on homeserver; Mac binary under `~/.local/bin/ai-memory`
 from GitHub releases). After a **major** upgrade, re-run the wiring refresh — see §3b.
 
 ## 3. Install / refresh wiring
@@ -86,8 +86,10 @@ ai-memory install-mcp --client zcode --apply \
   --auth-token "$AI_MEMORY_AUTH_TOKEN"
 ```
 
-**pi does NOT support `install-mcp`** ("Pi has no native mcp.json; refusing to
-write MCP config"). For pi, `install-hooks --agent pi --apply` generates a
+**`install-mcp` refuses pi** ("Pi has no native mcp.json; refusing to write MCP
+config"). That message is stale: pi 1.3.0 reads `~/.pi/agent/mcp.json` natively
+(`pi mcp add|list|login`). The bridge below is still the supported ai-memory path
+for pi. For pi, `install-hooks --agent pi --apply` generates a
 single bridge extension (`~/.pi/agent/extensions/ai-memory-pi.ts`) that
 provides BOTH lifecycle capture and the MCP tools. ⚠️ On upgrade from the old
 generation the installer removes `ai-memory.ts` but leaves the
@@ -110,7 +112,7 @@ ai-memory install-hooks --agent claude-code --apply \
 ai-memory install-hooks --agent grok --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
-ai-memory install-hooks --agent opencode --apply \
+ai-memory install-hooks --agent opencode2 --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
 ai-memory install-hooks --agent pi --apply \
@@ -206,6 +208,50 @@ MCP and CLI-side 2.6 additions:
 - **Copilot CLI support**: `install-hooks --agent copilot-cli` and `install-mcp --client copilot-cli`.
 - **Claude Code project hooks**: `install-hooks --agent claude-code --scope project`.
 - **`[handoff].create_on_session_end`**: server configuration to control automatic handoff creation.
+
+## 3c. v3.0 upgrade (2026-10-15)
+
+Upgraded in place: Docker server + native CLI on **homeserver** and the
+native CLI on the **Mac** (server 3.0.0 = CLI 3.0.0). Rollback is only via
+the pre-3.0 backup
+`~/deploy/ai-memory/backups/ai-memory-pre-3.0-20261015-013057.tar.gz`
+(migrations V77–V80 are forward-only; restore it with a 2.6.3 binary).
+
+Behavior changes that matter here:
+- `memory_query` and scoped `/api/v1/search` now use the **hybrid ranker**
+  with the **observation stream on by default**. Opt-out:
+  `[retrieval] observation_stream = false`.
+- The 1.x token commands (`user add|expire|revive|rotate-token`) and their
+  admin endpoints are removed (not used in this homelab; old tokens keep
+  working as `legacy-user-token` API keys, managed with `api-key`).
+- `doctor` gained capture-coverage per project, Codex hook-trust and spool
+  checks; `status`/`doctor` print the auth posture.
+- Web UI: `/web/health` (root-only), page history/diff, session replay.
+- New harness support: muse, droid, copilot CLI; Claude Code / Codex
+  marketplace plugins exist (not adopted here).
+- Known issue: `doctor`/`backfill` on 3.0.0 is slow on very large projects
+  (`GET /admin/sessions/by-agent` can 504 through the proxy); fixed upstream
+  after 3.0.0 (#1257). Workaround: run it inside the container.
+
+Wiring refreshed (idempotent) — homeserver:
+claude-code, codex, cursor, gemini-cli, antigravity-cli, command-code, grok,
+devin, kimi-code, opencode2, pi, zcode + **copilot-cli** (new; hooks bundle
+extracted from the release `ai-memory-hooks.tar.gz`), global skills
+(`install-skills --scope global --agent both` and `--agent grok`).
+Mac: same list + **omp** + **muse** (hooks + `install-mcp --client muse`,
+mcp-bridge stdio entry).
+
+Pending on each host when its agents restart:
+- Codex: run `/hooks` once and trust the refreshed hooks, else sessions are
+  not captured.
+- Restart agents to load refreshed plugins/extensions (OpenCode, Pi, OMP,
+  Muse; ZCode hooks load at start).
+
+Ops notes:
+- Pause the `check-aimemory-llm` cron during any future upgrade window (it
+  force-recreates the container) and re-enable it after
+  `./switch-llm.sh status` confirms `llm-test` + `status --json` on the new
+  binary. `check-docker` may send one transient Telegram alert on the recreate.
 
 ## 4. Markers (`.ai-memory.toml`)
 

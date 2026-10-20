@@ -230,9 +230,14 @@ fi
 
 HARNESS_BIN=$(command -v "$HARNESS" 2>/dev/null) \
   || die "harness is not installed on $(hostname -s 2>/dev/null || hostname): $HARNESS"
-if ! HELP_OUTPUT=$("$HARNESS_BIN" --help 2>&1); then
-  die "cannot inspect harness help: $HARNESS"
-fi
+case "$HARNESS" in
+  opencode|opencode-v1|opencode-v2)
+    HELP_OUTPUT=$("$HARNESS_BIN" run --help 2>&1 || "$HARNESS_BIN" --help 2>&1)
+    ;;
+  *)
+    HELP_OUTPUT=$("$HARNESS_BIN" --help 2>&1)
+    ;;
+esac
 case "$HELP_OUTPUT" in
   *--model*) ;;
   *) die "harness does not advertise --model: $HARNESS" ;;
@@ -241,7 +246,7 @@ esac
 case "$HARNESS" in
   claude)   CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
   codex)    CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
-  opencode|opencode-v1|opencode-v2) CMD=("$HARNESS_BIN" --model "$MODEL" --prompt "$TASK") ;;
+  opencode|opencode-v1|opencode-v2) CMD=("$HARNESS_BIN" run --model "$MODEL" "$TASK") ;;
   pi)       CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
   gemini)   CMD=("$HARNESS_BIN" --model "$MODEL" "$TASK") ;;
   kimi)     CMD=("$HARNESS_BIN" -m "$MODEL" -p "$TASK") ;;

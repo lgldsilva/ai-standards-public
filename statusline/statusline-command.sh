@@ -10,6 +10,8 @@
 #   - Claude Code / Antigravity / Copilot CLI / Qwen Code: .model{}, .workspace.current_dir,
 #     .context_window.{context_window_size,used_percentage,current_usage}, .cost.*
 #     Doc: https://code.claude.com/docs/en/statusline.md
+#   - Antigravity também envia .vcs{branch,dirty}: branch + sujeira vêm do payload,
+#     sem fork de git. Doc: https://www.antigravity.google/docs/cli/statusline/
 #   - Grok CLI: mesmo formato + .context_window.context_tokens, .workspace.branch
 #   - Qwen Code: também .git.branch no payload de statusline
 #   - Kimi Code: plano — .model (string), .cwd, .gitBranch, .contextUsage (0–1),
@@ -18,20 +20,43 @@
 # Sem expires_at, "cache 5m" é a duração configurada. Com prompt_cache.expires_at,
 # a linha mostra o tempo restante (cache 4m02) ou "cache cold". display=extension
 # deixa o segmento para o processo dono (extensão pi).
+#
+# Largura: AI_STATUSLINE_COLUMNS (extensão pi; 0 = desconhecida), .terminal_width
+# (Antigravity), COLUMNS (Claude Code) ou o tty. Se a linha não cabe, os harnesses
+# que desenham várias linhas (Claude, pi, Qwen; AI_STATUSLINE_MAX_LINES=1|2 força)
+# recebem "onde" (dir, branch, modelo) na 1ª e as métricas na 2ª; persistindo o
+# aperto, o path vira …/pai/dir e somem os detalhes de tokens. Sem largura: 1 linha.
 
 unset LC_ALL 2>/dev/null || true
 export LC_NUMERIC=C
 set -uo pipefail
 
-input=$(cat)
+# Leitura do payload com deadline: se o harness mantiver o stdin aberto sem EOF,
+# um `cat` bloquearia até o harness matar o processo (signal: killed, stderr
+# vazio). `read -d ''` lê tudo até EOF (retorna != 0 sem NUL — daí o `|| true`);
+# `-t` garante saída limpa (exit 0) quando nada chega a tempo. Portável (sem
+# `timeout`, ausente no macOS padrão).
+sl_input_timeout="${AI_STATUSLINE_INPUT_TIMEOUT:-2}"
+case "$sl_input_timeout" in
+  ''|*[!0-9]*) sl_input_timeout=2 ;;
+esac
+input=""
+IFS= read -r -d '' -t "$sl_input_timeout" input || true
+# Vazio ou só-espaço (ex: `echo ""` não fecha como JSON): sai sem desenhar nada.
+# `$(cat)` antigo descartava trailing newlines; o `read -d ''` preserva — daí o
+# filtro explícito para manter o contrato do teste empty/zero.
 [ -z "$input" ] && exit 0
+case "$input" in
+  *[![:space:]]*) ;;
+  *) exit 0 ;;
+esac
 # Diagnóstico opt-in: grava o último payload recebido (pode conter e-mail/ids; arquivo 0600).
 if [ -n "${AI_STATUSLINE_DEBUG_PAYLOAD:-}" ]; then
   ( umask 077; printf '%s\n' "$input" > "$AI_STATUSLINE_DEBUG_PAYLOAD" ) 2>/dev/null || true
 fi
 
 # Defaults: se o jq falhar (JSON inválido/jq ausente) a linha sai vazia, sem abortar no set -u.
-CWD="" MODEL="" BRANCH_HINT="" HARNESS_HINT="" CACHE_TTL="" CACHE_EXPIRES="" CACHE_WARM="" CACHE_FLOOR=0 CACHE_DISPLAY="" CTX_SIZE=0 USED_INT=0
+CWD="" MODEL="" BRANCH_HINT="" VCS_DIRTY_HINT="" HARNESS_HINT="" TERM_WIDTH="" CACHE_TTL="" CACHE_EXPIRES="" CACHE_WARM="" CACHE_FLOOR=0 CACHE_DISPLAY="" CTX_SIZE=0 USED_INT=0
 FMT_USED="0" FMT_TOTAL="0" FMT_REM="0" FMT_COST=""
 
 # --- Single-pass JQ Parse & Exact Metric Calculation ---
@@ -67,8 +92,10 @@ eval "$(
     (if (.model | type) == "object" then (.model.display_name // .model.id)
      elif (.model | type) == "string" then .model
      else null end // "") as $model |
-    (.workspace.branch // .git.branch // .gitBranch // "") as $branch |
+    (.workspace.branch // .git.branch // .gitBranch // .vcs.branch // "") as $branch |
+    (if .vcs.dirty == true then "true" elif .vcs.dirty == false then "false" else "" end) as $vcs_dirty |
     (if (.harness | type) == "string" then (.harness | ascii_downcase | gsub("[^a-z0-9_-]"; "")) else "" end) as $harness |
+    (if (.terminal_width | type) == "number" and .terminal_width > 0 then (.terminal_width | floor | tostring) else "" end) as $term_width |
     (.prompt_cache.ttl // .cache.ttl // .cache_ttl // .prompt_cache_ttl // .promptCacheTtl // "") as $cache_ttl |
     (if (.prompt_cache.expires_at | type) == "number" then (.prompt_cache.expires_at | floor | tostring) else "" end) as $cache_expires |
     (if .prompt_cache.warm == false then "false" elif .prompt_cache.warm == true then "true" else "" end) as $cache_warm |
@@ -109,7 +136,9 @@ eval "$(
       "CWD=\($cwd | @sh)",
       "MODEL=\($model | tostring | @sh)",
       "BRANCH_HINT=\($branch | tostring | @sh)",
+      "VCS_DIRTY_HINT=\($vcs_dirty | @sh)",
       "HARNESS_HINT=\($harness | @sh)",
+      "TERM_WIDTH=\($term_width | @sh)",
       "CACHE_TTL=\($cache_ttl | tostring | @sh)",
       "CACHE_EXPIRES=\($cache_expires | @sh)",
       "CACHE_WARM=\($cache_warm | @sh)",
@@ -157,14 +186,23 @@ case "$CWD" in
   "$home"/*)  dir_path="~${CWD#"$home"}" ;;
   *)          dir_path="$CWD" ;;
 esac
-dir_info=" ${c_dir}${dir_path}${c_reset}"
+# Forma curta para linhas apertadas: só os dois últimos níveis (…/pai/dir).
+dir_short="$dir_path"
+if [[ "$dir_path" =~ ^(~|)/([^/]+/)+([^/]+/[^/]+)$ ]] && [[ "$dir_path" == */*/*/* ]]; then
+  dir_short="…/${BASH_REMATCH[3]}"
+fi
 
 # --- Git Branch ---
 # Uma única chamada (porcelain v2 traz branch + sujeira) e --no-optional-locks:
 # a statusline roda o tempo todo e não pode disputar o index.lock com o git do agente.
+# Quando o payload já traz branch + dirty explícitos (Antigravity `vcs`), o fork
+# do git é pulado — além de mais rápido, evita uma fonte de timeout/kill.
 git_info=""
 branch="" dirty="" oid=""
-if [ -d "$CWD" ] && git_out=$(git --no-optional-locks -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
+if [ -n "$VCS_DIRTY_HINT" ]; then
+  branch="$BRANCH_HINT"
+  [ "$VCS_DIRTY_HINT" = "true" ] && dirty="*"
+elif [ -d "$CWD" ] && git_out=$(git --no-optional-locks -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
   while IFS= read -r line; do
     case "$line" in
       "# branch.head "*) branch="${line#"# branch.head "}" ;;
@@ -211,12 +249,12 @@ if [ -f "$caveman_flag" ] && [ ! -L "$caveman_flag" ]; then
       savings=$(head -c 64 "$savings_file" 2>/dev/null | tr -d '\000-\037')
       [ -n "$savings" ] && caveman_badge="${caveman_badge} ${savings}"
     fi
-    caveman_info=" ${c_caveman}🪨 ${caveman_badge}${c_reset}"
+    caveman_info=" ${c_caveman}🗿 ${caveman_badge}${c_reset}"
   fi
 fi
 
 # --- Context Window & Tokens ---
-ctx_info=""
+ctx_info="" ctx_core=""
 if [ "$CTX_SIZE" -gt 0 ] || [ "$USED_INT" -gt 0 ]; then
   if [ "$USED_INT" -ge 80 ]; then
     bar_color="$c_red"
@@ -238,7 +276,8 @@ if [ "$CTX_SIZE" -gt 0 ] || [ "$USED_INT" -gt 0 ]; then
     token_metrics=" ${c_dim}(${FMT_USED}/${FMT_TOTAL}, ${FMT_REM} left)${c_reset}"
   fi
 
-  ctx_info=" ${bar_color}󰘚 [${bar}] ${USED_INT}%${c_reset}${token_metrics}"
+  ctx_core=" ${bar_color}📊 [${bar}] ${USED_INT}%${c_reset}"
+  ctx_info="${ctx_core}${token_metrics}"
 fi
 
 # --- Cost ---
@@ -304,10 +343,71 @@ if [ -x "$AI_USAGE" ] && [ "${AI_STATUSLINE_USAGE_PROVIDER:-}" != off ]; then
   if [ -n "$usage_info" ]; then usage_seg=" ${usage_info}"; fi
 fi
 
-# --- Print the complete status line (segments vazios não deixam "|" sobrando) ---
+# --- Layout (segmentos vazios não deixam "|" sobrando) ---
 sep="  ${c_dim}|${c_reset}"
-line="${dir_info}${git_info}"
-[ -n "${model_info}${caveman_info}" ] && line="${line}${sep}${model_info}${caveman_info}"
-group="${ctx_info}${cost_info}${cache_info}${usage_seg}"
-[ -n "$group" ] && line="${line}${sep}${group}"
-printf '%b\n' "$line"
+
+# Onde: dir + branch | modelo + caveman.
+where_line() {
+  local l=" ${c_dir}$1${c_reset}${git_info}"
+  [ -n "${model_info}${caveman_info}" ] && l="${l}${sep}${model_info}${caveman_info}"
+  printf '%s' "$l"
+}
+# Junta dois grupos com o separador, sem "|" sobrando quando um está vazio.
+join_groups() {
+  if [ -n "$2" ]; then printf '%s%s%s' "$1" "$sep" "$2"; else printf '%s' "$1"; fi
+}
+# Colunas visíveis: sem ANSI; emoji ocupam 2 colunas.
+vis_len() {
+  local s wide
+  s=$(printf '%b' "$1" | sed $'s/\x1b\\[[0-9;]*m//g')
+  wide="${s//[^🤖💵🗿📊⏳💰🏷]/}"
+  printf '%d' $(( ${#s} + ${#wide} ))
+}
+# Verdadeiro quando todas as linhas (separadas por \n literal) cabem em $sl_cols.
+fits() {
+  local rest="$1" part
+  while :; do
+    part="${rest%%\\n*}"
+    [ "$(vis_len "$part")" -le "$sl_cols" ] || return 1
+    [ "$part" = "$rest" ] && return 0
+    rest="${rest#*\\n}"
+  done
+}
+
+metrics="${ctx_info}${cost_info}${cache_info}${usage_seg}"
+metrics_short="${ctx_core}${cost_info}${cache_info}${usage_seg}"
+full=$(join_groups "$(where_line "$dir_path")" "$metrics")
+
+if [ -n "${AI_STATUSLINE_COLUMNS+set}" ]; then
+  sl_cols="$AI_STATUSLINE_COLUMNS"
+elif [ -n "$TERM_WIDTH" ]; then
+  sl_cols="$TERM_WIDTH"
+elif [ -n "${COLUMNS:-}" ]; then
+  sl_cols="$COLUMNS"
+else
+  sl_cols=$( { stty size </dev/tty; } 2>/dev/null | awk '{print $2}')
+fi
+[[ "${sl_cols:-}" =~ ^[0-9]+$ ]] || sl_cols=0
+
+case "${AI_STATUSLINE_MAX_LINES:-}" in
+  1|2) max_lines="$AI_STATUSLINE_MAX_LINES" ;;
+  *) case "$harness" in claude|pi|qwen) max_lines=2 ;; *) max_lines=1 ;; esac ;;
+esac
+
+# Candidatos do mais rico ao mais enxuto; vale o primeiro que cabe, senão o último.
+candidates=("$full")
+if [ "$max_lines" -ge 2 ] && [ -n "$metrics" ]; then
+  candidates+=("$(where_line "$dir_path")\\n${metrics}")
+  candidates+=("$(where_line "$dir_short")\\n${metrics_short}")
+  # Path + branch longos: só eles na 1ª linha, modelo vai para a das métricas.
+  candidates+=(" ${c_dir}${dir_short}${c_reset}${git_info}\\n$(join_groups "${model_info}${caveman_info}" "$metrics_short")")
+else
+  candidates+=("$(join_groups "$(where_line "$dir_short")" "$metrics_short")")
+fi
+out="$full"
+if [ "$sl_cols" -gt 0 ]; then
+  for out in "${candidates[@]}"; do
+    fits "$out" && break
+  done
+fi
+printf '%b\n' "$out"

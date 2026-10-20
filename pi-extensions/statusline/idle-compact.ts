@@ -21,7 +21,7 @@ import {
 	returnProbability,
 	shouldIdleCompact,
 	type CacheDeadline,
-} from "../../statusline/cache-policy.ts";
+} from "./cache-policy.ts";
 import { checkpointFrom, COMPACTION_POINTER, REQUEST_TYPE, SUMMARY_PROMPT, type BranchEntry, type Checkpoint } from "./idle-checkpoint.ts";
 
 /** Rough size of the checkpoint the summary turn writes, for the saving estimate. */

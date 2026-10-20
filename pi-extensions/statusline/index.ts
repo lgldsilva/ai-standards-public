@@ -15,7 +15,10 @@
  * - The footer is only replaced after the first successful run; if the script is
  *   missing or keeps failing (non-zero exit, timeout) pi keeps its default footer.
  *   After that, a failed run keeps the last good line.
- * - Statuses other extensions set via ctx.ui.setStatus() are kept on a 2nd line,
+ * - The footer width goes to the script as AI_STATUSLINE_COLUMNS (minus room for the
+ *   cache countdown appended here). When the line does not fit, the script returns two
+ *   (where / metrics); a width change re-runs it.
+ * - Statuses other extensions set via ctx.ui.setStatus() are kept on the line after,
  *   since replacing the footer would otherwise hide them.
  * - Passive usage: rate-limit headers of each provider response
  *   (after_provider_response) go to `ai-usage ingest <id>`, so the shared usage
@@ -31,10 +34,11 @@ import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { formatCacheLabel } from "../../statusline/cache-policy.ts";
+import { formatCacheLabel } from "./cache-policy.ts";
 import { piDeadline } from "./cache-window.ts";
 import { registerIdleCompact } from "./idle-compact.ts";
 import { formatModelPrice } from "./price-format.ts";
+import { scriptColumns, scriptLines } from "./script-lines.ts";
 
 const SCRIPT = join(homedir(), ".pi/agent/statusline-command.sh");
 export const USAGE_BIN = join(
@@ -50,6 +54,7 @@ const RESOLVE_RETRY_MS = 60_000;
 const FOLLOW_UP_MS = 6_000;
 const TICK_MS = 60_000;
 const PRICE_STATUS = "ai-standards-price";
+
 
 /** Route of the active model: the fields `ai-usage resolve` reads. No credentials. */
 interface Route {
@@ -119,9 +124,9 @@ function buildPayload(ctx: ExtensionContext): Record<string, unknown> {
 }
 
 /** spawn that reports failure as null instead of throwing (e.g. bash missing). */
-function trySpawn(cmd: string, args: string[], cwd?: string) {
+function trySpawn(cmd: string, args: string[], cwd?: string, env?: NodeJS.ProcessEnv) {
 	try {
-		return spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "ignore"] });
+		return spawn(cmd, args, { cwd, env, stdio: ["pipe", "pipe", "ignore"] });
 	} catch {
 		return null;
 	}
@@ -131,7 +136,13 @@ function trySpawn(cmd: string, args: string[], cwd?: string) {
  * Runs cmd with `input` on stdin. Resolves stdout on exit 0, null on any failure
  * or after TIMEOUT_MS (the child is SIGKILLed). Never rejects.
  */
-export function runProcess(cmd: string, args: string[], input: string, cwd?: string): Promise<string | null> {
+export function runProcess(
+	cmd: string,
+	args: string[],
+	input: string,
+	cwd?: string,
+	env?: NodeJS.ProcessEnv,
+): Promise<string | null> {
 	return new Promise((resolve) => {
 		let out = "";
 		let done = false;
@@ -141,7 +152,7 @@ export function runProcess(cmd: string, args: string[], input: string, cwd?: str
 				resolve(v);
 			}
 		};
-		const child = trySpawn(cmd, args, cwd);
+		const child = trySpawn(cmd, args, cwd, env);
 		if (!child) return finish(null);
 		const timer = setTimeout(() => {
 			child.kill("SIGKILL");
@@ -164,11 +175,9 @@ export function runProcess(cmd: string, args: string[], input: string, cwd?: str
 	});
 }
 
-function runScript(payload: Record<string, unknown>, cwd: string): Promise<string | null> {
-	return runProcess("bash", [SCRIPT], JSON.stringify(payload), cwd).then((out) => {
-		const line = out?.split("\n")[0]?.trimEnd() ?? "";
-		return line.length > 0 ? line : null;
-	});
+function runScript(payload: Record<string, unknown>, cwd: string, width: number): Promise<string | null> {
+	const env = { ...process.env, AI_STATUSLINE_COLUMNS: scriptColumns(width) };
+	return runProcess("bash", [SCRIPT], JSON.stringify(payload), cwd, env).then(scriptLines);
 }
 
 /** Keeps only rate-limit headers (keys lowercased, string values). */
@@ -234,6 +243,8 @@ export default function (pi: ExtensionAPI) {
 	let pending: ExtensionContext | null = null;
 	let requestRender: (() => void) | null = null;
 	let installed = false;
+	let footerWidth = 0;
+	let lastCtx: ExtensionContext | null = null;
 
 	// ctx.hasUI is a getter that throws once the session is gone. In print mode
 	// (`pi -p`) the session ends before the async script run resolves, so the
@@ -263,7 +274,7 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		inFlight = true;
-		void runScript(buildPayload(ctx), ctx.cwd).then((line) => {
+		void runScript(buildPayload(ctx), ctx.cwd, footerWidth).then((line) => {
 			inFlight = false;
 			if (line !== null && line !== cached) {
 				cached = line;
@@ -289,6 +300,12 @@ export default function (pi: ExtensionAPI) {
 				},
 				invalidate() {},
 				render(width: number): string[] {
+					if (width !== footerWidth) {
+						footerWidth = width;
+						// The script lays out for the width it was given: re-run it outside render.
+						const ctx = lastCtx;
+						if (ctx) setTimeout(() => refresh(ctx), 0);
+					}
 					let label = "";
 					try {
 						if (lastCtx) label = formatCacheLabel(Date.now(), piDeadline(lastCtx));
@@ -296,7 +313,9 @@ export default function (pi: ExtensionAPI) {
 						label = "";
 					}
 					const suffix = label ? `  \x1b[38;5;244m${label}\x1b[0m` : "";
-					const lines = [truncateToWidth(`${cached ?? ""}${suffix}`, width)];
+					const script = (cached ?? "").split("\n");
+					script[script.length - 1] += suffix;
+					const lines = script.map((l) => truncateToWidth(l, width));
 					const statuses = [...footerData.getExtensionStatuses().values()].filter(Boolean);
 					if (statuses.length > 0) lines.push(truncateToWidth(statuses.join(" "), width));
 					return lines;
@@ -368,7 +387,6 @@ export default function (pi: ExtensionAPI) {
 
 	// A cold usage cache only starts ai-usage's background fetch, so the first draw has
 	// no quota: look again shortly, then periodically so balances/resets stay current.
-	let lastCtx: ExtensionContext | null = null;
 	let followUp: ReturnType<typeof setTimeout> | undefined;
 	const refreshSoon = (ctx: ExtensionContext) => {
 		lastCtx = ctx;

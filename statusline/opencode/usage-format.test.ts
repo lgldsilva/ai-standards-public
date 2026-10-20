@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { formatUsage, formatReset, paceClass, usedPct } from "./usage-format.ts"
+import { formatUsage, formatReset, paceClass, usageParts, usedPct } from "./usage-format.ts"
 
 const now = 1000000
 test("reset on every window, past windows dropped", () => {
@@ -40,12 +40,12 @@ test("pace classes", () => {
   assert.equal(paceClass(mk(30, 100, null), now), "a")
   assert.equal(paceClass(mk(80, 100, null), now), "g")
 })
-test("red windows get warning after percentage", () => {
+test("red windows are coloured, not marked", () => {
   const r = formatUsage({ ok: true, windows: [
     { label: "sem", remaining_pct: 12, resets_at: now + 3 * 86400, window_s: 604800 },
     { label: "5h", remaining_pct: 90, resets_at: now + 3600, window_s: 18000 },
   ] }, now, 0.85)
-  assert.deepEqual(r, ["⏳ sem 88%⚠ ↻3d · 5h 10% ↻1h00"])
+  assert.deepEqual(r, ["⏳ sem 88% ↻3d · 5h 10% ↻1h00"])
 })
 test("balance formats and negative", () => {
   assert.deepEqual(formatUsage({ ok: true, balance: { amount: 12.34, currency: "usd" } }, now), ["💰 $12.34"])
@@ -54,7 +54,31 @@ test("balance formats and negative", () => {
 })
 test("stale marker and minutes", () => {
   const r = formatUsage({ ok: false, windows: [{ label: "5h", remaining_pct: 10, resets_at: now + 600 }], balance: null }, now)
-  assert.deepEqual(r, ["⏳ 5h 90%⚠ ↻10m~"])
+  assert.deepEqual(r, ["⏳ 5h 90% ↻10m~"])
+})
+test("without reset times", () => {
+  const r = formatUsage({ ok: true, windows: [
+    { label: "5h", remaining_pct: 77, resets_at: now + 7980 },
+    { label: "sem", remaining_pct: 12, resets_at: now + 3 * 86400, window_s: 604800 },
+  ] }, now, 0.85, false)
+  assert.deepEqual(r, ["⏳ 5h 23% · sem 88%"])
+})
+test("parts carry pace tones; resets, separators and stale marker are muted", () => {
+  const parts = usageParts({ ok: false, windows: [
+    { label: "5h", remaining_pct: 0, resets_at: now + 600, window_s: 18000 },
+    { label: "sem", remaining_pct: 90, resets_at: now + 2 * 86400, window_s: 604800 },
+  ], balance: { amount: 1, currency: "USD" } }, now, 0.85)
+  assert.deepEqual(parts, [
+    [
+      { text: "⏳ " },
+      { text: "5h 100%", tone: "bad" },
+      { text: " ↻10m", tone: "muted" },
+      { text: " · ", tone: "muted" },
+      { text: "sem 10%", tone: "good" },
+      { text: " ↻2d", tone: "muted" },
+    ],
+    [{ text: "💰 $1.00", tone: "money" }, { text: "~", tone: "muted" }],
+  ])
 })
 test("empty/invalid", () => {
   assert.deepEqual(formatUsage(null, now), [])

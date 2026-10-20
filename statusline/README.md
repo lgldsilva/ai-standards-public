@@ -10,7 +10,7 @@
 | `statusline-cursor.sh` | Cursor CLI | Cursor model/worktree fields, directory, branch, context and USD cost when supplied, optional cache TTL |
 | Native footer | Gemini CLI | Gemini-provided model and context percentage |
 | Native item list | Codex CLI | Current directory, Git branch, model/reasoning, context used/remaining percentages, context-window size |
-| `statusline/opencode/` plugin | OpenCode v2 CLI | Directory, branch, selected model and its USD price per 1M tokens when known, session USD cost when available, Caveman badge, optional cache TTL |
+| `statusline/opencode/` plugin | OpenCode v2 CLI | Cache TTL, plan usage, selected model's USD price per 1M tokens when known (models.dev API price, marked `≈`, for subscription models, plus their API-equivalent session cost), Caveman mode; same emoji and pace colours as the shell renderer, sized to the free footer space (OpenCode already shows directory, branch, model, context and cost) |
 | Usage limits (`statusline/usage/ai-usage`) | Claude Code, Antigravity CLI, Copilot CLI, Grok CLI, Kimi Code, pi, Qwen Code, Cursor CLI, OpenCode v2 CLI | Consumed share of each quota window (`⏳ 5h 23% ↻2h13 · sem 41%`) and remaining balance (`💰 $12.34`) from the harness payload or a cached provider adapter; empty when no provider resolves |
 
 Provider usage limits, per-harness sources, provider endpoints, cache, and limitations: [statusline/docs/usage-limits.md](~/.config/ai-standards/statusline/docs/usage-limits.md).
@@ -46,4 +46,5 @@ Crush, Kilo and ZCode are not included because their current official documentat
 - OpenCode v2's plugin is linked only when `~/.config/opencode/cli.json` exists. OpenCode v1 remains untouched.
 - Cursor's command is still activated through Cursor's UI; sync only installs its renderer.
 - Kimi consumes the first output line and applies a 300 ms budget. Qwen allows up to 5 seconds and at most two rows; both scripts keep their output compact.
+- Width-aware layout in `statusline-command.sh`: the width comes from `AI_STATUSLINE_COLUMNS` (set by the pi extension; `0` means unknown), the payload's `terminal_width` (Antigravity), `COLUMNS` (Claude Code sets it), or the controlling terminal. When the line is wider, harnesses that draw several rows (Claude Code, pi, Qwen) get two: where you are (directory, branch, model) and the metrics. If that still does not fit, the path shortens to `…/parent/dir`, token details are dropped, and finally the model moves to the metrics line so path and branch stand alone. Single-row harnesses (Kimi, Grok, Copilot, Antigravity) keep one line and get only the compaction. `AI_STATUSLINE_MAX_LINES=1|2` overrides the per-harness choice. Unknown width keeps the single full line.
 - Git probes use `--no-optional-locks` in the shared command renderer to avoid competing with an agent's index updates.

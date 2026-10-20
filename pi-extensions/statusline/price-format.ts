@@ -1,5 +1,5 @@
 // Pure price formatter for the selected model. Costs are USD per 1M tokens.
-// statusline/opencode/price-format.ts keeps the same formatModelPrice rules.
+// statusline/opencode/price-format.ts keeps the same decimal rules, without the 🏷 prefix.
 
 export type PriceRates = { input?: unknown; output?: unknown }
 
