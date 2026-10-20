@@ -30,7 +30,13 @@ if git remote get-url origin >/dev/null 2>&1; then
   # quiet and lightweight fetch only from base (does not fail the commit if offline).
   if git fetch --quiet origin "$base" 2>/dev/null; then
     if git rev-parse --verify --quiet "origin/$base" >/dev/null; then
-      behind="$(git rev-list --count "HEAD..origin/$base" 2>/dev/null || echo 0)"
+      # During a merge HEAD is still the old tip; commits being brought in via
+      # MERGE_HEAD (e.g. `git merge origin/$base`) are integration, not staleness.
+      if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+        behind="$(git rev-list --count "HEAD..origin/$base" --not MERGE_HEAD 2>/dev/null || echo 0)"
+      else
+        behind="$(git rev-list --count "HEAD..origin/$base" 2>/dev/null || echo 0)"
+      fi
       if [ "${behind:-0}" -gt 0 ]; then
         ais_error "origin/$base is $behind commit(s) ahead of your base."
         ais_error "Integrate before committing (avoids late conflicts):"
