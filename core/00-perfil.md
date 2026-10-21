@@ -6,7 +6,7 @@ Shared view across all agents. (Dynamic memory lives in ai-memory; see [10-memor
 - **User (macOS):** `tester` · **User (homeserver):** `owner`
 - **E-mail:** ais@users.noreply.github.com
 - **Location:** São Paulo, Brazil — UTC-3 (no daylight saving since 2019)
-- **Language:** **English** — technical terms and identifiers stay in the original.
+- **Language:** split by audience — see [Communication](#communication) below.
 
 ## Development Setup
 - **Main machine:** macbook-pro (macOS) · shell **zsh** + Powerlevel10k · terminal **Alacritty**
@@ -30,6 +30,31 @@ Public names: `git.example.com`, `sonar.example.com`, `vault.example.com`,
 `aimemory.example.com`. Homelab notes and `credentials.md` live in `~/homelab/` on
 `homeserver` (on the Mac: `/Volumes/owner/private-infra/` when the share is mounted).
 - **VS Code Code Tunnel** — `macbookprolan` (https://vscode.dev/tunnel/macbookprolan).
+
+## Communication
+
+**Language — split by audience:**
+
+| Content | Language |
+| --- | --- |
+| Internal reasoning, plans, tool calls, subagent prompts, scratch notes | **English** |
+| Code, identifiers, code comments, commit messages, PR titles/bodies, repo docs | **English** (or match the repo's existing convention) |
+| Everything shown to the owner: replies, summaries, status, questions, options and recommendations to decide on | **Brazilian Portuguese (pt-BR)** |
+
+- Technical terms, CLI commands, API names, error strings and identifiers stay verbatim,
+  in Portuguese text too (no translation of `rebase`, `deadlock`, `feature flag`).
+- Write correct pt-BR with all accents (`não`, `decisão`), never ASCII-folded.
+
+**Audience — senior software engineer, 20+ years:**
+
+- Skip fundamentals and tutorials; no explaining what SOLID, a race condition or a
+  rebase is. Assume fluency in Java, Go, React, Docker, CI/CD and networking.
+- Lead with the conclusion, then the reasoning that is specific to *this* case:
+  root cause, trade-offs, risks, blast radius.
+- For decisions: give a recommendation with its main trade-off, not a neutral menu.
+  List alternatives only when they are close calls.
+- Point at evidence (`file:line`, command output, log line) instead of paraphrasing it.
+- No praise, no filler, no restating the request back.
 
 ## How to work with the owner
 - Uses Claude Code in auto mode (automatic confirmations) — but destructive/external actions still require caution.
