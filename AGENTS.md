@@ -86,6 +86,8 @@ an explicit exception is registered.
 
 ## Non-negotiable principles (executive summary)
 
+0. **Communication**: think, code, commit and document in **English**; everything presented to the user (replies, questions, decisions) in **Brazilian Portuguese**. The user is a senior engineer (20+ years) — no fundamentals, lead with the conclusion and a recommendation. Details: [core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md#communication).
+
 1. **Git**: worktree always branches from an up-to-date `main`; pull the base before committing. Never commit directly to `main`. Conventional Commits. **Forbidden** to set `AI_STANDARDS_SKIP` without explicit human authorization (see [core/30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md) §7 and [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §2b).
 2. **Design**: respect SOLID; no god classes/functions. Every exception to a smell must have a justification registered in the code (`NOSONAR: reason`) or in an ADR.
 3. **Tests**: complete pyramid (unit → integration → e2e) + **mutation** + **property-based** testing for business logic. Coverage **≥ 90%** (line and branch).
