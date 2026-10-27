@@ -29,6 +29,7 @@ Projects live on **self-hosted Gitea** (`git.example.com`). No `gh`. Everything 
 ```bash
 CRED=""
 for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md \
+         /mnt/owner/private-infra/credentials.md \
          "$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do
   [ -n "$c" ] && [ -f "$c" ] && CRED="$c" && break
 done
@@ -124,6 +125,7 @@ def token():
     tok = subprocess.run(
         ["sh", "-c",
          'for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md '
+         '/mnt/owner/private-infra/credentials.md '
          '"$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do '
          '[ -n "$c" ] && [ -f "$c" ] && { grep -m1 "Gitea API token:" "$c" '
          '| sed "s/.*token: *//" | tr -d " \\`"; break; }; done'],
