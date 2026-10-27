@@ -11,6 +11,10 @@ ais_load_env
 
 ais_handle_skip "pre-commit"
 
+# Per-repo overrides (committed .ai-standards.env), e.g. AI_STANDARDS_BASE_BRANCH
+# for repos whose default branch is not 'main'. pre-push already does this.
+ais_load_repo_env
+
 # Prefer symbolic-ref: in an unborn repo, rev-parse --abbrev-ref returns "HEAD"
 # and the main block would not trigger on the first commit.
 branch="$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
@@ -24,7 +28,7 @@ case "$branch" in
 esac
 
 # (2) Pull-before-commit: has the remote base advanced?
-# Uses the configured base (AI_STANDARDS_BASE_BRANCH) or 'main'.
+# Uses the configured base (AI_STANDARDS_BASE_BRANCH, global or per-repo) or 'main'.
 base="${AI_STANDARDS_BASE_BRANCH:-main}"
 if git remote get-url origin >/dev/null 2>&1; then
   # quiet and lightweight fetch only from base (does not fail the commit if offline).
