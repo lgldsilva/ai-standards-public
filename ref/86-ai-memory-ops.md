@@ -8,7 +8,7 @@ this page is for install, health, and hygiene.
 
 | Piece | Value |
 |---|---|
-| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:3.0.0` (pinned in `~/deploy/ai-memory/docker-compose.yml`; bump deliberately, never `:latest`) (upgrade 2026-10-15; backup pre-3.0 em ~/deploy/ai-memory/backups/ai-memory-pre-3.0-20261015-013057.tar.gz) |
+| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:3.3.0` (pinned in `~/deploy/ai-memory/docker-compose.yml`; `.env` does not set `AI_MEMORY_IMAGE`; bump deliberately, never `:latest`). Upgrade 2026-10-30. Off-volume backup `~/deploy/ai-memory/backups/ai-memory-pre-3.3.0-20261030.tar.gz` (1045223678 bytes, sha256 `61479ce9c5cd5d66b41ac11f4fb4a58455588f7c075e6e08de9134fa53350e7b`). The pre-3.0 archive `~/deploy/ai-memory/backups/ai-memory-pre-3.0-20261015-013057.tar.gz` stays; it restores 2.6, not 3.0 |
 | Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy, cert valid externally) |
 | Direct HTTP API | `http://aimemory.example.com:49374` — **server loopback only**; NOT reachable from LAN clients (verified 2026-08). Remote clients use the https URL. |
 | Data volume | Docker volume `ai-memory-data` → `/data` (OKF v0.2 wiki, SQLite db, `backups/`) |
@@ -52,7 +52,7 @@ export AI_MEMORY_SERVER_URL="${AI_MEMORY_SERVER_URL:-https://aimemory.example.co
 Sanity check:
 
 ```bash
-ai-memory --version          # 3.0.x — keep major matched with the server
+ai-memory --version          # 3.3.x — keep the client on the same release as the server
 ai-memory status --json      # providers.llm.status should be ok when the LLM is healthy
 ```
 
@@ -63,8 +63,11 @@ and ingest counters (`ingest.accepted`, `dropped_by_policy`, `shed_saturated`,
 `shed_rate_limited`).
 
 CLI and server versions should stay close (pinned server image
-`akitaonrails/ai-memory:3.0.0` on homeserver; Mac binary under `~/.local/bin/ai-memory`
-from GitHub releases). After a **major** upgrade, re-run the wiring refresh — see §3b.
+`akitaonrails/ai-memory:3.3.0` on homeserver; Mac and homeserver binaries under
+`~/.local/bin/ai-memory` from GitHub releases, both 3.3.0 as of 2026-10-30).
+Re-apply generated hooks, plugins, and global skills after an upgrade even
+when the major did not change — the 3.0 → 3.3 jump still needed a full
+re-apply. See §3d.
 
 ## 3. Install / refresh wiring
 
@@ -104,15 +107,15 @@ upgrading (the bridge supersedes it).
 # 2.0 native format: install-hooks writes the bearer credential to <data-dir>/auth-header
 # (e.g. ~/.local/share/ai-memory/auth-header), and the installed commands call
 # `ai-memory hook --event ... --server-url ...` with NO --auth-token on the command line.
-# After ANY major upgrade, re-run install-hooks --apply for every agent (idempotent;
-# preserves the baked --project-strategy).
+# Re-apply install-hooks after an upgrade even inside the same major (idempotent;
+# preserves the baked --project-strategy). Do not pass --auth-token.
 ai-memory install-hooks --agent claude-code --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
 ai-memory install-hooks --agent grok --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
-ai-memory install-hooks --agent opencode2 --apply \
+ai-memory install-hooks --agent opencode --apply \
   --server-url "https://aimemory.example.com" \
   --project-strategy repo-root
 ai-memory install-hooks --agent pi --apply \
@@ -252,6 +255,53 @@ Ops notes:
   force-recreates the container) and re-enable it after
   `./switch-llm.sh status` confirms `llm-test` + `status --json` on the new
   binary. `check-docker` may send one transient Telegram alert on the recreate.
+
+## 3d. v3.3.0 upgrade (2026-10-30)
+
+In-place upgrade of the homeserver container and of the native clients on
+the Mac and on homeserver. CachyOS (`203.0.113.26`) was powered off and was
+not upgraded. Rollback of this generation is the 3.3.0 backup below plus the
+`akitaonrails/ai-memory:3.0.0` image restored into a new volume. Do not point
+the 3.0.0 image at a volume already migrated to 3.3. The pre-3.0 tarball
+remains the rollback to 2.6 only.
+
+| Piece | Value |
+|---|---|
+| Server image | `akitaonrails/ai-memory:3.3.0` (compose default; no `AI_MEMORY_IMAGE` in `.env`) |
+| Healthcheck | `start_period: 120s`, `timeout: 20s`, `interval: 30s`, `retries: 3` |
+| Memory limit | `512m` after the first boot (first boot used `2g`; RSS settled near 45MiB) |
+| CPU limit | `0.5` (unchanged) |
+| Command | `serve --transport http --bind 0.0.0.0:49374 --enable-web` (stateless HTTP; no `--http-stateful`) |
+| Container probe | `docker exec ai-memory ai-memory llm-test --server` (not a client-side `llm-test`) |
+| Mac client | `~/.local/bin/ai-memory` 3.3.0 |
+| Homeserver client | `~/.local/bin/ai-memory` 3.3.0 |
+| ai-jail | 2.13.1 on the Mac and on homeserver (`~/.local/bin/ai-jail`) |
+| Backup | `~/deploy/ai-memory/backups/ai-memory-pre-3.3.0-20261030.tar.gz`, 1045223678 bytes, sha256 `61479ce9c5cd5d66b41ac11f4fb4a58455588f7c075e6e08de9134fa53350e7b`, `gzip -t` ok |
+
+The `check-aimemory-llm` crontab line was commented for the window and
+restored after `llm-test --server` and `status` were good. Schema migrations
+V92–V95 applied on first boot. Page, session, and observation counts stayed
+at or above the pre-upgrade snapshot. Embeddings reported 0 latest pages
+missing. No new opt-in server features were enabled.
+
+Generated plugins are a separate copy from the data-dir `hooks/` tree.
+`ai-memory upgrade` refreshes the binary and the staged hook scripts;
+`install-hooks` / `install-mcp` / `install-skills` still have to be re-run
+for each agent. This was a 3.0 → 3.3 jump inside the same major.
+
+OpenCode was installed with `--agent opencode` (and `--client opencode`).
+3.3 probes the binary and, on the V2 CLI present here (`opencode` 2.2.0),
+writes `~/.config/opencode/plugins/ai-memory-opencode2.ts`. `opencode2` was
+not passed. Antigravity global skills were written to
+`~/.gemini/config/skills` and `~/.gemini/antigravity-cli/skills`.
+`install-hooks` was not given `--auth-token`. Generated plugins read the
+mode-600 `<data-dir>/auth-token` file. HTTP MCP entries that would have
+inlined a bearer, or that would have dropped an existing header, were left
+as they were. Muse stayed a stdio `mcp-bridge` entry.
+
+Codex on each machine still needs one interactive `/hooks` trust after the
+hook JSON changes. `ai-memory doctor` on the Mac (project `ai-standards`)
+completed and did not 504.
 
 ## 4. Markers (`.ai-memory.toml`)
 
