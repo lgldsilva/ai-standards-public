@@ -260,17 +260,38 @@ step_3_sync_configs() {
     return 0
   fi
 
-  # 3a: opencode.json — path rewrite (mesmo padrao do kilo/crush) p/ suportar
-  # alvos com home diferente (ex.: Mac). JSON preservado: a
-  # substituicao so troca o prefixo $LOCAL_HOME -> $REMOTE_HOME.
+  # 3a: opencode.json — path rewrite + MERGE SELETIVO (nao sobrescreve cegamente).
+  # O config pode carregar providers/plugins que existem SO no host de destino
+  # (ex.: zai-coding-plan + plugin dynamic-custom-providers no homeserver).
+  # Regra: fonte local vence em tudo, EXCETO providers (uniao — provider
+  # so-do-host preservado; conflito = fonte vence) e plugin/plugins (uniao com
+  # dedupe). Backup com timestamp no remote; escrita atomica (.tmp + mv).
+  # Merge via arquivos temp 600 (conteudo carrega segredos — nunca em argv/logs).
+  # Modelado no 3e (Cursor cli-config.json selective merge).
   if [[ -f "$LOCAL_HOME/.config/opencode/opencode.json" ]]; then
-    info "Syncing opencode.json (with path rewrite)..."
+    info "Syncing opencode.json (path rewrite + selective merge)..."
     if ! $DRY_RUN; then
-      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.config/opencode/opencode.json" | \
-        ssh "$REMOTE_HOST" "cat > $REMOTE_HOME/.config/opencode/opencode.json"
-      log "opencode.json synced with path rewrite"
+      local merge_py="$LOCAL_HOME/.config/ai-standards/scripts/merge-config-union.py"
+      local oc_remote_path="$REMOTE_HOME/.config/opencode/opencode.json"
+      local tmp_l tmp_r tmp_m merge_out
+      tmp_l=$(mktemp); tmp_r=$(mktemp); tmp_m=$(mktemp)
+      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.config/opencode/opencode.json" > "$tmp_l"
+      ssh "$REMOTE_HOST" "cat '$oc_remote_path'" > "$tmp_r" 2>/dev/null || true
+      if command -v python3 >/dev/null 2>&1 && [[ -f "$merge_py" ]]; then
+        if merge_out=$(python3 "$merge_py" --keys providers --arrays plugin,plugins "$tmp_l" "$tmp_r" "$tmp_m"); then
+          info "merge: $merge_out"
+          ssh "$REMOTE_HOST" "cp '$oc_remote_path' '$oc_remote_path.bak.$(date +%Y%m%d%H%M%S)' 2>/dev/null || true"
+          ssh "$REMOTE_HOST" "cat > '$oc_remote_path.tmp' && mv '$oc_remote_path.tmp' '$oc_remote_path'" < "$tmp_m"
+          log "opencode.json merged + synced (host-only providers/plugins preserved)"
+        else
+          err "opencode.json merge failed — remote left untouched"
+        fi
+      else
+        warn "python3 or merge-config-union.py missing — opencode.json left untouched on remote"
+      fi
+      rm -f "$tmp_l" "$tmp_r" "$tmp_m"
     else
-      warn "[DRY-RUN] opencode.json with path rewrite"
+      warn "[DRY-RUN] opencode.json selective merge"
     fi
   fi
 
@@ -621,15 +642,40 @@ step_6_sync_pi() {
 
   # 6g. models.json (custom providers: kilo-gateway, alibaba, ollama, etc.) —
   # declares OpenAI/Anthropic-compatible backends not shipped as built-in.
-  # Without it the remote loses every custom provider and its models.
+  # MERGE SELETIVO (merge-config-union.py): a fonte vence, mas providers que
+  # existem SO no host (ex.: cursor/cursor-acp/antigravity/qwen-token-plan no
+  # homeserver) sao preservados — antes era rsync cego e apagava tudo.
+  # Backup com timestamp no remote; escrita atomica (.tmp + mv). Sem path
+  # rewrite (comportamento historico: sync verbatim).
   # NOTE: provider apiKey fields may reference LOCAL paths (e.g. kilo-gateway
   # reads ~/.local/share/kilo/auth.json via a python one-liner). Those commands
   # silently no-op on remotes where the source file is absent — pi just marks the
   # provider unavailable, no crash. Safe to sync verbatim.
-  info "Syncing pi models.json (custom providers)..."
+  info "Syncing pi models.json (custom providers, selective merge)..."
   if [[ -f "$LOCAL_HOME/.pi/agent/models.json" ]]; then
-    run_cmd rsync $RSYNC_OPTS -e "ssh" \
-      "$LOCAL_HOME/.pi/agent/models.json" "$REMOTE_HOST:$remote_pi/models.json"
+    if ! $DRY_RUN; then
+      local merge_py6="$LOCAL_HOME/.config/ai-standards/scripts/merge-config-union.py"
+      local pi_models_remote="$remote_pi/models.json"
+      local tmp_l6 tmp_r6 tmp_m6 merge_out6
+      tmp_l6=$(mktemp); tmp_r6=$(mktemp); tmp_m6=$(mktemp)
+      cp "$LOCAL_HOME/.pi/agent/models.json" "$tmp_l6"
+      ssh "$REMOTE_HOST" "cat '$pi_models_remote'" > "$tmp_r6" 2>/dev/null || true
+      if command -v python3 >/dev/null 2>&1 && [[ -f "$merge_py6" ]]; then
+        if merge_out6=$(python3 "$merge_py6" --keys providers "$tmp_l6" "$tmp_r6" "$tmp_m6"); then
+          info "merge: $merge_out6"
+          ssh "$REMOTE_HOST" "cp '$pi_models_remote' '$pi_models_remote.bak.$(date +%Y%m%d%H%M%S)' 2>/dev/null || true"
+          ssh "$REMOTE_HOST" "cat > '$pi_models_remote.tmp' && mv '$pi_models_remote.tmp' '$pi_models_remote'" < "$tmp_m6"
+          log "pi models.json merged + synced (host-only providers preserved)"
+        else
+          err "pi models.json merge failed — remote left untouched"
+        fi
+      else
+        warn "python3 or merge-config-union.py missing — models.json left untouched on remote"
+      fi
+      rm -f "$tmp_l6" "$tmp_r6" "$tmp_m6"
+    else
+      warn "[DRY-RUN] pi models.json selective merge"
+    fi
   else
     warn "No local ~/.pi/agent/models.json to sync"
   fi
