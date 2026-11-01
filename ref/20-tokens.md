@@ -31,6 +31,17 @@ rtk gain                            # should work (not "command not found")
 ⚠️ **Name collision:** if `rtk gain` fails, it could be `reachingforthejack/rtk`
 (Rust Type Kit) installed instead.
 
-### Usage via hook
-When installed, common commands are rewritten by the Claude Code hook
-(`rtk hook claude` in `PreToolUse`/`Bash`). Do not invoke `rtk <cmd>` manually.
+### Wiring per harness (hook only, no `RTK.md`)
+Run on each machine after installing or upgrading RTK. Do not invoke `rtk <cmd>` manually.
+
+```bash
+rtk init -g --hook-only --auto-patch              # Claude Code
+rtk init -g --hook-only --auto-patch --gemini
+rtk init -g --hook-only --auto-patch --agent cursor
+rtk init -g --hook-only --auto-patch --agent pi
+rtk init -g --hook-only --auto-patch --opencode
+```
+
+Codex: `rtk init --codex` refuses `--hook-only` and writes the `RTK.md` import that
+`sync-agents.sh` removes, so add `rtk hook codex` to `~/.codex/hooks.json` as a `PreToolUse`
+entry with matcher `Bash`, and mark the hook as trusted in `/hooks`.

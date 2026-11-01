@@ -234,13 +234,13 @@ wire_claude_cache_refresh() {
 # are replaced; foreign hooks are never touched.
 # Args: SETTINGS_JSON MARKER MATCHER COMMAND LABEL
 wire_json_pretooluse_hook() {
-  local file="$1" marker="$2" matcher="$3" cmd="$4" label="$5" want tmp
+  local file="$1" marker="$2" matcher="$3" cmd="$4" label="$5" event="${6:-PreToolUse}" timeout="${7:-10}" want tmp
   [ -f "$file" ] || return 0
   if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — wire the hook manually"; return 0; fi
   if ! jq -e . "$file" >/dev/null 2>&1; then chg "$label: settings.json invalid for jq — wire manually"; return 0; fi
-  want="$(jq -cn --arg m "$matcher" --arg c "$cmd" '{matcher:$m, hooks:[{type:"command", command:$c, timeout:10}]}')"
-  if jq -e --argjson w "$want" --arg k "$marker" '
-       [(.hooks.PreToolUse // [])[] | select(any(.hooks[]?; (.command // "") | contains($k)))] == [$w]' \
+  want="$(jq -cn --arg m "$matcher" --arg c "$cmd" --argjson t "$timeout" '{matcher:$m, hooks:[{type:"command", command:$c, timeout:$t}]}')"
+  if jq -e --argjson w "$want" --arg k "$marker" --arg e "$event" '
+       [(.hooks[$e] // [])[] | select(any(.hooks[]?; (.command // "") | contains($k)))] == [$w]' \
        "$file" >/dev/null 2>&1; then
     ok "$label: PreToolUse hook already wired"; return 0
   fi
@@ -248,10 +248,36 @@ wire_json_pretooluse_hook() {
     check) chg "$label: would wire PreToolUse hook"; return 0 ;;
     dry)   chg "$label (dry-run): would wire PreToolUse hook"; return 0 ;;
     apply)
-      tmp="$(jq --argjson w "$want" --arg k "$marker" '
-          .hooks.PreToolUse = ([(.hooks.PreToolUse // [])[]
+      tmp="$(jq --argjson w "$want" --arg k "$marker" --arg e "$event" '
+          .hooks[$e] = ([(.hooks[$e] // [])[]
                                 | select(any(.hooks[]?; (.command // "") | contains($k)) | not)] + [$w])' "$file")" \
         && printf '%s\n' "$tmp" > "$file" && chg "$label: PreToolUse hook wired"
+      return 0 ;;
+  esac
+}
+
+# Cursor keeps flat hook entries ({command, matcher}) under .hooks.preToolUse.
+# Args: HOOKS_JSON MARKER MATCHER COMMAND LABEL
+wire_cursor_pretooluse_hook() {
+  local file="$1" marker="$2" matcher="$3" cmd="$4" label="$5" want tmp
+  [ -f "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — wire the hook manually"; return 0; fi
+  if ! jq -e . "$file" >/dev/null 2>&1; then chg "$label: hooks.json invalid for jq — wire manually"; return 0; fi
+  want="$(jq -cn --arg m "$matcher" --arg c "$cmd" '{type:"command", command:$c, matcher:$m, timeout:10}')"
+  if jq -e --argjson w "$want" --arg k "$marker" '
+       [(.hooks.preToolUse // [])[] | select((.command // "") | contains($k))] == [$w]' \
+       "$file" >/dev/null 2>&1; then
+    ok "$label: preToolUse hook already wired"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$label: would wire preToolUse hook"; return 0 ;;
+    dry)   chg "$label (dry-run): would wire preToolUse hook"; return 0 ;;
+    apply)
+      tmp="$(jq --argjson w "$want" --arg k "$marker" '
+          .version = (.version // 1)
+          | .hooks.preToolUse = ([(.hooks.preToolUse // [])[]
+                                  | select((.command // "") | contains($k) | not)] + [$w])' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: preToolUse hook wired"
       return 0 ;;
   esac
 }
@@ -563,6 +589,7 @@ if grep -q '<!-- ai-memory:start -->' "$AGENTS_FILE" 2>/dev/null; then
   chg "AGENTS.md has an ai-memory managed block — replace it with the short summary (see ref/86-ai-memory-ops.md §3b)"
 fi
 if [ -f "$HOME/AGENTS.md" ] && grep -q '<!-- ai-memory:start -->' "$HOME/AGENTS.md" 2>/dev/null; then
+  # shellcheck disable=SC2088  # a label for the human, not a path to expand
   chg "~/AGENTS.md duplicates the ai-memory block already covered globally — remove it"
 fi
 
@@ -736,6 +763,15 @@ if [ -d "$HOME/.codex" ] && [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/nul
   fi
   wire_json_pretooluse_hook "$CODEX_HOOKS" "guard-hook-bypass.py" \
     "Bash|apply_patch" "python3 $GUARD_HOOK --deny" "codex/guard-hook"
+fi
+
+# Gemini CLI and Cursor document exit code 2 as a block. Gemini's timeout is in
+# milliseconds; Cursor's is in seconds.
+if [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
+  wire_json_pretooluse_hook "$HOME/.gemini/settings.json" "guard-hook-bypass.py" \
+    "run_shell_command|write_file|replace" "python3 $GUARD_HOOK --exit2" "gemini/guard-hook" BeforeTool 10000
+  wire_cursor_pretooluse_hook "$HOME/.cursor/hooks.json" "guard-hook-bypass.py" \
+    "Shell|Write" "python3 $GUARD_HOOK --exit2" "cursor/guard-hook"
 fi
 
 # ── Statusline (managed scripts and native integrations) ──────────────────
@@ -980,7 +1016,10 @@ sync_managed_skills() {
     "grok|$HOME/.grok|$HOME/.grok/skills|"
     "codex|$HOME/.codex|$HOME/.codex/skills|"
     "copilot|$HOME/.copilot|$HOME/.copilot/skills|"
-    # crush reads ~/.agents/skills/ directly; syncing here would duplicate
+    # pi and Crush also read ~/.agents/skills, so it becomes their mirror.
+    "pi|$HOME/.pi/agent|$HOME/.pi/agent/skills|$HOME/.agents/skills"
+    "crush|$HOME/.config/crush|$HOME/.config/crush/skills|$HOME/.agents/skills"
+    "kimi|$HOME/.kimi-code|$HOME/.kimi-code/skills|"
     "$opencode_entry"
     "zcode|$HOME/.zcode|$HOME/.zcode/skills|"
   )
@@ -1117,6 +1156,22 @@ sync_managed_agents() {
   return 0
 }
 sync_managed_agents
+
+# ── Codex subagents: codex-agents/*.toml → ~/.codex/agents ──────────────────
+# A roster of its own (models, sandbox modes, lanes), not a transform of agents/.
+# Copies, so Codex never depends on how it resolves links. Other files there stay.
+sync_codex_agents() {
+  local src="$AIS_HOME/codex-agents" dest="$HOME/.codex/agents" f
+  [ -d "$HOME/.codex" ] && [ -d "$src" ] || return 0
+  [ "$MODE" = apply ] && mkdir -p "$dest"
+  for f in "$src"/*.toml; do
+    [ -f "$f" ] || continue
+    deploy_generated "$dest/$(basename "$f")" "codex-agent:$(basename "$f" .toml)" < "$f"
+  done
+  prune_ais_backups "$dest"
+  return 0
+}
+sync_codex_agents
 
 # ── pi extensions (single source: pi-extensions/<name>/ under this repo) ──
 # Symlink each managed pi extension so edits happen ONLY here. Non-managed

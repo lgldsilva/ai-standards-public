@@ -13,7 +13,9 @@ core/30-git-workflow.md §7 allows a bypass only when the user authorizes it in
 the current session. Claude Code answers "ask" (a permission prompt the human
 must accept). Codex does not implement "ask" yet: the hook run would fail and
 the call would go through, so `--deny` answers "deny" instead and the agent must
-ask the user. Anything it cannot parse is let through: a broken guard must not
+ask the user. Gemini CLI and Cursor document exit code 2 as a block with the reason
+on stderr, so `--exit2` does that instead of speaking each one's JSON. Anything it
+cannot parse is let through: a broken guard must not
 break every Bash call.
 
 Reads the hook payload on stdin; prints the decision JSON on stdout.
@@ -46,8 +48,13 @@ _BASH_RULES: list[tuple[re.Pattern[str], str]] = [
 _ALLOW_SKIP_ENABLE = re.compile(r"\bAI_STANDARDS_ALLOW_SKIP\s*=\s*['\"]?1")
 
 
+# Claude Code/Codex, Gemini CLI and Cursor name their tools differently.
+_SHELL_TOOLS = {"Bash", "run_shell_command", "Shell"}
+_EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "write_file", "replace"}
+
+
 def _edit_texts(tool_input: dict) -> list[str]:
-    texts = [tool_input.get("content", ""), tool_input.get("new_string", "")]
+    texts = [tool_input.get(k, "") for k in ("content", "contents", "new_string")]
     texts += [e.get("new_string", "") for e in tool_input.get("edits", []) or []]
     return [t for t in texts if isinstance(t, str)]
 
@@ -75,13 +82,13 @@ def check(payload: dict) -> str | None:
     """Return the reason to stop or ask the human, or None to stay out of the way."""
     tool = payload.get("tool_name", "")
     tool_input = payload.get("tool_input") or {}
-    if tool == "Bash":
+    if tool in _SHELL_TOOLS:
         command = tool_input.get("command", "")
         for pattern, reason in _BASH_RULES:
             if pattern.search(command):
                 return reason
-    elif tool in ("Edit", "Write", "MultiEdit"):
-        path = str(tool_input.get("file_path", ""))
+    elif tool in _EDIT_TOOLS:
+        path = str(tool_input.get("file_path") or tool_input.get("path") or "")
         if path.endswith("standards.env") and any(_ALLOW_SKIP_ENABLE.search(t) for t in _edit_texts(tool_input)):
             return "enables AI_STANDARDS_ALLOW_SKIP in standards.env"
     elif tool == "apply_patch":
@@ -106,7 +113,8 @@ def _message(reason: str, deny: bool) -> str:
 
 
 def main() -> int:
-    deny = "--deny" in sys.argv[1:]
+    exit2 = "--exit2" in sys.argv[1:]
+    deny = exit2 or "--deny" in sys.argv[1:]
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
@@ -114,6 +122,9 @@ def main() -> int:
     if not isinstance(payload, dict):
         return 0
     reason = check(payload)
+    if reason and exit2:
+        print(_message(reason, True), file=sys.stderr)
+        return 2
     if reason:
         json.dump(
             {
