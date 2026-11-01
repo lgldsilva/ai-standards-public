@@ -58,7 +58,7 @@ test(domain): cover negative balance edge case
 ## 6. Hook chaining
 Since `core.hooksPath` is global, it overrides the repository's `.git/hooks`. Therefore the hooks
 in this repository **chain** project-local hooks, if they exist
-(`.git/hooks/<nome>.local`, `.husky/<nome>`, or `~/.config/ai-standards/scripts/hooks/<nome>`). See [_lib.sh](~/.config/ai-standards/git-hooks/_lib.sh).
+(`.git/hooks/<nome>.local`, `.husky/<nome>`, or the project's `scripts/hooks/<nome>`). See [_lib.sh](~/.config/ai-standards/git-hooks/_lib.sh).
 
 > ⚠️ **Never run `lefthook install` / `husky install` / `pre-commit install` on a machine
 > using these standards.** Those installers write into whatever directory `core.hooksPath`

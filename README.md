@@ -28,6 +28,16 @@ Here, **you edit in one place** and it propagates to all.
 > installed that is `~/.claude/skills/` (the only root Claude reads), otherwise
 > `~/.config/opencode/skills/`. **Do not** keep isolated skill trees under the agent homes.
 
+### AGENTS.md budget
+
+`AGENTS.md` is paid on every session of every harness, so it holds rules that change
+behavior and no indexes: `tests/test-docs-integrity.sh` caps it at 3 KB. Harnesses already
+list skills and subagents. Details belong in `core/` or `ref/`.
+
+Never run `ai-memory install-instructions` here or in `~`: `AGENTS.md` carries no
+`ai-memory:start` block, and `bin/sync-agents.sh --check` flags it if one appears
+(see [ref/86-ai-memory-ops.md](~/.config/ai-standards/ref/86-ai-memory-ops.md) §3b).
+
 ### Absolute paths (required)
 
 Markdown links and script/skill paths **must** use the form
@@ -39,8 +49,8 @@ relative paths resolve under `~/.grok/` (which does not exist).
 
 ```
 AGENTS.md            ← universal entry point (index)
-core/                ← essential — loaded by all agents in every session
-ref/                 ← reference — consulted on demand (tokens, sonar-ce-ci, ai-memory, spec-kit; semidx archived)
+core/                ← full rules — read on demand; AGENTS.md carries the essentials
+ref/                 ← reference — consulted on demand (rtk, sonar-ce-ci, ai-memory, spec-kit, deepwork)
 stacks/              ← language appendices — consulted on demand (java, go, react)
 skills/              ← Agent Skills (gitea-pr, homelab-cicd, …) — single source; sync → agents
 scripts/             ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts)
@@ -109,9 +119,8 @@ optional tools and gates configured.
 | pi | `~/.pi/agent/settings.json` | — | `instructions: "@source"` |
 | Cursor | `~/.cursor/rules/ai-standards.mdc` | — | generated `alwaysApply` rule |
 | Skills | 7 roots (see Golden rule) | — | **symlink** per skill → `skills/<name>` |
-| Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`) |
+| Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`). Claude gets only `devops`, `git-ops`, `librarian`, `security`, `tester`, with a model tier |
 | Statusline | Claude, Gemini (native), Antigravity, Copilot, Grok, Kimi, pi, Cursor, Codex (native), Qwen, OpenCode v2 | — | per-harness implementation and data-source docs — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
-| RTK.md | `~/.{claude,codex,zcode,grok,qwen,kimi,kimi-code,kilo}/RTK.md` | — | copied from `templates/RTK.md` |
 | pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
 
@@ -143,7 +152,7 @@ ai-standards update      # = git pull + sync-agents.sh   (or via cron)
 | `bin/update.sh` | `git pull` + `sync-agents.sh` (scheduling target) |
 | `bin/install-schedule.sh <when>` | Schedules the pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. The bootstrap already calls it (`daily`) |
 | `bin/new-worktree.sh <name>` | Creates worktree **always from an up-to-date `main`** |
-| `bin/spec-init.sh [--check] [path]` | Wires **spec-kit** (Spec-Driven Development) into a project: scaffold, constitution seeded from ai-standards, gate hooks. See [core/85-spec-driven.md](~/.config/ai-standards/core/85-spec-driven.md) |
+| `bin/spec-init.sh [--check] [path]` | Wires **spec-kit** (Spec-Driven Development) into a project: scaffold, constitution seeded from ai-standards, gate hooks. See [ref/95-spec-kit.md](~/.config/ai-standards/ref/95-spec-kit.md) |
 | `bin/bootstrap.sh` | Complete initial installation (includes scheduling) |
 | `bin/provision-remote.sh <user@host> [scale]` | Enables **GitOps** on a remote environment: read-only deploy token + credential + clone + bootstrap |
 

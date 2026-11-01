@@ -67,45 +67,9 @@ Do **not** leave the token in `git remote -v` long-term.
 
 ---
 
-## 2. Pre-push coverage (Go) — no gambiarra
+## 2. Pre-push coverage (Go)
 
-### Problem that bit us
-
-Global pre-push used to run `go test ./...` and demand **≥90% on almost everything**. Repos like **updash** intentionally gate only pure packages (`COVER_PKGS` in CI) while scanner/TUI/cleaner stay race-tested without a 90% floor. Result: local project validate green, global pre-push red at ~64%.
-
-### Correct fix (already in ai-standards hooks)
-
-1. Commit **`.ai-standards.env`** at the **repo root** (no secrets):
-
-```bash
-# .ai-standards.env — keep in sync with CI COVER_PKGS / Sonar inclusions
-COVER_PKGS="./internal/model/... ./internal/config/... ./internal/sizefmt/... ./internal/cli/... ./internal/retention/..."
-COVERAGE_MIN=90
-```
-
-2. Pre-push then:
-   - `go test ./... -race` (whole module)
-   - `go test $COVER_PKGS -coverprofile=…` and floor only on that total
-
-Template: `~/.config/ai-standards/templates/ai-standards.env.go.example`  
-Docs: `stacks/go.md`, `core/50-testes.md`.
-
-### Forbidden / discouraged
-
-| Approach | Why not |
-|---|---|
-| `COVERAGE_EXCLUDE=…` one-shot on push | Hides real scope; diverges from CI |
-| `AI_STANDARDS_SKIP` without human ALLOW | Blocked by design |
-| Skipping unit tests and “hoping CI covers it” | Pre-push will still run race on `./...` |
-| Putting `AI_STANDARDS_ALLOW_SKIP` in `.ai-standards.env` | **Ignored** — skip opt-in is global `standards.env` only |
-
-### What agents must do instead
-
-- Extract **pure functions** for policy/CLI args/parsing.
-- Unit-test them in **gate packages** (the ones listed in `COVER_PKGS`).
-- Keep I/O packages race-tested; don’t force them into the 90% floor unless CI already does.
-
-If pre-push fails coverage and `COVER_PKGS` is missing → **add `.ai-standards.env` matching CI**, don’t invent exclude filters.
+If pre-push fails coverage and `COVER_PKGS` is missing, add `.ai-standards.env` matching CI instead of inventing exclude filters. Details and forbidden workarounds: `stacks/go.md`.
 
 ---
 
@@ -117,14 +81,6 @@ Prefer the **project** script when present:
 ./scripts/validate.sh          # updash, etc.
 # or
 ~/.config/ai-standards/scripts/validate.sh
-```
-
-For Go gate packages only (mirrors pre-push when COVER_PKGS is set):
-
-```bash
-go test -race -count=1 ./...
-go test -count=1 -coverprofile=/tmp/cov.out $COVER_PKGS
-go tool cover -func=/tmp/cov.out | awk '/^total:/'
 ```
 
 Fix lint (`golangci-lint`), fmt, gosec, then push.
@@ -335,20 +291,7 @@ done
 
 ---
 
-## 8. Jenkins — decommissioned (do not use)
-
-**Status (2026-07):** Jenkins (`jenkins.example.com`) is **off**. Agents must:
-
-- **Not** call Jenkins API / crumb / job builds
-- **Not** tell the user to “check Jenkins”
-- **Not** add Jenkins webhooks or new `Jenkinsfile`s
-- Use **Gitea Actions** for all CI status (§6)
-
-If an older skill (e.g. `homelab-cicd`) still describes Jenkins → Gitea registry → Watchtower, treat the **registry + Watchtower** deploy path as valid when already in place, but **build/scan/publish** is Actions (or local build + push image), not Jenkins.
-
----
-
-## 9. Gate gotchas (Sonar / SBOM / Trivy)
+## 8. Gate gotchas (Sonar / SBOM / Trivy)
 
 ### Docker mount path (Actions runners / docker.sock)
 
@@ -370,33 +313,12 @@ Fails on **CRITICAL** only; use `TRIVY_INSECURE=true` for HTTP registry.
 
 ---
 
-## 10. Agent anti-patterns (learned the hard way)
+## 9. Anti-patterns
 
-1. **Do not** “fix” coverage by excluding packages on the push command line.
-2. **Do not** skip hooks unless the human set `AI_STANDARDS_ALLOW_SKIP=1` in global `standards.env` **and** gave a ≥15 char reason.
-3. **Do** write unit tests for policy/args/parsing in gate packages.
-4. **Do** open PRs with proper JSON (Python/`jq -n`).
-5. **Do** declare green from `/actions/runs/{id}/jobs`, never from `/commits/{sha}/statuses` — a
-   skipped conditional job leaves an orphan `pending` status that hangs the loop forever (§6).
-6. **Do** treat self-approve 422 as normal; merge still works when authorized.
-7. **Do** scrub tokens from git remotes after push.
-8. After changing **ai-standards** hooks, `git pull` on `~/.config/ai-standards` so `core.hooksPath` picks up the new pre-push.
-9. **Do not** trigger or wait on Jenkins — it is deactivated; only Gitea Actions.
-
----
-
-## 11. Minimal “new Go repo” setup for painless PRs
-
-```bash
-# At repo root (commit this)
-cp ~/.config/ai-standards/templates/ai-standards.env.go.example .ai-standards.env
-# Edit COVER_PKGS to match .gitea/workflows/ci.yml
-
-# Document in AGENTS.md:
-# COVER_PKGS = … ; I/O packages race-only
-```
-
-Align: `.ai-standards.env` ↔ CI `COVER_PKGS` ↔ Sonar coverage inclusions.
+- **Do** declare green from `/actions/runs/{id}/jobs`, never from `/commits/{sha}/statuses` (§6).
+- **Do** treat a self-approve 422 as normal; merge still works when authorized.
+- **Do** scrub tokens from git remotes after push.
+- After changing **ai-standards** hooks, `git pull` on `~/.config/ai-standards` so `core.hooksPath` picks up the new pre-push.
 
 ---
 

@@ -47,7 +47,16 @@ Effect of the global pre-push hook:
 1. `go test ./... -race` — correctness on the whole module
 2. `go test $COVER_PKGS -coverprofile=…` — floor only on pure logic
 
-I/O packages (scanner, TUI, updater that shell out) stay race-tested without dragging the coverage average. See `templates/ai-standards.env.go.example`.
+I/O packages (scanner, TUI, updater that shell out) stay race-tested without dragging the coverage average. Start from `templates/ai-standards.env.go.example` and keep `.ai-standards.env`, CI `COVER_PKGS` and Sonar coverage inclusions aligned.
+
+To raise coverage, extract pure functions (policy, CLI args, parsing) and unit-test them in gate packages. Do not:
+
+| Approach | Why not |
+|---|---|
+| `COVERAGE_EXCLUDE=…` one-shot on push | Hides real scope; diverges from CI |
+| `AI_STANDARDS_SKIP` without human ALLOW | Blocked by design |
+| Skipping unit tests and hoping CI covers it | Pre-push still runs race on `./...` |
+| `AI_STANDARDS_ALLOW_SKIP` in `.ai-standards.env` | Ignored: skip opt-in is global `standards.env` only |
 
 ## Property-based (rapid)
 ```go
@@ -98,7 +107,7 @@ sonar-scanner -Dsonar.projectKey=<PROJETO>-preview -Dsonar.qualitygate.wait=true
 
 ## Deepwork / pre-merge extras (Go)
 
-Generic deepwork ops: [ref/deepwork-ops.md](~/.config/ai-standards/ref/deepwork-ops.md).
+Generic deepwork ops: [ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md).
 Go-specific:
 
 ```bash

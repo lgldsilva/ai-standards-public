@@ -22,7 +22,7 @@
 #      never clobbered
 #   4. installs/refreshes .specify/extensions.yml (ai-standards gate hooks)
 #
-# See core/85-spec-driven.md (when to use SDD) and ref/95-spec-kit.md (how it works).
+# See ref/95-spec-kit.md (when to use SDD and how it works).
 set -uo pipefail
 
 AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"

@@ -1,0 +1,47 @@
+# Deepwork — multi-phase orchestration
+
+For multi-phase sessions and risky refactors where an orchestrator delegates to
+specialists. Roster names here are `agents/`: `implementer`, `reviewer`, `oracle`.
+OpenCode's `oh-my-opencode-slim` calls them `@fixer`, `@code-review`, `@oracle` and
+ships a `deepwork` skill; other harnesses have no such skill, so follow this page.
+
+## Roles
+
+The orchestrator plans, delegates, runs the smoke test and decides whether a phase is
+ready. A specialist implements; a different one reviews. Prompts describe behavior,
+not code: dictating code and then reviewing it turns review into rubber-stamping.
+
+```
+## Spec: <feature>
+Expected behavior: <prose>
+Contracts: <input/output, interfaces, NON-GOALS>
+Smoke test: <command that exercises the feature>
+Acceptance criteria: <measurable list>
+```
+
+## Rules
+
+1. **Every phase ends with an E2E smoke test** against the real binary/CLI/HTTP, defined in the spec before implementation.
+2. **Independent diff review** by an agent that did not implement the phase. Advance only on GO, or GO-WITH-FIX with the fixes applied.
+3. **Honest status**: `✅ tested` also requires rule 2 here; without it, at most `⚡ implemented`.
+4. **Cross-cutting review before merge**: trace one complete flow through every touched package, because each package can be right in isolation and broken together.
+5. **Review decisions become tracking**: every "do X, not Y" from `oracle`/`reviewer` goes in a progress file and is verified before the phase closes.
+
+## Flow
+
+1. Plan, then `oracle` review of the plan.
+2. Per phase: spec → implementation → smoke test run by the orchestrator → independent review → verify decisions → fix or advance.
+3. Cross-cutting flow test, close-out checklist, update status, merge.
+
+## Close-out checklist
+
+- **Real probe**: every new tool or surface is exercised by a real call, not only listed in `tools/list`.
+- **Debt**: scan for `TODO`, `FIXME`, `deferred`, `HACK`, `placeholder`, `no-op` outside tests and vendor. Each hit gets a `📐` progress entry and a plan.
+- **Inert stubs**: a function that is called but does nothing gives false confidence. Implement minimal behavior, or remove the call and mark `📐`.
+- **Dead code**: new functions and types need production callers, not only tests.
+- **Coverage on new packages** meets the floor before merge; Sonar on `main` is too late.
+- **Timeouts**: every network or database call has a deadline.
+- **Accidental binaries**: anything over 1 MB that is not a declared asset. Branches with binary or cleanup commits are squash-merged so the blobs never reach `main`.
+- **PR body mirrors progress**: if progress says `📐`, the PR must not say `✅`.
+- **CI picked up the push**: confirm within ~5 minutes through the API and `git ls-remote`.
+- **Parallelism**: at most 2–3 implementers on one package or overlapping files; real parallelism is across disjoint packages.

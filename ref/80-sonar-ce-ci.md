@@ -53,8 +53,8 @@ This copies:
 
 - `~/.config/ai-standards/scripts/sonar/sonar-ephemeral.sh`
 - `~/.config/ai-standards/scripts/sonar/publish-sonar-pr-artifacts.sh`
-- `~/.config/ai-standards/scripts/sonar/VERSION` (provenance / ai-standards commit)
-- compatibility wrappers at `~/.config/ai-standards/scripts/sonar-ephemeral.sh` and `~/.config/ai-standards/scripts/post-sonar-pr-comment.sh`
+- `scripts/sonar/VERSION` (provenance / ai-standards commit)
+- compatibility wrappers at `scripts/sonar-ephemeral.sh` and `scripts/post-sonar-pr-comment.sh`
 
 Then incorporate the snippet:
 

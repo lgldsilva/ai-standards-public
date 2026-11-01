@@ -461,5 +461,4 @@ server for rollback.
 ## 9. Related
 
 - Agent protocol: [core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md)
-- ZCode MCP stream issue: [ref/85-aimemory-zcode-mcp.md](~/.config/ai-standards/ref/85-aimemory-zcode-mcp.md)
 - Upstream: <https://github.com/akitaonrails/ai-memory/tree/main/docs>
