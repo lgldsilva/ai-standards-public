@@ -12,7 +12,7 @@ removes no gate. Invoked by `.specify/extensions.yml`, installed by
 **Argument** (`$ARGUMENTS`): `plan` | `tasks` | `implement`. Empty ⇒ infer from
 the repository state (see §4). Anything else ⇒ run all three.
 
-Normative background: [core/85-spec-driven.md](~/.config/ai-standards/core/85-spec-driven.md).
+Normative background: [ref/95-spec-kit.md](~/.config/ai-standards/ref/95-spec-kit.md).
 
 ---
 
@@ -73,7 +73,7 @@ Then check, and state the result plainly:
 | Check | Rule |
 |---|---|
 | Every bug in scope has a **failing** test first | [50-testes.md](~/.config/ai-standards/core/50-testes.md) — no red, no proof |
-| `plan.md` describes behavior, not line-by-line code | [90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) |
+| `plan.md` describes behavior, not line-by-line code | [ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) |
 | Review will come from someone who did not implement | §80.3 — otherwise declare the self-review and its risk |
 | Coverage floor ≥ 90% is achievable for the touched packages | [50-testes.md](~/.config/ai-standards/core/50-testes.md) |
 

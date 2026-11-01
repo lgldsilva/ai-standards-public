@@ -89,7 +89,6 @@ fi
 
 echo; echo "Optional token tools:"
 command -v rtk     >/dev/null 2>&1 && ok "rtk present" || warn "rtk missing (optional — github.com/rtk-ai/rtk)"
-command -v caveman >/dev/null 2>&1 && ok "caveman present" || warn "caveman missing (optional — github.com/juliusbrussee/caveman)"
 
 echo; echo "Quality gates (standards.env):"
 if [ -f "$AIS_HOME/standards.env" ]; then

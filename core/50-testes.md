@@ -3,23 +3,15 @@
 Every business logic needs tests. The concrete commands per language are in the
 [stacks/](~/.config/ai-standards/stacks) appendices.
 
-## Test pyramid
-```
-        ╱ E2E ╲          few, expensive, real end-to-end flow
-      ╱─────────╲
-    ╱ Integration  ╲     real modules together (DB, HTTP, queue)
-  ╱─────────────────╲
- ╱    Unit (base)    ╲   many, fast, isolated
-```
-- **Unit:** fast, no I/O, isolate a single unit. The bulk of the suite.
-- **Integration:** real components communicating (database in container, real HTTP, etc.).
-- **E2E:** the system as the user sees it. Few, covering the critical paths.
+Complete pyramid: unit, integration against real components, few E2E on the critical paths.
 
 ## Required types for business logic
 - **Mutation testing:** introduces defects in the code and requires tests to catch them.
   Measures test *quality*, not just coverage. Mutation score target agreed upon per project.
 - **Property-based (PBT):** validates properties over randomly generated inputs
   (invariants, idempotence, round-trip serialization) instead of just specific examples.
+
+The global hooks do **not** run these two: they are enforced by the project's CI and review.
 
 ## Minimum coverage
 - **≥ 90%** **line and branch** coverage (configurable via `COVERAGE_MIN`, default 90).

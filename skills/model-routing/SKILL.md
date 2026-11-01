@@ -4,12 +4,13 @@ description: >-
   Use when deciding whether to handle a task directly or delegate it to a
   subagent, and which one — lookups vs. design decisions vs. implementation
   vs. code review vs. security vs. ops. Applies to any task where cost/speed
-  matters; routes across the ai-standards agent roster synced to every harness.
+  matters; routes across the ai-standards agent roster.
+disable-model-invocation: true
 ---
 
 # Model routing
 
-The ai-standards agent roster (`~/.config/ai-standards/agents/`) is synced by `bin/sync-agents.sh` into every harness (`~/.claude/agents/`, `~/.config/opencode/agents/`, `~/.pi/agent/agents/`). Each agent's `description` frontmatter field carries the actual trigger conditions — read it; it is the source of truth, not this table. Model tier is decided by the harness, not here: pick the right *agent* and let the harness pick the model.
+The ai-standards agent roster (`~/.config/ai-standards/agents/`) is synced by `bin/sync-agents.sh` to `~/.config/opencode/agents/` and `~/.pi/agent/agents/` in full, and to `~/.claude/agents/` as a subset (`devops`, `git-ops`, `librarian`, `security`, `tester`; there, use the built-in `Explore`, `Plan`, `general-purpose` and `/code-review` for the rest). Each agent's `description` frontmatter field carries the actual trigger conditions — read it; it is the source of truth, not this table. Pick the right *agent*; the model tier comes from the harness config (Claude: `CLAUDE_MODEL_BY_AGENT` in `scripts/opencode-agent-transform.py`).
 
 ## Decision table
 
@@ -34,5 +35,5 @@ Some harnesses ship extra specialists of their own (e.g. Codex `designer`/`obser
 - `explorer` (codebase lookups) and `librarian` (external/internet lookups) are the two cheap lookups — don't send an external-docs question to `explorer` or a codebase question to `librarian`.
 - Don't parallelize writers with overlapping file ownership. One owner per lane, and every delegated task spells out: objective, scope or paths, constraints, allowed edits, expected output, validation, and explicit non-goals. Keep raw logs and bulk exploration in subagent threads; return concise evidence to the main thread.
 - If a task shape routes wrong repeatedly, fix the agent's `description` (or this table) rather than special-casing it in conversation — the routing criterion lives in one place.
-- For large multi-phase, high-risk work where these agents must be orchestrated together with review gates, see the `deepwork` skill instead of routing task-by-task.
+- For large multi-phase, high-risk work where these agents must be orchestrated together with review gates, see [ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) instead of routing task-by-task.
 - For a single contested decision where one opinion risks anchoring on the wrong framing, see the `council` skill — but only when the cost of being wrong is high or the user explicitly asked for multiple opinions; council is not a routing shortcut.

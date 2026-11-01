@@ -43,7 +43,7 @@ echo "$out" | grep -q 'agent:broken → claude transform FAILED' \
   || fail "sync não relatou o transform quebrado"
 [ "$(cat "$FAKE/home/.claude/agents/broken.md")" = "conteúdo anterior" ] \
   || fail "sync sobrescreveu o destino com saída de transform quebrado"
-[ -s "$FAKE/home/.claude/agents/oracle.md" ] || fail "agent válido não foi gerado"
+[ -s "$FAKE/home/.claude/agents/devops.md" ] || fail "agent válido não foi gerado"
 
 # Régua horizontal no corpo não é confundida com delimitador.
 printf -- '---\ndescription: ok\n---\n\ntexto\n\n----\n' > "$FAKE/hr.md"

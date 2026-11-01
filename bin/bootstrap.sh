@@ -41,6 +41,6 @@ cat <<EOF
 ✅ bootstrap complete.
 Optional next steps:
   • Edit $AIS_HOME/standards.env with the actual hosts.
-  • Optional token tools: see ref/20-tokens.md (RTK, caveman).
+  • Optional token tools: see ref/20-tokens.md (RTK).
   • Reschedule/stop pull:  bin/install-schedule.sh <min>   |   bin/install-schedule.sh off
 EOF

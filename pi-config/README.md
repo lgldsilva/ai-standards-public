@@ -8,7 +8,7 @@
 | Arquivo | Papel | Instalação |
 |---|---|---|
 | `EXTENSIONS.md` | Inventário/plano de remoção das extensões e equivalências do catálogo | symlink → `~/.pi/agent/EXTENSIONS.md` (2 hosts) |
-| `settings.json` | Settings do pi (packages, compaction, tema) | **snapshot do desktop**; o Mac mantém `settings.json` **local** (ver "Campos por host") |
+| `settings.json` | Settings do pi (packages, compaction, tema) | **snapshot de referência**; todo host mantém `~/.pi/agent/settings.json` **local**, nunca symlink: o pi grava nele em runtime e sujaria o repo (ver "Campos por host") |
 | `presets.json` | Presets (`/preset`, `--preset`, Ctrl+Shift+U) | symlink → `~/.pi/agent/presets.json` (2 hosts) |
 
 As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlink).
@@ -25,7 +25,7 @@ As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlin
 
 ## Campos por host em `settings.json` (não sincronizar às cegas)
 
-| Campo | `macbookpro` | `x570aorusultra` (desktop) | `homelab` (homeserver) |
+| Campo | `macbookpro` | `cachy-x570` (desktop) | `homelab` (homeserver) |
 |---|---|---|---|
 | `instructions` | `@/Users/tester/.config/ai-standards/AGENTS.md` | `@/home/owner/.config/ai-standards/AGENTS.md` | `@/home/owner/.config/ai-standards/AGENTS.md` |
 | `defaultProvider`/`defaultModel` | `zai` / `glm-5.3` (igual ao desktop desde 28/09/2026) | `zai` / `glm-5.3` | `zai` / `glm-5.3` |
@@ -33,10 +33,10 @@ As extensões de código vivem em `../pi-extensions/` (mesma mecânica de symlin
 | `defaultProjectTrust` | `ask` | `always` | `ask` |
 | pacotes npm | pins antigos (mcp-adapter 2.26, web-access 0.23, lens 4.0.1, context-view 0.4.2, + `pi-subagents@0.50.0` intencional) | pins novos (mcp-adapter 3.1.0 etc.) | pins antigos, iguais aos do Mac (atualização pendente) |
 
-Como o `settings.json` do Mac e do homelab é arquivo **local**, mudanças comuns
+Como o `settings.json` de cada host é arquivo **local**, mudanças comuns
 (compaction, packages) precisam ser replicadas à mão neles — feito em 28/09/2026
 (bloco `compaction.modelOverrides` injetado nos dois). Se um dia os campos
-por-host convergirem, vale symlinkar o arquivo e deletar esta tabela.
+por-host convergirem, ainda assim não symlinke: o pi reescreve o arquivo em runtime.
 
 ## Diferenças intencionais vs upstream dos exemplos do pi
 

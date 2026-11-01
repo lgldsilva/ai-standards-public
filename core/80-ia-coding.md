@@ -1,15 +1,5 @@
 # 80 — AI-Assisted Coding Protocol
 
-## 1. Unavailable Resources and APIs
-
-When identifying that a library, API or dependency is not available:
-
-1. **Consult official documentation** and trusted sources to verify the existence
-   of the resource or viable alternatives.
-2. **Present alternatives** — never apply automatic or invented solutions
-   (hallucinations). Describe the problem and the options for the user to decide.
-3. **Get prior approval** before applying any solution.
-
 ## 2. Pre-Completion Checklist
 
 Before closing a coding task, the agent MUST:
@@ -48,7 +38,7 @@ must be done by another agent (or shift, or human) who has no
 stake in approving it.
 
 In orchestrated sessions (deepwork), this is mandatory — see
-[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) Rule 2. In simple sessions, if the agent implemented,
+[ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) rule 2. In simple sessions, if the agent implemented,
 it **explicitly declares** that the review is self-review and what risks that
 entails (e.g., "I had no independent review; I recommend human review before merge").
 
@@ -77,7 +67,7 @@ use these three levels (**canonical general definition**):
 | 📐 sketch / partial | Stub, no-op, "deferred", plumbing without activation | Types/interfaces only, or incomplete behavior |
 
 Deepwork sessions **add** independent review on top of ✅ — see
-[90-deepwork.md](~/.config/ai-standards/core/90-deepwork.md) Rule 3.
+[ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) rule 3.
 
 Overestimating scope breaks trust. If a feature is partial, say partial.
 If it's a stub, say stub. The user decides whether to accept the partial or require the complete.

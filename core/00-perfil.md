@@ -9,9 +9,8 @@ Shared view across all agents. (Dynamic memory lives in ai-memory; see [10-memor
 - **Language:** split by audience — see [Communication](#communication) below.
 
 ## Development Setup
-- **Main machine:** macbook-pro (macOS) · shell **zsh** + Powerlevel10k · terminal **Alacritty**
+- **Machines:** macbook-pro (macOS, projects in `/Volumes/projects/Projetos/`) and desktop `cachy-x570` (CachyOS, niri). Both use **zsh**.
 - **Editors:** VS Code (+ GitHub Copilot Chat) and agent CLIs
-- **Project volume:** `/Volumes/projects/Projetos/`
 - **Stacks:** **Java/Spring Boot**, **Go**, **React/Next.js**
 
 ## Infrastructure

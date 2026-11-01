@@ -684,15 +684,37 @@ else skip "Cursor not present"; fi
 
 remove_legacy_expanded_agents
 
-# ── RTK quick-reference (templates/RTK.md → each agent home) ────────────────
-# Claude Code / Codex consume it via "@RTK.md" imports from their instruction
-# files; other agents (zcode) get a plain file the model can read on demand.
-RTK_TEMPLATE="$AIS_HOME/templates/RTK.md"
-if [ -f "$RTK_TEMPLATE" ]; then
+# ── Legacy RTK quick-reference cleanup ──────────────────────────────────────
+# RTK.md was imported into every session with nothing an agent acts on: the hook
+# is transparent and filtered output says how to see the rest. Remove the import
+# lines (`rtk init` and earlier syncs wrote them) and generated copies, recognised
+# by their title. Symlinked instruction files point at the source: never edit them.
+remove_legacy_rtk() {
+  local agent_home file
   for agent_home in "$HOME/.claude" "$HOME/.codex" "$HOME/.zcode" "$HOME/.grok" "$HOME/.qwen" "$HOME/.kimi" "$HOME/.kimi-code" "$HOME/.kilo"; do
-    [ -d "$agent_home" ] && deploy_generated "$agent_home/RTK.md" "$(basename "$agent_home")/RTK.md" < "$RTK_TEMPLATE"
+    [ -d "$agent_home" ] || continue
+    for file in "$agent_home/CLAUDE.md" "$agent_home/AGENTS.md"; do
+      [ -f "$file" ] && [ ! -L "$file" ] || continue
+      grep -qE '^@.*RTK\.md[[:space:]]*$' "$file" || continue
+      case "$MODE" in
+        check) chg "$file still imports RTK.md" ;;
+        dry)   chg "$file (dry-run): would drop the RTK.md import" ;;
+        apply)
+          local tmp; tmp="$(mktemp)"
+          grep -vE '^@.*RTK\.md[[:space:]]*$' "$file" > "$tmp"; cat "$tmp" > "$file"; rm -f "$tmp"
+          chg "$file: dropped the RTK.md import" ;;
+      esac
+    done
+    file="$agent_home/RTK.md"
+    [ -f "$file" ] && [ "$(head -n 1 "$file")" = "# RTK - Rust Token Killer" ] || continue
+    case "$MODE" in
+      check) chg "$file is a legacy generated copy" ;;
+      dry)   chg "$file (dry-run): would remove" ;;
+      apply) rm -f "$file" && chg "removed legacy $file" ;;
+    esac
   done
-fi
+}
+remove_legacy_rtk
 
 [ -d "$HOME/.cagent" ] && skip "cagent: store-based (manual)"
 
@@ -1001,6 +1023,29 @@ sync_managed_skills() {
 }
 sync_managed_skills
 
+# Roster agents Claude Code does not get: Explore, Plan, general-purpose and
+# /code-review already cover them, and two near-identical entries make routing worse.
+CLAUDE_AGENT_SKIP="explorer implementer oracle reviewer"
+claude_agent_skipped() {
+  case " $CLAUDE_AGENT_SKIP " in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+
+# Removes an earlier deploy of a skipped agent, but only an unmodified one: a
+# customized copy belongs to the user. Args: TRANSFORMER SRC DEST NAME
+remove_skipped_claude_agent() {
+  local transformer="$1" src="$2" dest="$3" name="$4"
+  [ -f "$dest" ] || return 0
+  if [ "$(python3 "$transformer" --target claude "$src" 2>/dev/null)" != "$(cat "$dest")" ]; then
+    skip "agent:$name → claude skipped by the roster, customized copy kept"
+    return 0
+  fi
+  case "$MODE" in
+    check) chg "agent:$name → claude no longer deployed: needs removal" ;;
+    dry)   chg "agent:$name → claude (dry-run): would remove" ;;
+    apply) rm -f "$dest" && chg "agent:$name → claude removed" ;;
+  esac
+}
+
 # ── Managed agents (subagents): single source $AIS_HOME/agents/<name>.md ──
 # opencode reads the canonical format directly (symlink, same as skills).
 # pi and Claude Code need a frontmatter transform (scripts/opencode-agent-transform.py):
@@ -1056,7 +1101,12 @@ sync_managed_agents() {
     fi
     [ $can_transform -eq 1 ] || continue
     [ $has_pi -eq 1 ] && deploy_transformed_agent "$transformer" pi "$f" "$pi_agents/$name.md" "agent:$name → pi"
-    [ $has_cl -eq 1 ] && deploy_transformed_agent "$transformer" claude "$f" "$claude_agents/$name.md" "agent:$name → claude"
+    [ $has_cl -eq 1 ] || continue
+    if claude_agent_skipped "$name"; then
+      remove_skipped_claude_agent "$transformer" "$f" "$claude_agents/$name.md" "$name"
+    else
+      deploy_transformed_agent "$transformer" claude "$f" "$claude_agents/$name.md" "agent:$name → claude"
+    fi
   done
 
   # Backups from previous syncs sit next to the agents and get indexed as

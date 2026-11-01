@@ -45,12 +45,6 @@ points at this tree.
 Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
 **not** overwritten unless you add a same-named directory under this `skills/`.
 
-semidx's own skills (`semantic-search`, `auto-index`, `code-intel`,
-`impact-before-refactor`, `semantic-graph`, `workspace-agent`) are **not** kept
-here. semidx is **archived** and is not used. Do **not** run `semidx skills install`.
-The old guide is historical only:
-[ref/90-semidx.md](~/.config/ai-standards/ref/90-semidx.md).
-
 ## Adding a skill
 
 1. Create `skills/<kebab-name>/SKILL.md` with YAML frontmatter (`name`, `description`).

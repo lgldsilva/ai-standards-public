@@ -27,9 +27,9 @@ Targets
                 allow-list of shell COMMANDS. That per-command RBAC has no Claude
                 equivalent and is deliberately not faked.
     color       opencode's semantic names mapped onto Claude's palette
-    model       omitted on purpose: the pinned opencode model
-                (``openai/gpt-5.6-terra``) is not a Claude model id, so the
-                subagent inherits the session model instead of failing to load.
+    model       taken from CLAUDE_MODEL_BY_AGENT, never from the frontmatter: a
+                pinned opencode model (``openai/gpt-5.6-terra``) is not a Claude
+                model id. Agents not listed inherit the session model.
     DISCARDED:  mode, variant, temperature, permission.bash
 
 In both cases the body is preserved byte for byte — it is already a complete
@@ -68,6 +68,16 @@ MODEL_ALLOW: set[str] = set()
 # the mutating tools.
 CLAUDE_TOOLS_BASE = ["Glob", "Grep", "Read", "Bash"]
 CLAUDE_TOOLS_EDIT = ["Edit", "Write"]
+
+# Claude model tier per agent. Without one a subagent inherits the session model,
+# so a lookup agent would run on Opus. Judgment-heavy agents stay out of this map
+# on purpose and inherit.
+CLAUDE_MODEL_BY_AGENT = {
+    "librarian": "haiku",
+    "devops": "sonnet",
+    "git-ops": "sonnet",
+    "tester": "sonnet",
+}
 
 # opencode uses semantic colour names; Claude expects palette names.
 # Anything unmapped is dropped rather than guessed.
@@ -209,6 +219,9 @@ def _to_claude(fm: dict, name: str, description: str, body: str) -> str:
         ("description", description),
         ("tools", ", ".join(tools)),
     ]
+    model = CLAUDE_MODEL_BY_AGENT.get(name)
+    if model:
+        fields.append(("model", model))
     color = CLAUDE_COLOR_MAP.get(str(fm.get("color", "")).strip().lower())
     if color:
         fields.append(("color", color))
