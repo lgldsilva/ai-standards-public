@@ -603,14 +603,33 @@ step_6_sync_pi() {
   fi
 
   # 6d. settings.json with Local→Remote path rewrite (like kilo.jsonc in step 3b).
-  info "Syncing pi settings.json (with path rewrite)..."
+  # Selective merge: settings.json is a local file on every host (pi-config/README.md),
+  # so per-host fields stay; a missing or invalid remote just takes the source.
+  info "Syncing pi settings.json (path rewrite + per-host fields kept)..."
   if [[ -f "$LOCAL_HOME/.pi/agent/settings.json" ]]; then
     if ! $DRY_RUN; then
-      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.pi/agent/settings.json" | \
-        ssh "$REMOTE_HOST" "cat > '$remote_pi/settings.json'"
-      log "pi settings.json synced with path rewrite"
+      local merge_py6d="$LOCAL_HOME/.config/ai-standards/scripts/merge-config-union.py"
+      local pi_settings_remote="$remote_pi/settings.json"
+      local tmp_l6d tmp_r6d tmp_m6d merge_out6d
+      tmp_l6d=$(mktemp); tmp_r6d=$(mktemp); tmp_m6d=$(mktemp)
+      sed "s|$LOCAL_HOME|$REMOTE_HOME|g" "$LOCAL_HOME/.pi/agent/settings.json" > "$tmp_l6d"
+      ssh "$REMOTE_HOST" "cat '$pi_settings_remote'" > "$tmp_r6d" 2>/dev/null || true
+      if command -v python3 >/dev/null 2>&1 && [[ -f "$merge_py6d" ]]; then
+        if merge_out6d=$(python3 "$merge_py6d" --keys "" \
+             --keep-remote defaultProvider,defaultModel,defaultThinkingLevel,defaultProjectTrust,packages,deviceId,lastChangelogVersion \
+             "$tmp_l6d" "$tmp_r6d" "$tmp_m6d"); then
+          info "merge: $merge_out6d"
+          ssh "$REMOTE_HOST" "cat > '$pi_settings_remote.tmp' && mv '$pi_settings_remote.tmp' '$pi_settings_remote'" < "$tmp_m6d"
+          log "pi settings.json merged + synced (per-host fields preserved)"
+        else
+          err "pi settings.json merge failed — remote left untouched"
+        fi
+      else
+        warn "python3 or merge-config-union.py missing — settings.json left untouched on remote"
+      fi
+      rm -f "$tmp_l6d" "$tmp_r6d" "$tmp_m6d"
     else
-      warn "[DRY-RUN] pi settings.json with path rewrite"
+      warn "[DRY-RUN] pi settings.json selective merge"
     fi
   fi
 

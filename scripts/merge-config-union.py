@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """merge-config-union.py — merge JSON configs preserving host-only entries.
 
-Usage: merge-config-union.py [--keys k1,k2] [--arrays a1,a2] LOCAL REMOTE OUT
+Usage: merge-config-union.py [--keys k1,k2] [--arrays a1,a2] [--keep-remote k1,k2] LOCAL REMOTE OUT
 
 Semantics: LOCAL is the sync source (canonical) and wins on every key, EXCEPT:
   - keys in --keys (default: "providers"): shallow union at that top-level key —
@@ -9,6 +9,8 @@ Semantics: LOCAL is the sync source (canonical) and wins on every key, EXCEPT:
     LOCAL entry wins wholesale.
   - keys in --arrays (default: none): list union with dedupe by canonical JSON —
     REMOTE elements missing from LOCAL are appended.
+  - keys in --keep-remote (default: none): per-host values. REMOTE wins wholesale
+    when it has the key; otherwise LOCAL's value stands.
 
 If REMOTE is missing or invalid JSON, the result is LOCAL verbatim (plain sync).
 LOCAL must be valid JSON (exit 2 otherwise — never push a broken source).
@@ -48,6 +50,8 @@ def main():
                     help="top-level dict keys to union (default: providers)")
     ap.add_argument("--arrays", default="",
                     help="top-level list keys to union (comma-separated)")
+    ap.add_argument("--keep-remote", default="",
+                    help="top-level keys whose REMOTE value wins (comma-separated)")
     ap.add_argument("local")
     ap.add_argument("remote")
     ap.add_argument("out")
@@ -90,6 +94,11 @@ def main():
                 seen.add(sig)
                 kept_arrays += 1
         merged[key] = result
+
+    for key in (k for k in args.keep_remote.split(",") if k):
+        if key in remote:
+            merged[key] = remote[key]
+            kept_keys.append(key)
 
     try:
         with open(args.out, "w", encoding="utf-8") as f:

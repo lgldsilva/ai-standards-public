@@ -95,8 +95,10 @@ git push
 `AI_STANDARDS_SKIP_REASON` without **explicit user order in the current session prompt**.
 If a gate fails: fix the root cause, or stop and ask — never silent bypass.
 
-In Claude Code this is enforced: [agent-hooks/guard-hook-bypass.py](~/.config/ai-standards/agent-hooks/guard-hook-bypass.py)
-(wired into `~/.claude/settings.json` by `sync-agents.sh`) turns `AI_STANDARDS_SKIP*=`,
-`--no-verify`, `git commit -n`, `core.hooksPath` overrides and enabling `AI_STANDARDS_ALLOW_SKIP`
-in `standards.env` into a permission prompt, even in auto mode.
+[agent-hooks/guard-hook-bypass.py](~/.config/ai-standards/agent-hooks/guard-hook-bypass.py),
+wired by `sync-agents.sh`, catches `AI_STANDARDS_SKIP*=`, `--no-verify`, `git commit -n`,
+`core.hooksPath` overrides and enabling `AI_STANDARDS_ALLOW_SKIP` in `standards.env`. Claude Code
+turns them into a permission prompt, even in auto mode; Codex, Gemini CLI and Cursor block them.
+OpenCode, pi and the other harnesses have no guard: there the git hooks and the Gitea branch
+protection on `main` are the barrier.
 See [80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md).

@@ -20,13 +20,16 @@ Here, **you edit in one place** and it propagates to all.
 > Editing those copies is wasted work — the next sync overwrites them.
 >
 > **Agent Skills** live under [`skills/`](~/.config/ai-standards/skills/) (e.g. `gitea-pr`, `homelab-cicd`).
-> `sync-agents.sh` symlinks them into `~/.claude/skills/`, `~/.agents/skills/`,
-> `~/.grok/skills/`, `~/.codex/skills/`, `~/.copilot/skills/` and
-> `~/.config/opencode/skills/` and `~/.zcode/skills/` (only where the harness exists; Crush reads
-> `~/.agents/skills/`). OpenCode also reads `~/.claude/skills/` and
-> `~/.agents/skills/`, so each skill goes to only one of its roots: with Claude
-> installed that is `~/.claude/skills/` (the only root Claude reads), otherwise
-> `~/.config/opencode/skills/`. **Do not** keep isolated skill trees under the agent homes.
+> `sync-agents.sh` symlinks them into `~/.claude/skills/`, `~/.grok/skills/`,
+> `~/.codex/skills/`, `~/.copilot/skills/`, `~/.zcode/skills/`, `~/.pi/agent/skills/`,
+> `~/.kimi-code/skills/` and `~/.config/crush/skills/` (only where the harness exists).
+> OpenCode, pi and Crush also read other roots, so each skill goes to only one of them:
+> OpenCode uses `~/.claude/skills/` when Claude is installed, and `~/.agents/skills/`
+> gets no managed link when any of the three is present. **Do not** keep isolated skill
+> trees under the agent homes.
+>
+> **Manual-only skills** carry both switches: `disable-model-invocation: true` in
+> `SKILL.md` (Claude) and `allow_implicit_invocation: false` in `agents/openai.yaml` (Codex).
 
 ### AGENTS.md budget
 
@@ -118,8 +121,10 @@ optional tools and gates configured.
 | Kilo | `~/.config/kilo/kilo.jsonc` | — | `instructions: [source]` |
 | pi | `~/.pi/agent/settings.json` | — | `instructions: "@source"` |
 | Cursor | `~/.cursor/rules/ai-standards.mdc` | — | generated `alwaysApply` rule |
-| Skills | 7 roots (see Golden rule) | — | **symlink** per skill → `skills/<name>` |
+| Skills | roots in the Golden rule | — | **symlink** per skill → `skills/<name>` |
 | Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`). Claude gets only `devops`, `git-ops`, `librarian`, `security`, `tester`, with a model tier |
+| Codex subagents | `~/.codex/agents/` | — | copy of `codex-agents/*.toml`, a roster of its own |
+| Bypass guard | Claude and Codex (JSON answer), Gemini and Cursor (exit 2) | — | `agent-hooks/guard-hook-bypass.py` wired by `sync-agents.sh` |
 | Statusline | Claude, Gemini (native), Antigravity, Copilot, Grok, Kimi, pi, Cursor, Codex (native), Qwen, OpenCode v2 | — | per-harness implementation and data-source docs — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
 | pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
