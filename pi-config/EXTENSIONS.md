@@ -85,7 +85,7 @@ git** — regenerar com o comando, nunca versionar.
 
 ## Diferenças por host (intencionais, não "sincronizar")
 
-| Item | `macbookpro` | `x570aorusultra` (desktop) | `homelab` (homeserver) |
+| Item | `macbookpro` | `cachy-x570` (desktop) | `homelab` (homeserver) |
 |---|---|---|---|
 | `subagent/` (fork local) | não tem — usa o pacote `pi-subagents` | **removido** — agora `pi-subagent-manager` via `settings.json` → packages | não tem — usa o pacote `pi-subagents` |
 | extensões locais (arquivos reais) | `mac-system-theme.ts`, `herdr-agent-state.ts` | — | `herdr-agent-state.ts` (mac-system-theme/trigger-compact foram p/ backup: no-op/obsoletos no Linux) |
@@ -176,15 +176,13 @@ modelo novo com janela grande → incluir em `modelOverrides` com 20% da janela.
 
 **Versionado no repo `ai-standards`** (Gitea: `owner/ai-standards`):
 extensões em `pi-extensions/` e config em `pi-config/` — ver
-`pi-config/README.md`. Em cada host, `~/.pi/agent/extensions/*` e os 4 arquivos
-de `pi-config/` são **symlinks** para o checkout do repo; editar é commitar.
+`pi-config/README.md`. Em cada host, `~/.pi/agent/extensions/*`, `EXTENSIONS.md` e
+`presets.json` são **symlinks** para o checkout do repo; editar é commitar.
 
 - Fluxo: editar → branch → PR no Gitea → merge → `git pull` nas máquinas.
-- **Layout por host (convertido em 28/09/2026):** no desktop os 4 arquivos de
-  `pi-config/` são symlinks; no Mac e no homelab só `EXTENSIONS.md` e `presets.json`
-  são symlinks — o `settings.json` deles é **arquivo
-  local** (campos por-host) que recebe à mão os blocos comuns (compaction,
-  packages). Estado por host em `pi-config/README.md`.
+- **`settings.json` é arquivo local em todo host** (campos por-host, e o pi grava nele em
+  runtime), e recebe à mão os blocos comuns (compaction, packages). O versionado é só
+  snapshot de referência. Estado por host em `pi-config/README.md`.
 - **Nunca versionar** `auth.json`, `models.json` (tem apiKey), `models-store.json`,
   `mcp.json` (tokens), sessões, nem `ai-memory-pi.ts` (gerado).
 - Instalação em host novo: clone do repo em `~/.config/ai-standards`, depois os
