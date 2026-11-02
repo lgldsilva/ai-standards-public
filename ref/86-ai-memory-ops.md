@@ -303,6 +303,31 @@ Codex on each machine still needs one interactive `/hooks` trust after the
 hook JSON changes. `ai-memory doctor` on the Mac (project `ai-standards`)
 completed and did not 504.
 
+### CachyOS client follow-up (2026-11-02)
+
+Desktop `cachy-x570` (`203.0.113.26`) was powered on and verified against
+the Pi server at `https://aimemory.example.com`. No installer
+was re-applied: existing wiring was verified working instead, and
+`ai-memory doctor` reported every recently-used harness captured.
+
+| Piece | Value |
+|---|---|
+| Client | `ai-memory` 3.3.1 (server 3.3.0, no skew) |
+| ai-jail | 2.14.0 (>= 2.13.1 target) |
+| ai-launcher | 1.1.3, `--doctor` clean; no `~/.local/share/ai-launcher/bin/ai-memory` layout on this host |
+| Server wiring gap | non-interactive shells had no `AI_MEMORY_SERVER_URL` and fell back to loopback, spooling 31 events; `~/.zshenv` now sources `<data-dir>/hook.env` and exports the URL |
+| Spool | `recover` delivered 29/31; 2 quarantined events await correlated-transcript backfill |
+| Pending | Codex `/hooks` trust still owed by the user on this machine |
+
+Agent wiring verified in place (ids, none refreshed): `zcode` (hooks + MCP in
+`~/.zcode/cli/config.json`), `claude-code` (`~/.claude/settings.json`),
+`codex` (hooks installed, untrusted), `opencode` (V2 2.2.5, MCP entry in
+`~/.config/opencode/opencode.json`), `pi`, `copilot-cli`
+(`~/.copilot/hooks/ai-memory.json`), `grok` (managed handoff rule), plus 6
+managed skills each under `~/.zcode/skills` and `~/.agents/skills` with the
+`ai-memory-managed` markers. `~/.zcode/AGENTS.md` carries no ai-memory
+routing block (optional; session-start injection already works).
+
 ## 4. Markers (`.ai-memory.toml`)
 
 Default without markers: `workspace=default`, `project=basename(cwd)` — which
