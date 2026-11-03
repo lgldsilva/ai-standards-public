@@ -111,20 +111,11 @@ not on `PATH` — `omp` installed via bun landed in `~/.cache/.bun/bin` (not on
 `PATH`); the fix was to re-run it as `omp-install.sh --binary`, which writes a
 self-updating native binary into `~/.local/bin`.
 
-### Where each vendor CLI actually lives (macbookpro)
+### Where each vendor CLI actually lives
 
-| Command | Canonical file | `~/.local/bin` entry |
-| --- | --- | --- |
-| `agy` | native build written by its bootstrapper | the binary itself (179 MB) |
-| `claude` | `~/.local/share/claude/versions/<ver>` (native updater) | symlink to current version |
-| `codex` | `~/.codex/packages/standalone/releases/<ver>/bin/codex` | symlink |
-| `cursor-agent` / `agent` | `~/.local/share/cursor-agent/versions/<ver>/cursor-agent` | symlink (both names) |
-| `devin` | `~/.local/share/devin/cli/_versions/…`, link created by installer | symlink |
-| `grok` | `~/.grok/downloads/<ver>` ← `~/.grok/bin/grok` | symlink to `~/.grok/bin/grok` |
-| `omp` | prebuilt binary (`install.sh --binary`) | the binary itself |
-| `opencode` | `~/.opencode/bin/opencode` | symlink |
-| `pi` | npm global (`~/.nvm/…/bin/pi`) | managed launcher (script, by design) |
-| `semidx` | `~/.local/bin/semidx` | the binary itself |
+The per-machine table (macbookpro) lives in ai-memory
+`default/private-infra` → `concepts/vendor-cli-locations-macbookpro.md`;
+update it there when a vendor changes its layout.
 
 Point `~/.local/bin` entries at the vendor's own update location rather than
 copying, so the product's self-updater keeps working. `claude` is the exception

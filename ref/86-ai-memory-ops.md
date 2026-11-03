@@ -8,7 +8,7 @@ this page is for install, health, and hygiene.
 
 | Piece | Value |
 |---|---|
-| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image `akitaonrails/ai-memory:3.3.0` (pinned in `~/deploy/ai-memory/docker-compose.yml`; `.env` does not set `AI_MEMORY_IMAGE`; bump deliberately, never `:latest`). Upgrade 2026-10-30. Off-volume backup `~/deploy/ai-memory/backups/ai-memory-pre-3.3.0-20261030.tar.gz` (1045223678 bytes, sha256 `61479ce9c5cd5d66b41ac11f4fb4a58455588f7c075e6e08de9134fa53350e7b`). The pre-3.0 archive `~/deploy/ai-memory/backups/ai-memory-pre-3.0-20261015-013057.tar.gz` stays; it restores 2.6, not 3.0 |
+| Server | Docker on `homeserver` (`203.0.113.100`), container `ai-memory`, image pinned in `~/deploy/ai-memory/docker-compose.yml` (`.env` does not set `AI_MEMORY_IMAGE`; bump deliberately, never `:latest`). Current version, rollback backups and checksums: ai-memory `default/private-infra` → `notes/ai-memory-deployment-history.md` |
 | Public MCP / web | `https://aimemory.example.com` (TLS via reverse proxy, cert valid externally) |
 | Direct HTTP API | `http://aimemory.example.com:49374` — **server loopback only**; NOT reachable from LAN clients (verified 2026-08). Remote clients use the https URL. |
 | Data volume | Docker volume `ai-memory-data` → `/data` (OKF v0.2 wiki, SQLite db, `backups/`) |
@@ -62,12 +62,10 @@ OKF typed-link counters, the write-queue backpressure (`spool.pending`, `spool.r
 and ingest counters (`ingest.accepted`, `dropped_by_policy`, `shed_saturated`,
 `shed_rate_limited`).
 
-CLI and server versions should stay close (pinned server image
-`akitaonrails/ai-memory:3.3.0` on homeserver; Mac and homeserver binaries under
-`~/.local/bin/ai-memory` from GitHub releases, both 3.3.0 as of 2026-10-30).
-Re-apply generated hooks, plugins, and global skills after an upgrade even
-when the major did not change — the 3.0 → 3.3 jump still needed a full
-re-apply. See §3d.
+Keep CLI and server on the same release. Current versions per host live in
+ai-memory `default/private-infra` → `notes/ai-memory-deployment-history.md`.
+Re-apply generated hooks, plugins, and global skills after any upgrade, even
+inside the same major (§3b).
 
 ## 3. Install / refresh wiring
 
@@ -150,200 +148,45 @@ Notes:
 - On the Pi, managed skills may already live under `~/.agents/skills/ai-memory-*`
   for the `owner` user — keep Mac and Pi refreshed after CLI upgrades.
 
-## 3b. v2.0 upgrade — OKF migration & new commands
+## 3b. Upgrade checklist
 
-The 2.0 migration to **OKF v0.2** is **backup-gated**: on the first 2.0 boot the
-server migrates the store and snapshots the pre-migration data to
-`/data/backups/ai-memory-backup-okf-v0.2-<YYYYMMDD-HHMMSS>.tar.gz` (in-container
-path — on the host this lives inside the `ai-memory-data` volume). The web home
-shows a migration banner while that archive exists; **deleting the archive (after
-verifying the migration) acknowledges it and clears the banner**.
+1. `ai-memory backup` (or the off-volume tarball of the data volume) and record
+   size + sha256 in the history page below.
+2. Pause the `check-aimemory-llm` cron: it force-recreates the container.
+3. Pin the new image tag in `docker-compose.yml`; never drift on `:latest`.
+   Majors may run forward-only migrations: keep the previous image and backup
+   for rollback into a **new** volume.
+4. `ai-memory upgrade` on each client refreshes the binary and staged hooks only.
+   Re-run `install-hooks --agent <X> --apply`, `install-mcp` and
+   `install-skills` for every agent, even inside the same major.
+   Run `ai-memory install-instructions` **only inside individual project repos**
+   that want the snippet — **never** in `~` (creates a duplicate `~/AGENTS.md`)
+   nor in `~/.config/ai-standards` (the global `AGENTS.md` keeps a short summary
+   pointing to `core/10-memoria.md` instead of the managed block).
+5. Verify `ai-memory status --json` (providers ok, spool draining,
+   0 pages missing embeddings), `docker exec ai-memory ai-memory llm-test --server`,
+   and that a SessionStart handoff still injects on Claude Code.
+6. Codex: run `/hooks` once per machine and trust the refreshed hooks.
+   Restart agents that load plugins/extensions (OpenCode, Pi, OMP, Muse).
+7. Re-enable the cron and append what happened to the history page.
 
-After a major upgrade:
+What changed in each upgrade (2.0 OKF migration, 3.0, 3.3.0, per-host wiring,
+rollback archives): ai-memory `default/private-infra` →
+`notes/ai-memory-deployment-history.md`. Agents without MCP:
+`ai-memory read-page --workspace default --project private-infra --path notes/ai-memory-deployment-history.md`.
 
-1. Pin/deploy `akitaonrails/ai-memory:2.0.0` (do not drift across majors on `:latest`).
-2. Re-run `ai-memory install-hooks --agent <X> --apply` for **every** agent, then
-   `ai-memory install-skills`. Run `ai-memory install-instructions` **only inside
-   individual project repos** that want the snippet — **never** in `~` (creates a
-   duplicate `~/AGENTS.md`) nor in `~/.config/ai-standards` (the global `AGENTS.md`
-   keeps a short summary pointing to `core/10-memoria.md` instead of the managed block).
-3. Verify `ai-memory status --json` (providers ok, spool draining) and that a
-   SessionStart handoff still injects on Claude Code.
+## 4. Markers (`.ai-memory.toml`) and scope
 
-New CLI surface in 2.0 (all confirmed against `ai-memory --help`):
+Default without markers: `workspace=default`, `project` from the repo remote
+(`repo-root` strategy baked into the hooks), else `basename(cwd)` — bare `$HOME`
+becomes the noisy `tester` project.
 
-| Command | Purpose |
-|---|---|
-| `export-okf --project <P> --to <file>.tar.gz` | Export one project's wiki as an OKF v0.2 bundle |
-| `user` / `api-key` | Multi-user attribution: human users, native `aim_` API credentials, deprecated 1.x compat tokens |
-| `reorg` | Retro-fit sessions/observations to per-cwd projects (dry-run first; pages marked `is_latest=false` regenerate per project) |
-| `move-session <UUID> --to <project>` | Move one session (or `--from-project` batch) with observations/handoffs/page in one transaction; dry-run without `--confirm` |
-| `purge-project --confirm` | Delete a project entirely (pages, sessions, observations, handoffs, embeddings, workstreams) |
-| `rename-project` / `move-project --confirm` | Rename within a workspace / true move (or merge) across workspaces |
-| `audit-contamination` | Read-only SQL report of likely cross-project contamination |
-| `setup-agent --to <dir>` | One-shot hook-bundle extraction + config snippet for docker hosts (no Rust toolchain) |
-| `uninstall` | Remove ai-memory wiring from all detected agents (dry-run unless `--apply`) |
-| `completions <bash\|zsh\|fish\|powershell\|elvish>` | Shell completions generated from the real command tree |
-| `auth login/logout/status` | Optional upstream LLM provider credentials |
-| `embed` | Backfill embeddings for latest pages (`--dry-run`, `--force`); watch `latest_pages_missing_embeddings` in `status` |
-
-MCP-side 2.0 additions: `as_of` time-travel on reads/query, `explain: true` score
-provenance, typed edges (`causes` / `fixes` / `contradicts`), handoffs single-use
-per owner with opt-in `shared: true`, and an opt-in cross-session managed workstream
-(`ai-memory run` / `show` / `continue` / `resume`) that adds the portable visible-event
-ledger on top of hook capture.
-
-MCP-side 2.4 additions: cross-project messaging (`memory_message_send` / `list` /
-`pop` / `cancel` + the `ai-memory-messaging` Agent Skill), `pin_first`,
-`include_superseded`, and opt-in `answer: true` + `reasoning` synthesis. Scope
-resolution now distinguishes **session-aware** clients (hook session id forwarded
-on MCP requests) from **static** clients (plain HTTP MCP — ZCode confirmed), which
-fall back to the server's shared slot and should pass `workspace` + `project`
-explicitly when precision matters.
-
-MCP and CLI-side 2.6 additions:
-- **Cross-project profile (`profile/`)**: shared user habits delivered as a fenced digest at session start. Commands: `ai-memory profile status | list | show | forget | review | rebuild | apply`. Scopes: `scope: "profile"` in `memory_write_page` / `memory_delete_page`. Opt out a repository via `[profile] contribute = false` / `consume = false` in `.ai-memory.toml`.
-- **`ai-memory-wikisync`**: read-only tool companion to mirror allowlisted wiki pages into project repositories.
-- **Prefix cache ordering**: consolidation prompts reordered for prefix-cache reuse in LLM providers.
-- **Agent session consolidation**: `memory_write_page` with `session_id` stamps `observation_generation`, preserving agent-consolidated pages without server background overwrite.
-- **Query intent routing**: Portuguese session recall phrases (`"última sessão"`, `"onde paramos ontem"`, `"decisão anterior"`).
-- **Project coordinate aliases & identity**: `.ai-memory.toml` `aliases = ["former-name"]` and `identity_style = "path" | "host_path"`.
-- **Copilot CLI support**: `install-hooks --agent copilot-cli` and `install-mcp --client copilot-cli`.
-- **Claude Code project hooks**: `install-hooks --agent claude-code --scope project`.
-- **`[handoff].create_on_session_end`**: server configuration to control automatic handoff creation.
-
-## 3c. v3.0 upgrade (2026-10-15)
-
-Upgraded in place: Docker server + native CLI on **homeserver** and the
-native CLI on the **Mac** (server 3.0.0 = CLI 3.0.0). Rollback is only via
-the pre-3.0 backup
-`~/deploy/ai-memory/backups/ai-memory-pre-3.0-20261015-013057.tar.gz`
-(migrations V77–V80 are forward-only; restore it with a 2.6.3 binary).
-
-Behavior changes that matter here:
-- `memory_query` and scoped `/api/v1/search` now use the **hybrid ranker**
-  with the **observation stream on by default**. Opt-out:
-  `[retrieval] observation_stream = false`.
-- The 1.x token commands (`user add|expire|revive|rotate-token`) and their
-  admin endpoints are removed (not used in this homelab; old tokens keep
-  working as `legacy-user-token` API keys, managed with `api-key`).
-- `doctor` gained capture-coverage per project, Codex hook-trust and spool
-  checks; `status`/`doctor` print the auth posture.
-- Web UI: `/web/health` (root-only), page history/diff, session replay.
-- New harness support: muse, droid, copilot CLI; Claude Code / Codex
-  marketplace plugins exist (not adopted here).
-- Known issue: `doctor`/`backfill` on 3.0.0 is slow on very large projects
-  (`GET /admin/sessions/by-agent` can 504 through the proxy); fixed upstream
-  after 3.0.0 (#1257). Workaround: run it inside the container.
-
-Wiring refreshed (idempotent) — homeserver:
-claude-code, codex, cursor, gemini-cli, antigravity-cli, command-code, grok,
-devin, kimi-code, opencode2, pi, zcode + **copilot-cli** (new; hooks bundle
-extracted from the release `ai-memory-hooks.tar.gz`), global skills
-(`install-skills --scope global --agent both` and `--agent grok`).
-Mac: same list + **omp** + **muse** (hooks + `install-mcp --client muse`,
-mcp-bridge stdio entry).
-
-Pending on each host when its agents restart:
-- Codex: run `/hooks` once and trust the refreshed hooks, else sessions are
-  not captured.
-- Restart agents to load refreshed plugins/extensions (OpenCode, Pi, OMP,
-  Muse; ZCode hooks load at start).
-
-Ops notes:
-- Pause the `check-aimemory-llm` cron during any future upgrade window (it
-  force-recreates the container) and re-enable it after
-  `./switch-llm.sh status` confirms `llm-test` + `status --json` on the new
-  binary. `check-docker` may send one transient Telegram alert on the recreate.
-
-## 3d. v3.3.0 upgrade (2026-10-30)
-
-In-place upgrade of the homeserver container and of the native clients on
-the Mac and on homeserver. CachyOS (`203.0.113.26`) was powered off and was
-not upgraded. Rollback of this generation is the 3.3.0 backup below plus the
-`akitaonrails/ai-memory:3.0.0` image restored into a new volume. Do not point
-the 3.0.0 image at a volume already migrated to 3.3. The pre-3.0 tarball
-remains the rollback to 2.6 only.
-
-| Piece | Value |
-|---|---|
-| Server image | `akitaonrails/ai-memory:3.3.0` (compose default; no `AI_MEMORY_IMAGE` in `.env`) |
-| Healthcheck | `start_period: 120s`, `timeout: 20s`, `interval: 30s`, `retries: 3` |
-| Memory limit | `512m` after the first boot (first boot used `2g`; RSS settled near 45MiB) |
-| CPU limit | `0.5` (unchanged) |
-| Command | `serve --transport http --bind 0.0.0.0:49374 --enable-web` (stateless HTTP; no `--http-stateful`) |
-| Container probe | `docker exec ai-memory ai-memory llm-test --server` (not a client-side `llm-test`) |
-| Mac client | `~/.local/bin/ai-memory` 3.3.0 |
-| Homeserver client | `~/.local/bin/ai-memory` 3.3.0 |
-| ai-jail | 2.13.1 on the Mac and on homeserver (`~/.local/bin/ai-jail`) |
-| Backup | `~/deploy/ai-memory/backups/ai-memory-pre-3.3.0-20261030.tar.gz`, 1045223678 bytes, sha256 `61479ce9c5cd5d66b41ac11f4fb4a58455588f7c075e6e08de9134fa53350e7b`, `gzip -t` ok |
-
-The `check-aimemory-llm` crontab line was commented for the window and
-restored after `llm-test --server` and `status` were good. Schema migrations
-V92–V95 applied on first boot. Page, session, and observation counts stayed
-at or above the pre-upgrade snapshot. Embeddings reported 0 latest pages
-missing. No new opt-in server features were enabled.
-
-Generated plugins are a separate copy from the data-dir `hooks/` tree.
-`ai-memory upgrade` refreshes the binary and the staged hook scripts;
-`install-hooks` / `install-mcp` / `install-skills` still have to be re-run
-for each agent. This was a 3.0 → 3.3 jump inside the same major.
-
-OpenCode was installed with `--agent opencode` (and `--client opencode`).
-3.3 probes the binary and, on the V2 CLI present here (`opencode` 2.2.0),
-writes `~/.config/opencode/plugins/ai-memory-opencode2.ts`. `opencode2` was
-not passed. Antigravity global skills were written to
-`~/.gemini/config/skills` and `~/.gemini/antigravity-cli/skills`.
-`install-hooks` was not given `--auth-token`. Generated plugins read the
-mode-600 `<data-dir>/auth-token` file. HTTP MCP entries that would have
-inlined a bearer, or that would have dropped an existing header, were left
-as they were. Muse stayed a stdio `mcp-bridge` entry.
-
-Codex on each machine still needs one interactive `/hooks` trust after the
-hook JSON changes. `ai-memory doctor` on the Mac (project `ai-standards`)
-completed and did not 504.
-
-### CachyOS client follow-up (2026-11-02)
-
-Desktop `cachy-x570` (`203.0.113.26`) was powered on and verified against
-the Pi server at `https://aimemory.example.com`. No installer
-was re-applied: existing wiring was verified working instead, and
-`ai-memory doctor` reported every recently-used harness captured.
-
-| Piece | Value |
-|---|---|
-| Client | `ai-memory` 3.3.1 (server 3.3.0, no skew) |
-| ai-jail | 2.14.0 (>= 2.13.1 target) |
-| ai-launcher | 1.1.3, `--doctor` clean; no `~/.local/share/ai-launcher/bin/ai-memory` layout on this host |
-| Server wiring gap | non-interactive shells had no `AI_MEMORY_SERVER_URL` and fell back to loopback, spooling 31 events; `~/.zshenv` now sources `<data-dir>/hook.env` and exports the URL |
-| Spool | `recover` delivered 29/31; 2 quarantined events await correlated-transcript backfill |
-| Pending | Codex `/hooks` trust still owed by the user on this machine |
-
-Agent wiring verified in place (ids, none refreshed): `zcode` (hooks + MCP in
-`~/.zcode/cli/config.json`), `claude-code` (`~/.claude/settings.json`),
-`codex` (hooks installed, untrusted), `opencode` (V2 2.2.5, MCP entry in
-`~/.config/opencode/opencode.json`), `pi`, `copilot-cli`
-(`~/.copilot/hooks/ai-memory.json`), `grok` (managed handoff rule), plus 6
-managed skills each under `~/.zcode/skills` and `~/.agents/skills` with the
-`ai-memory-managed` markers. `~/.zcode/AGENTS.md` carries no ai-memory
-routing block (optional; session-start injection already works).
-
-## 4. Markers (`.ai-memory.toml`)
-
-Default without markers: `workspace=default`, `project=basename(cwd)` — which
-turns `$HOME` into a noisy project and splits worktrees.
-
-Recommended layout:
+Keep every project in `workspace = "default"`. The former `projetos` and
+`config` workspace markers were removed: they duplicated `default` projects
+under the same name (21 collisions in `audit-contamination`, 2026-11-03).
+Use a marker only for per-repo options:
 
 ```toml
-# /Volumes/projects/Projetos/.ai-memory.toml
-workspace = "projetos"
-project_strategy = "repo-root"
-
-# ~/.config/.ai-memory.toml  (ai-standards, dotfiles, etc.)
-workspace = "config"
-project_strategy = "repo-root"
-
 # Optional per noisy multi-agent repo
 # drop_subagent_captures = "true"
 # [briefing]
@@ -355,12 +198,16 @@ project_strategy = "repo-root"
 # ignore_paths = ["private/**", "secrets/**"]
 ```
 
-After introducing markers, rename/move legacy projects with
-`ai-memory rename-project` / `move-project` (see upstream `docs/lifecycle-ops.md`).
-For finer fixes: `ai-memory move-session` (one session or a whole project's, real
-dry-run without `--confirm`), `ai-memory reorg --dry-run` (retro-fit sessions to the
-per-cwd project), `ai-memory audit-contamination` (read-only report).
-Always `ai-memory backup` first.
+MCP scope: on the Mac, Claude Code MCP calls without scope resolve by
+`shared_slot` (the server's last active project), so pass `workspace` +
+`project` explicitly on every project-scoped call (see `core/10-memoria.md`).
+
+Moving data between projects: `ai-memory merge-project` (same workspace,
+lossless, dry-run without `--confirm`), `move-project`, `move-session`
+(dry-run without `--confirm`). `ai-memory audit-contamination` is read-only,
+but its cwd resolver is unreliable (gotcha
+`gotchas/ai-memory-mcp-shared-slot-misroutes-writes.md` in `private-infra`):
+never feed it to `reorg` or batch `move-session`. Always `ai-memory backup` first.
 
 ## 5. LLM health (Ollama on the Pi)
 

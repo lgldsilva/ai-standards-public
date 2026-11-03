@@ -42,7 +42,8 @@ Build + run are **same-arch** when the Actions runner matches the target (homela
 | Watchtower | runs on homeserver (`homeserver`) only (auto-update) |
 
 Servers talk over WireGuard (`203.0.113.143.x`); topology in
-[core/00-perfil.md](~/.config/ai-standards/core/00-perfil.md). Homelab notes: `~/homelab/` on
+ai-memory `default/private-infra` → `concepts/homelab-topology.md`
+(`ai-memory read-page --workspace default --project private-infra --path concepts/homelab-topology.md`). Homelab notes: `~/homelab/` on
 `homeserver` (Mac: `/Volumes/owner/private-infra/` when mounted). Credentials live in Vault / `credentials.md`
 — ask the user to surface a secret rather than harvesting credential files.
 

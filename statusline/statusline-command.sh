@@ -188,8 +188,10 @@ case "$CWD" in
 esac
 # Forma curta para linhas apertadas: só os dois últimos níveis (…/pai/dir).
 dir_short="$dir_path"
-if [[ "$dir_path" =~ ^(~|)/([^/]+/)+([^/]+/[^/]+)$ ]] && [[ "$dir_path" == */*/*/* ]]; then
-  dir_short="…/${BASH_REMATCH[3]}"
+# `(~|)` (empty alternative) is rejected by the macOS regcomp; `~?` is portable.
+short_re='^~?/([^/]+/)+([^/]+/[^/]+)$'
+if [[ "$dir_path" =~ $short_re ]] && [[ "$dir_path" == */*/*/* ]]; then
+  dir_short="…/${BASH_REMATCH[2]}"
 fi
 
 # --- Git Branch ---
