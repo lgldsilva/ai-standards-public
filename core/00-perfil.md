@@ -14,20 +14,13 @@ Shared view across all agents. (Dynamic memory lives in ai-memory; see [10-memor
 - **Stacks:** **Java/Spring Boot**, **Go**, **React/Next.js**
 
 ## Infrastructure
-One **Docker Swarm** (Portainer) across five nodes, linked by WireGuard `203.0.113.143.0/24`.
+One **Docker Swarm** (Portainer) across five nodes linked by WireGuard; `homeserver`
+(`homeserver`, LAN `203.0.113.100`) is the leader and hosts ai-memory.
 User `owner` everywhere; use the `~/.ssh/config` aliases, not raw IPs.
 
-| Alias (node) | WireGuard | Runs |
-| --- | --- | --- |
-| `homeserver` = `homeserver` (Swarm leader, LAN `203.0.113.100`) | `.1` | nginx-proxy-manager, AdGuard, Vault, SonarQube (`:9100`), Watchtower, ai-memory, Ollama (GTX 1070), Immich, media stack, CI + deploy runners, wg-easy, cloudflared |
-| `oracle-desktop` (`c1-arm`, `203.0.113.10`) | `.12` | **Gitea** (`:3000`, SSH `:2222`) + MariaDB, Actions runner, CI Postgres, Nextcloud |
-| `oracle-aux` (`c2-arm`, `203.0.113.10`) | `.11` | Actions runner, Dependency-Track, dev databases |
-| `oracle-home` (`c1-amd`, `203.0.113.10`) | `.13` | cloudflared |
-| `c2-amd` | `.14` | cloudflared |
-
-Public names: `git.example.com`, `sonar.example.com`, `vault.example.com`,
-`aimemory.example.com`. Homelab notes and `credentials.md` live in `~/homelab/` on
-`homeserver` (on the Mac: `/Volumes/owner/private-infra/` when the share is mounted).
+Which node runs what changes often, so it lives in ai-memory, not here:
+`default/private-infra` → `concepts/homelab-topology.md` (MCP `memory_read_page`
+with that scope, or `ai-memory read-page --workspace default --project private-infra --path concepts/homelab-topology.md`).
 - **VS Code Code Tunnel** — `macbookprolan` (https://vscode.dev/tunnel/macbookprolan).
 
 ## Communication
