@@ -7,6 +7,8 @@
 #  (e) coverage below COVERAGE_MIN → exit 1
 #  (f) the log keeps the failing step's output even when later steps pass
 #  (g) golangci-lint pin is new enough to read Go 1.27 export data (≥ v2.15.0)
+#  (h) unformatted file → exit 1, even when gofmt writes late (old gate raced)
+#  (i) missing/unreadable coverage profile → exit 1 (old gate passed)
 set -uo pipefail
 AIS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"; trap 'rm -rf "$T"' EXIT
@@ -25,7 +27,9 @@ case "$1" in
   test)
     if [ "${STUB_FAIL:-}" = test ]; then echo "--- FAIL: TestStub"; echo "FAIL"; exit 1; fi
     echo "ok  	stub	0.1s	coverage: 95.0% of statements" ;;
-  tool) printf 'total:\t(statements)\t%s%%\n' "${STUB_COVER:-95.0}" ;;
+  tool)
+    if [ "${STUB_FAIL:-}" = nocover ]; then echo "cover: open profile: no such file" >&2; exit 2; fi
+    printf 'total:\t(statements)\t%s%%\n' "${STUB_COVER:-95.0}" ;;
   run)
     case "$2" in
       *govulncheck*)
@@ -40,13 +44,18 @@ case "$1" in
 esac
 exit 0
 EOF
-printf '#!/usr/bin/env bash\nexit 0\n' > "$T/bin/gofmt"
+cat > "$T/bin/gofmt" <<'EOF'
+#!/usr/bin/env bash
+if [ "${STUB_FAIL:-}" = fmt ]; then sleep 0.3; echo "x.go"; fi
+exit 0
+EOF
 chmod +x "$T/bin/go" "$T/bin/gofmt"
 printf 'module stub\n\ngo 1.27\n' > "$T/proj/go.mod"
 
 export STUB_LOG="$T/calls.log" VALIDATE_GO_LOG="$T/validate.log"
 run() { # env assignments... → sets OUT and RC
-  OUT="$(cd "$T/proj" && env -u SONAR_TOKEN PATH="$T/bin:$PATH" "$@" bash "$AIS/scripts/validate-go.sh" 2>&1)"
+  OUT="$(cd "$T/proj" && env -u SONAR_TOKEN -u SONAR_ADMIN_TOKEN -u COVERAGE_MIN -u COVERAGE_PKGS \
+    -u GOLANGCI_LINT_VERSION -u GOVULNCHECK_VERSION PATH="$T/bin:$PATH" "$@" bash "$AIS/scripts/validate-go.sh" 2>&1)"
   RC=$?
 }
 
@@ -67,6 +76,12 @@ check "(d) lint failure exits 1" 1 "$RC"
 
 run STUB_FAIL= STUB_COVER=50.0 COVERAGE_MIN=90
 check "(e) coverage below floor exits 1" 1 "$RC"
+
+run STUB_FAIL=fmt
+check "(h) unformatted file exits 1" 1 "$RC"
+
+run STUB_FAIL=nocover
+check "(i) missing coverage profile exits 1" 1 "$RC"
 
 pin="$(grep -o 'golangci-lint@v[0-9.]*' "$STUB_LOG" | head -1 | sed 's/.*@v//')"
 lowest="$(printf '%s\n2.15.0\n' "$pin" | sort -V | head -1)"
