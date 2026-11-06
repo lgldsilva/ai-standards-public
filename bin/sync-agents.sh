@@ -1198,6 +1198,17 @@ sync_pi_extensions() {
 }
 sync_pi_extensions
 
+# ── Claude Code plugins (setup/manifest marketplace/plugin lines) ──
+# Network-bound and optional: a failure only warns; drift counts in --check.
+sync_claude_plugins() {
+  [ "${AIS_SYNC_PLUGINS:-1}" != 0 ] || { skip "claude plugins (AIS_SYNC_PLUGINS=0)"; return 0; }
+  local flag="" rc=0
+  case "$MODE" in check) flag=--check ;; dry) flag=--dry-run ;; esac
+  "$AIS_HOME/bin/sync-plugins.sh" $flag || rc=$?
+  [ "$rc" -eq 0 ] || DRIFT=1
+}
+sync_claude_plugins
+
 echo
 if [ "$FAILED" -ne 0 ]; then
   echo "${c_y}sync finished with FAILURES (see 'FAILED' lines above).${c_r}"; exit 2

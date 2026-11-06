@@ -1,0 +1,48 @@
+# setup/manifest — what a machine of this standard has. Read by
+# `ai-auth setup` on a new machine and by bin/sync-plugins.sh /
+# bin/network-profile.sh here. One record per line, whitespace-separated
+# fields; `#` starts a comment. Kinds:
+#
+#   bundle      <name> <dest> <bootstrap|->      private repo the relay serves as a
+#                                                git archive; bootstrap relative to dest
+#   tool        <name> <github:owner/repo>       release binary (sha256 checked)
+#   step        <command…>                       run after bundles and tools; idempotent
+#   marketplace claude <name> <owner/repo>       Claude Code plugin marketplace
+#   plugin      claude <id@marketplace> <enabled|disabled>
+#   image       <ref>                            docker pull, only when docker exists
+#   login       <cli…>                           `ai-auth login` offered at the end
+#   component   <name> <probe-url> <VAR,…|->     internal service: reachable → the
+#                                                profile keeps VARs in standards.env
+
+# --- bundles (private repos; never exposed outside the relay) ---------------
+bundle      ai-standards      ~/.config/ai-standards      bin/bootstrap.sh
+bundle      dotfiles-scripts  ~/.config/dotfiles-scripts  bin/bootstrap.sh
+bundle      opencode-config   ~/.config/opencode          -
+bundle      ai-jail-config    ~/.config/ai-jail-config    -
+bundle      ai-memory-setup   ~/.config/ai-memory-setup   -
+
+# --- tools: ai-launcher installs and updates the rest (ai-jail, ai-memory) ---
+tool        ai-launcher       github:owner/ai-launcher
+step        ai-launcher -install
+step        ai-memory setup --yes
+
+# --- Claude Code plugins (state as on the reference machine, 2026-11-06) ----
+marketplace claude claude-plugins-official anthropics/claude-plugins-official
+marketplace claude caveman                 JuliusBrussee/caveman
+plugin      claude frontend-design@claude-plugins-official   enabled
+plugin      claude claude-code-setup@claude-plugins-official disabled
+plugin      claude gopls-lsp@claude-plugins-official         disabled
+plugin      claude jdtls-lsp@claude-plugins-official         disabled
+plugin      claude typescript-lsp@claude-plugins-official    disabled
+plugin      claude caveman@caveman                           disabled
+
+# --- docker images (ai-launcher/ai-jail docker backend; none pinned yet) ----
+
+# --- logins offered at the end of setup -------------------------------------
+login       claude codex copilot gemini opencode pi
+
+# --- internal components: present on the LAN/WireGuard only ------------------
+component   sonar     https://sonar.example.com/api/system/status  SONAR_HOST_URL,SONAR_TOKEN
+component   depcheck  https://depcheck.example.com/                DEPCHECK_NVD_PROXY
+component   aimemory  https://aimemory.example.com/                -
+component   gitea     https://git.example.com/api/healthz        -

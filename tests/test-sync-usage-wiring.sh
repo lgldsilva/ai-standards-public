@@ -7,6 +7,7 @@
 #           so sync must not write ui.footer (guard against an accidental write).
 # Every sync runs against a temp HOME; real harness configs are never touched.
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SYNC="$AIS_HOME/bin/sync-agents.sh"
 

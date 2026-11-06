@@ -59,7 +59,8 @@ skills/              ← Agent Skills (gitea-pr, homelab-cicd, …) — single s
 scripts/             ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts)
 templates/           ← env / gitea workflow snippets
 git-hooks/           ← git hooks that ENFORCE standards (global core.hooksPath)
-bin/                 ← automation (sync, bootstrap, update, doctor, new-worktree)
+bin/                 ← automation (sync, bootstrap, update, doctor, new-worktree, sync-plugins, network-profile)
+setup/manifest       ← what a machine of this standard has (bundles, tools, plugins, components)
 standards.env.example← environment variables (Sonar/depcheck); copy to standards.env (gitignored)
 ```
 
@@ -91,8 +92,31 @@ $EDITOR ~/.config/ai-standards/standards.env
 The `bootstrap.sh`:
 1. runs `sync-agents.sh` (propagates instructions to each agent present on the machine);
 2. activates the global git hooks (`core.hooksPath`);
-3. creates `standards.env` from the example (if it does not exist);
+3. creates `standards.env` from the example (if it does not exist), keeping only
+   the components this network reaches — see "Network profile" below;
 4. installs cron/launchd/Scheduled Task for automatic `update.sh`.
+
+### Machine manifest and Claude Code plugins
+
+[`setup/manifest`](~/.config/ai-standards/setup/manifest) lists what a machine of this
+standard has: private bundles, tools, Claude Code marketplaces and plugins, the logins
+offered and the internal components. `ai-auth setup` (ai-auth-relay) reads it on a new
+machine; here, `sync-agents.sh` runs
+[`bin/sync-plugins.sh`](~/.config/ai-standards/bin/sync-plugins.sh), which installs the
+marketplaces and plugins this machine lacks with the manifest's initial state
+(enabled/disabled). It never removes nor re-toggles what is already installed, an offline
+failure only warns, and `--check` reports the gap as drift. `AIS_SYNC_PLUGINS=0` skips it.
+
+### Network profile
+
+Sonar, depcheck, ai-memory and Gitea live on the LAN/WireGuard. A machine outside it
+must not point the gates at hosts it cannot reach.
+[`bin/network-profile.sh`](~/.config/ai-standards/bin/network-profile.sh) probes the
+manifest's `component` lines (any HTTP answer counts as reachable) and prints each
+component and the profile: `lan` (all), `remote` (none) or `partial`. With
+`--write-env`, used by the bootstrap, it creates `standards.env` with the variables of
+the unreachable components commented out. An existing `standards.env` is never touched.
+`doctor.sh` shows the profile; `--cached` prints the last result without probing.
 
 ### Verify installation
 
