@@ -31,6 +31,7 @@ bad=$(sed -e 's/#.*//' "$M" | awk '
   $1 == "plugin"      && NF == 4 && $2 == "claude" && $3 ~ /@/ && ($4 == "enabled" || $4 == "disabled") { next }
   $1 == "image"       && NF == 2 { next }
   $1 == "login"       && NF >= 2 { next }
+  $1 == "secrets"     && NF >= 2 { next }
   $1 == "component"   && NF == 4 && $3 ~ /^https?:\/\// { next }
   { print NR": "$0 }')
 [ -z "$bad" ] || fail "malformed manifest lines:
@@ -47,6 +48,11 @@ for v in $(sed -e 's/#.*//' "$M" | awk '$1 == "component" && $4 != "-" { print $
   grep -q "^${v}=" "$AIS_HOME/standards.env.example" || fail "component VAR $v not in standards.env.example"
 done
 pass "manifest: component VARs exist in standards.env.example"
+
+for set in $(sed -e 's/#.*//' "$M" | awk '$1 == "secrets" { $1 = ""; print }'); do
+  case "$set" in secrets|crush-config|opencode-config|config) ;; *) fail "unknown secrets set '$set' (ai-auth knows secrets, crush-config, opencode-config, config)" ;; esac
+done
+pass "manifest: secrets sets are ones ai-auth knows"
 
 # ── 2. sync-plugins.sh with a fake claude ────────────────────────────────────
 BIN="$T/bin"; ST="$T/claude-state"; mkdir -p "$BIN" "$ST"
