@@ -90,6 +90,19 @@ fi
 echo; echo "Optional token tools:"
 command -v rtk     >/dev/null 2>&1 && ok "rtk present" || warn "rtk missing (optional — github.com/rtk-ai/rtk)"
 
+echo; echo "Network profile (bin/network-profile.sh):"
+if [ -x "$AIS_HOME/bin/network-profile.sh" ]; then
+  while IFS= read -r l; do
+    case "$l" in
+      profile:*) ok "$l" ;;
+      *" unreachable") warn "$l — its gates degrade to warning" ;;
+      *) ok "$l" ;;
+    esac
+  done < <("$AIS_HOME/bin/network-profile.sh")
+else
+  warn "bin/network-profile.sh missing or not executable"
+fi
+
 echo; echo "Quality gates (standards.env):"
 if [ -f "$AIS_HOME/standards.env" ]; then
   # shellcheck disable=SC1091

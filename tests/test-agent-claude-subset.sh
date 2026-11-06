@@ -7,6 +7,7 @@
 # with Explore/Plan/general-purpose and /code-review (2 of 26 delegations used the
 # roster). RTK.md was imported in every session with nothing actionable in it.
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 transformer="$AIS_HOME/scripts/opencode-agent-transform.py"
 fail() { echo "✗ FALHOU: $1"; exit 1; }

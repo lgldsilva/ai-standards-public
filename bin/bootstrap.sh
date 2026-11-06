@@ -13,10 +13,14 @@ git config --global core.hooksPath "$AIS_HOME/git-hooks"
 git config --global init.defaultBranch main
 chmod +x "$AIS_HOME"/git-hooks/* "$AIS_HOME"/bin/*.sh 2>/dev/null || true
 
-# 2) standards.env from example.
+# 2) standards.env from example, keeping only the components this network
+#    reaches (off the LAN the internal Sonar/depcheck are commented out).
 if [ ! -f "$AIS_HOME/standards.env" ] && [ -f "$AIS_HOME/standards.env.example" ]; then
-  cp "$AIS_HOME/standards.env.example" "$AIS_HOME/standards.env"
-  echo "→ created standards.env (edit with actual Sonar/depcheck hosts)"
+  echo "→ probing internal components (network profile)"
+  if ! "$AIS_HOME/bin/network-profile.sh" --write-env; then
+    cp "$AIS_HOME/standards.env.example" "$AIS_HOME/standards.env"
+    echo "→ created standards.env (edit with actual Sonar/depcheck hosts)"
+  fi
 fi
 
 # 3) Propagates instructions to the present agents.

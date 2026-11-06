@@ -4,6 +4,7 @@
 # "newline in string" → o segundo sync sempre reportava drift falso.
 # Este teste roda sync 2x num HOME isolado e exige que o --check final fique limpo (exit 0).
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-sync.XXXXXX")"

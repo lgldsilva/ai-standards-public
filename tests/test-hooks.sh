@@ -180,7 +180,8 @@ check "formatted Go commits OK" 0 $?
 
 # (6c) staged secret → commit BLOCKED (gitleaks), when the tool is present
 if command -v gitleaks >/dev/null 2>&1 && gitleaks protect --help >/dev/null 2>&1; then
-  printf 'SLACK_TOKEN=xoxb-123456789012-098765432109\n' > config.env
+  # composed at runtime so this file itself is not a gitleaks finding
+  printf 'SLACK_TOKEN=%s-%s-%s\n' xoxb 123456789012 098765432109 > config.env
   git add config.env
   git commit -q -m "feat: leak" >/dev/null 2>&1
   check "staged secret blocked by gitleaks" 1 $?

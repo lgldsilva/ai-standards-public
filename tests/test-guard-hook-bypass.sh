@@ -7,6 +7,7 @@
 # ou core.hooksPath sem nenhum humano no circuito (core/30 §7 exige autorização
 # explícita na sessão).
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GUARD="$AIS_HOME/agent-hooks/guard-hook-bypass.py"
 

@@ -9,6 +9,7 @@
 #  - The bypass guard ran only in Claude and Codex.
 #  - sync-agentic-stack step 6d overwrote per-host fields of the remote pi settings.
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GUARD="$AIS_HOME/agent-hooks/guard-hook-bypass.py"
 fail() { echo "✗ FALHOU: $1"; exit 1; }

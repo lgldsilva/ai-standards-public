@@ -21,6 +21,7 @@
 #   5. rodar o sync 2x é idempotente (nenhum drift);
 #   6. sem Claude: a raiz do opencode volta a ser a primária.
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 fail() { echo "✗ FALHOU: $1"; exit 1; }

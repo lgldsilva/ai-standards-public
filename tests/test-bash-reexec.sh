@@ -6,6 +6,7 @@
 # (Apple Silicon or Intel prefix) before that line runs. Linux bash is
 # already >= 4, so the same preamble stays put.
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$AIS_HOME/bin/sync-agents.sh"
 fail() { echo "✗ FALHOU: $1"; exit 1; }

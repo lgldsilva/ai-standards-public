@@ -10,6 +10,7 @@
 #   - links mortos para alvos NÃO gerenciados (decisão do usuário).
 # Também cobre o aviso de bloco ai-memory duplicado em ~/AGENTS.md.
 set -uo pipefail
+export AIS_SYNC_PLUGINS=0  # never touch the real claude plugins from a fake HOME
 AIS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 fail() { echo "✗ FALHOU: $1"; exit 1; }
