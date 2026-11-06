@@ -174,7 +174,7 @@ grep -qx 'UP_URL="http://up"' "$T/standards.env" && grep -qx 'UP_TOKEN=""' "$T/s
 grep -q '^DOWN_URL=' "$T/standards.env" && fail "unreachable DOWN_URL kept active"
 grep -q '^# down unreachable.*DOWN_URL="http://down"' "$T/standards.env" || fail "DOWN_URL not commented out"
 grep -qx 'KEEP="1"' "$T/standards.env" || fail "unrelated VAR lost"
-perm=$(stat -f '%Lp' "$T/standards.env" 2>/dev/null || stat -c '%a' "$T/standards.env")
+perm=$(stat -c '%a' "$T/standards.env" 2>/dev/null || stat -f '%Lp' "$T/standards.env")
 [ "$perm" = 600 ] || fail "standards.env mode $perm (want 600)"
 pass "network-profile --write-env: comments out unreachable VARs only, mode 600"
 
