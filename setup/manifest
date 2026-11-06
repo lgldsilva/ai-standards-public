@@ -11,6 +11,8 @@
 #   plugin      claude <id@marketplace> <enabled|disabled>
 #   image       <ref>                            docker pull, only when docker exists
 #   login       <cli…>                           `ai-auth login` offered at the end
+#   secrets     <set…>                           `ai-auth receive <set>` offered (E2E from the
+#                                                Mac: secrets.env, crush/opencode configs)
 #   component   <name> <probe-url> <VAR,…|->     internal service: reachable → the
 #                                                profile keeps VARs in standards.env
 
@@ -40,6 +42,9 @@ plugin      claude caveman@caveman                           disabled
 
 # --- logins offered at the end of setup -------------------------------------
 login       claude codex copilot gemini opencode pi
+
+# --- secrets and CLI configs from the Mac (ai-auth send config <code>) -------
+secrets     config
 
 # --- internal components: present on the LAN/WireGuard only ------------------
 component   sonar     https://sonar.example.com/api/system/status  SONAR_HOST_URL,SONAR_TOKEN
