@@ -28,11 +28,9 @@ bundle      opencode-config   ~/.config/opencode          -
 bundle      ai-jail-config    ~/.config/ai-jail-config    -
 bundle      ai-memory-setup   ~/.config/ai-memory-setup   -
 
-# --- tools: ai-launcher installs and updates the rest (ai-jail, ai-memory) ---
+# --- tools: release binaries ---
 tool        jq                github:jqlang/jq            jq-{os_mac}-{arch}
-tool        ai-launcher       github:owner/ai-launcher
 tool        rtk               github:rtk-ai/rtk           rtk-{triple}.tar.gz
-step        ai-launcher -install
 step        ai-memory setup --yes
 step        rtk init -g --hook-only --auto-patch
 
