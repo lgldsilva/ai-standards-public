@@ -9,6 +9,9 @@
 
 Token-saving CLI proxy (60–90% on dev operations). Open-source project:
 **https://github.com/rtk-ai/rtk** (install from there; follow the project's README).
+On a new machine `ai-auth setup` installs it (release binary into `~/.local/bin`, no root;
+`tool rtk` in `setup/manifest`) and runs the Claude Code wiring below; other harnesses
+still need their own `rtk init` line.
 ⚠️ **Windows support uncertain** — may work only on macOS/Linux. If it doesn't install on
 Windows, simply operate without it.
 

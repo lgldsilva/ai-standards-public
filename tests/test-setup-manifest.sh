@@ -25,7 +25,7 @@ M="$AIS_HOME/setup/manifest"
 bad=$(sed -e 's/#.*//' "$M" | awk '
   NF == 0 { next }
   $1 == "bundle"      && NF == 4 { next }
-  $1 == "tool"        && NF == 3 && $3 ~ /^github:[^\/]+\/[^\/]+$/ { next }
+  $1 == "tool"        && (NF == 3 || (NF == 4 && $4 !~ /\//)) && $3 ~ /^github:[^\/]+\/[^\/]+$/ { next }
   $1 == "step"        && NF >= 2 { next }
   $1 == "marketplace" && NF == 4 && $2 == "claude" && $4 ~ /^[^\/]+\/[^\/]+$/ { next }
   $1 == "plugin"      && NF == 4 && $2 == "claude" && $3 ~ /@/ && ($4 == "enabled" || $4 == "disabled") { next }
