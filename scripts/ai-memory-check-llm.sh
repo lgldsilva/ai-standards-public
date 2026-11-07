@@ -7,7 +7,7 @@
 # A symlink (not a copy) keeps it in sync with `ai-standards update`.
 #
 # Cascading Tiers:
-#   Tier 1: Google Gemini    (gemini-2.5-flash)            - free quota; resets midnight Pacific
+#   Tier 1: Google Gemini    (gemini-3.5-flash-lite)       - free quota; resets midnight Pacific
 #   Tier 2: Groq             (qwen/qwen3.8-27b)            - free tier (~14.4k req/day)
 #   Tier 3: OpenRouter Free  (google/gemma-4-31b-it:free)  - 50 req/day free; skipped while key is empty
 #   Tier 4: Ollama Cloud     (gemma4:31b)                  - cloud fallback
@@ -45,7 +45,7 @@ env_get() {
 GROQ_MODEL="$(env_get GROQ_MODEL "qwen/qwen3.8-27b")"
 OPENROUTER_MODEL="$(env_get OPENROUTER_MODEL "google/gemma-4-31b-it:free")"
 CLOUD_MODEL="$(env_get OLLAMA_CLOUD_MODEL "gemma4:31b")"
-GEMINI_MODEL="gemini-2.5-flash"
+GEMINI_MODEL="gemini-3.5-flash-lite"
 
 log() {
   local msg

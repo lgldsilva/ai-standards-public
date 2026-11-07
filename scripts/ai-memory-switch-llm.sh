@@ -3,7 +3,7 @@
 #
 #   A / local      = Ollama local      (default llama3.2:3b @ http://203.0.113.100:11434/v1)
 #   B / cloud      = Ollama Cloud      (default gemma4:31b  @ https://ollama.com/v1)
-#   C / google     = Google Gemini     (default gemini-2.5-flash free tier)
+#   C / google     = Google Gemini     (default gemini-3.5-flash-lite free tier)
 #   D / groq       = Groq free tier    (default qwen/qwen3.8-27b @ https://api.groq.com/openai/v1)
 #   E / openrouter = OpenRouter free   (default google/gemma-4-31b-it:free @ https://openrouter.ai/api/v1)
 #
@@ -23,8 +23,8 @@
 #   OLLAMA_LOCAL_BASE=http://203.0.113.100:11434/v1
 #   OLLAMA_CLOUD_MODEL=gemma4:31b
 #   OLLAMA_CLOUD_BASE=https://ollama.com/v1
-#   GEMINI_MODEL=gemini-2.5-flash
-#   GEMINI_PROBE_MODEL=gemini-2.5-flash
+#   GEMINI_MODEL=gemini-3.5-flash-lite
+#   GEMINI_PROBE_MODEL=gemini-3.5-flash-lite
 #   GROQ_MODEL=qwen/qwen3.8-27b
 #   OPENROUTER_MODEL=google/gemma-4-31b-it:free
 #
@@ -40,8 +40,8 @@ OLLAMA_LOCAL_MODEL="${OLLAMA_LOCAL_MODEL:-llama3.2:3b}"
 OLLAMA_LOCAL_BASE="${OLLAMA_LOCAL_BASE:-http://203.0.113.100:11434/v1}"
 OLLAMA_CLOUD_MODEL="${OLLAMA_CLOUD_MODEL:-gemma4:31b}"
 OLLAMA_CLOUD_BASE="${OLLAMA_CLOUD_BASE:-https://ollama.com/v1}"
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash}"
-GEMINI_PROBE_MODEL="${GEMINI_PROBE_MODEL:-gemini-2.5-flash}"
+GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.5-flash-lite}"
+GEMINI_PROBE_MODEL="${GEMINI_PROBE_MODEL:-gemini-3.5-flash-lite}"
 GROQ_MODEL="${GROQ_MODEL:-qwen/qwen3.8-27b}"
 GROQ_BASE="${GROQ_BASE:-https://api.groq.com/openai/v1}"
 OPENROUTER_MODEL="${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}"
@@ -177,7 +177,7 @@ elif profile == "gemini":
     if not gemini_key:
         raise SystemExit("missing GEMINI_API_KEY / GOOGLE_API_KEY in .env")
     vals["AI_MEMORY_LLM_PROVIDER"] = "gemini"
-    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     vals["GEMINI_API_KEY"] = gemini_key
     vals["GOOGLE_API_KEY"] = gemini_key
     # Live LLM key must be the Gemini key; the Ollama Cloud key stays persisted

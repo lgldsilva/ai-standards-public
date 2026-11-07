@@ -267,7 +267,7 @@ learning loops do not.
 |---|---|---|
 | **A** | Ollama **local** | `llama3.2:3b` @ `http://203.0.113.100:11434/v1` |
 | **B** | Ollama **Cloud** | `gemma4:31b` @ `https://ollama.com/v1` |
-| **C** | **Google** Gemini free | `gemini-2.5-flash` |
+| **C** | **Google** Gemini free | `gemini-3.5-flash-lite` |
 
 ```bash
 aimem-llm                 # status (who is active)
