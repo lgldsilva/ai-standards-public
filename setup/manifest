@@ -5,7 +5,12 @@
 #
 #   bundle      <name> <dest> <bootstrap|->      private repo the relay serves as a
 #                                                git archive; bootstrap relative to dest
-#   tool        <name> <github:owner/repo>       release binary (sha256 checked)
+#   tool        <name> <github:owner/repo> [asset]
+#                                                release binary → ~/.local/bin, no root
+#                                                (sha256 from checksums.txt|sha256sum.txt).
+#                                                asset: default goreleaser; placeholders
+#                                                {name} {version} {tag} {os} {os_mac}
+#                                                {arch} {triple} (Rust target)
 #   step        <command…>                       run after bundles and tools; idempotent
 #   marketplace claude <name> <owner/repo>       Claude Code plugin marketplace
 #   plugin      claude <id@marketplace> <enabled|disabled>
@@ -24,9 +29,12 @@ bundle      ai-jail-config    ~/.config/ai-jail-config    -
 bundle      ai-memory-setup   ~/.config/ai-memory-setup   -
 
 # --- tools: ai-launcher installs and updates the rest (ai-jail, ai-memory) ---
+tool        jq                github:jqlang/jq            jq-{os_mac}-{arch}
 tool        ai-launcher       github:owner/ai-launcher
+tool        rtk               github:rtk-ai/rtk           rtk-{triple}.tar.gz
 step        ai-launcher -install
 step        ai-memory setup --yes
+step        rtk init -g --hook-only --auto-patch
 
 # --- Claude Code plugins (state as on the reference machine, 2026-11-06) ----
 marketplace claude claude-plugins-official anthropics/claude-plugins-official
