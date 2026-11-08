@@ -5,12 +5,16 @@
 #
 #   bundle      <name> <dest> <bootstrap|->      private repo the relay serves as a
 #                                                git archive; bootstrap relative to dest
-#   tool        <name> <github:owner/repo> [asset]
+#   tool        <name> <github:owner/repo> [asset|-] [src:dest]
 #                                                release binary → ~/.local/bin, no root
-#                                                (sha256 from checksums.txt|sha256sum.txt).
+#                                                (sha256 from checksums.txt|sha256sum.txt,
+#                                                else <asset>.sha256).
 #                                                asset: default goreleaser; placeholders
 #                                                {name} {version} {tag} {os} {os_mac}
-#                                                {arch} {triple} (Rust target)
+#                                                {arch} {cpu} (x86_64|aarch64)
+#                                                {triple} (Rust target)
+#                                                src:dest: a dir of the tarball installed
+#                                                at dest (inside $HOME), replaced whole
 #   step        <command…>                       run after bundles and tools; idempotent
 #   marketplace claude <name> <owner/repo>       Claude Code plugin marketplace
 #   plugin      claude <id@marketplace> <enabled|disabled>
@@ -28,9 +32,14 @@ bundle      opencode-config   ~/.config/opencode          -
 bundle      ai-jail-config    ~/.config/ai-jail-config    -
 bundle      ai-memory-setup   ~/.config/ai-memory-setup   -
 
-# --- tools: release binaries ---
-tool        jq                github:jqlang/jq            jq-{os_mac}-{arch}
-tool        rtk               github:rtk-ai/rtk           rtk-{triple}.tar.gz
+# --- tools: upstream releases, no root -------------------------------------
+# ai-memory finds its hooks bundle at <prefix>/share/ai-memory/hooks beside
+# <prefix>/bin/ai-memory; `ai-memory setup` fails without it. ai-jail ships
+# Linux x86_64 and macOS arm64 only, and Linux also needs a root-owned bwrap.
+tool        jq                github:jqlang/jq               jq-{os_mac}-{arch}
+tool        ai-memory         github:akitaonrails/ai-memory  ai-memory-{os_mac}-{cpu}.tar.gz  hooks:~/.local/share/ai-memory/hooks
+tool        ai-jail           github:akitaonrails/ai-jail    ai-jail-{os_mac}-{cpu}.tar.gz
+tool        rtk               github:rtk-ai/rtk              rtk-{triple}.tar.gz
 step        ai-memory setup --yes
 step        rtk init -g --hook-only --auto-patch
 
@@ -44,7 +53,7 @@ plugin      claude jdtls-lsp@claude-plugins-official         disabled
 plugin      claude typescript-lsp@claude-plugins-official    disabled
 plugin      claude caveman@caveman                           disabled
 
-# --- docker images (ai-launcher/ai-jail docker backend; none pinned yet) ----
+# --- docker images (none pinned yet) ----------------------------------------
 
 # --- logins offered at the end of setup -------------------------------------
 login       claude codex copilot gemini opencode pi
