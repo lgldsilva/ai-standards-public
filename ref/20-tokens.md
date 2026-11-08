@@ -10,8 +10,8 @@
 Token-saving CLI proxy (60–90% on dev operations). Open-source project:
 **https://github.com/rtk-ai/rtk** (install from there; follow the project's README).
 On a new machine `ai-auth setup` installs it (release binary into `~/.local/bin`, no root;
-`tool rtk` in `setup/manifest`) and runs the Claude Code wiring below; other harnesses
-still need their own `rtk init` line.
+`tool rtk` in `setup/manifest`) and runs `bin/rtk-wire.sh`, which applies the wiring below
+to every harness installed on the machine.
 ⚠️ **Windows support uncertain** — may work only on macOS/Linux. If it doesn't install on
 Windows, simply operate without it.
 
@@ -35,7 +35,9 @@ rtk gain                            # should work (not "command not found")
 (Rust Type Kit) installed instead.
 
 ### Wiring per harness (hook only, no `RTK.md`)
-Run on each machine after installing or upgrading RTK. Do not invoke `rtk <cmd>` manually.
+Run on each machine after installing or upgrading RTK: `~/.config/ai-standards/bin/rtk-wire.sh`
+does all of it, idempotent, skipping harnesses that are not installed. Do not invoke
+`rtk <cmd>` manually. What it runs:
 
 ```bash
 rtk init -g --hook-only --auto-patch              # Claude Code
