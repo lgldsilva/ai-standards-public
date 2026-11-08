@@ -8,9 +8,15 @@ echo "== ai-standards bootstrap =="
 echo "source: $AIS_HOME   ($(uname -s))"
 
 # 1) Global git hooks.
-echo "→ configuring global git hooks (core.hooksPath)"
-git config --global core.hooksPath "$AIS_HOME/git-hooks"
-git config --global init.defaultBranch main
+# A relay-bundle install may land on an image without git: nothing to hook
+# there yet, and the rest of the bootstrap still applies.
+if command -v git >/dev/null 2>&1; then
+  echo "→ configuring global git hooks (core.hooksPath)"
+  git config --global core.hooksPath "$AIS_HOME/git-hooks"
+  git config --global init.defaultBranch main
+else
+  echo "→ git not found — global git hooks skipped (run bootstrap again after installing git)"
+fi
 chmod +x "$AIS_HOME"/git-hooks/* "$AIS_HOME"/bin/*.sh 2>/dev/null || true
 
 # 2) standards.env from example, keeping only the components this network
