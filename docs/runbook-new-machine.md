@@ -47,7 +47,9 @@ git clone $G/opencode-config   ~/.config/opencode        # before any opencode r
 ```
 
 For a headless host you manage from the Mac, `bin/provision-remote.sh <user@host>`
-creates a read-only deploy token and does the ai-standards part remotely.
+does all of it through the relay (`ai-auth setup` + schedule) and the host then
+updates itself with no ssh and no Gitea; `--gitops` creates a read-only deploy
+token and keeps the host on Gitea instead.
 
 ## 3. Secrets (never in git)
 
@@ -61,7 +63,7 @@ Pushed **from the Mac** to the new host (scp, never git):
 ## 4. Existing machine — re-sync after upstream changes
 
 ```bash
-ai-standards update                               # git pull + sync-agents.sh (also runs on schedule)
+ai-standards update                               # git pull (relay bundle: ai-auth setup --update) + sync-agents.sh; also runs on schedule
 ~/.config/dotfiles-scripts/bin/update.sh          # git pull --ff-only + bootstrap
 git -C ~/.config/opencode pull --ff-only
 ~/.config/ai-standards/bin/sync-agents.sh --check # expect no drift

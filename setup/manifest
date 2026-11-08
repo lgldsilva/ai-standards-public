@@ -42,6 +42,7 @@ tool        ai-jail           github:akitaonrails/ai-jail    ai-jail-{os_mac}-{c
 tool        rtk               github:rtk-ai/rtk              rtk-{triple}.tar.gz
 step        ai-memory setup --yes
 step        bash ~/.config/ai-standards/bin/rtk-wire.sh
+step        bash ~/.config/ai-standards/bin/install-schedule.sh --if-missing daily
 
 # --- Claude Code plugins (state as on the reference machine, 2026-11-06) ----
 marketplace claude claude-plugins-official anthropics/claude-plugins-official

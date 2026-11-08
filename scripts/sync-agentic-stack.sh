@@ -143,6 +143,18 @@ step_1_sync_standards() {
   local remote_standards="$REMOTE_HOME/.config/ai-standards"
   local local_standards="$LOCAL_HOME/.config/ai-standards"
 
+  # A remote set up by `ai-auth setup` holds relay bundles (no .git). rsync
+  # would turn every file into a local edit of the bundle (.bak churn on the
+  # next update), so it is updated through the relay instead: ai-standards,
+  # dotfiles-scripts and opencode-config alike. Clones keep the rsync below.
+  # The probe is read-only, so it runs in --dry-run too.
+  if ssh -n "$REMOTE_HOST" "test ! -e '$remote_standards/.git' && PATH=\"\$HOME/.local/bin:\$PATH\" command -v ai-auth >/dev/null"; then
+    info "Remote holds relay bundles — ai-auth setup --update (no rsync)"
+    run_remote "PATH=\"\$HOME/.local/bin:\$PATH\" ai-auth setup --update --only bundles,bootstrap </dev/null" \
+      || warn "ai-auth setup --update failed on the remote"
+    return 0
+  fi
+
   # Ensure remote mirrors origin/main cleanly. The rsync below is the source of
   # truth for file content; git here only needs to mirror origin/main so future
   # `git status`/pulls stay consistent. Use fetch + reset --hard instead of
