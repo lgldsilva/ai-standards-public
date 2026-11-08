@@ -108,7 +108,7 @@ if [ -f "$AIS_HOME/standards.env" ]; then
   # shellcheck disable=SC1091
   . "$AIS_HOME/standards.env"
   [ -n "${SONAR_HOST_URL:-}" ] && ok "SONAR_HOST_URL=$SONAR_HOST_URL" || warn "SONAR_HOST_URL not set"
-  [ -n "${DEPCHECK_NVD_PROXY:-}" ] && ok "DEPCHECK_NVD_PROXY=$DEPCHECK_NVD_PROXY" || warn "DEPCHECK_NVD_PROXY not set"
+  ok "DEPCHECK_FAIL_CVSS=${DEPCHECK_FAIL_CVSS:-7} (dependency-check runs in CI)"
   ok "COVERAGE_MIN=${COVERAGE_MIN:-90}"
 else
   warn "standards.env missing — local gates degrade to warning (CI is the final barrier)"

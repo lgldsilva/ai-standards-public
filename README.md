@@ -61,7 +61,7 @@ templates/           ← env / gitea workflow snippets
 git-hooks/           ← git hooks that ENFORCE standards (global core.hooksPath)
 bin/                 ← automation (sync, bootstrap, update, doctor, new-worktree, sync-plugins, network-profile)
 setup/manifest       ← what a machine of this standard has (bundles, tools, plugins, components)
-standards.env.example← environment variables (Sonar/depcheck); copy to standards.env (gitignored)
+standards.env.example← environment variables (Sonar, coverage); copy to standards.env (gitignored)
 ```
 
 ### Sonar CE in CI (shared)
@@ -109,7 +109,7 @@ failure only warns, and `--check` reports the gap as drift. `AIS_SYNC_PLUGINS=0`
 
 ### Network profile
 
-Sonar, depcheck, ai-memory and Gitea live on the LAN/WireGuard. A machine outside it
+Sonar, ai-memory and Gitea live on the LAN/WireGuard. A machine outside it
 must not point the gates at hosts it cannot reach.
 [`bin/network-profile.sh`](~/.config/ai-standards/bin/network-profile.sh) probes the
 manifest's `component` lines (any HTTP answer counts as reachable) and prints each

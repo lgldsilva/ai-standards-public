@@ -17,7 +17,7 @@ $envFile = Join-Path $AisHome 'standards.env'
 $envExample = Join-Path $AisHome 'standards.env.example'
 if ((-not (Test-Path $envFile)) -and (Test-Path $envExample)) {
   Copy-Item $envExample $envFile
-  Write-Host '-> created standards.env (edit with real Sonar/depcheck hosts)'
+  Write-Host '-> created standards.env (edit with the real Sonar host)'
 }
 
 # 3) Propagate instructions.
