@@ -135,4 +135,25 @@ out=$(env HOME="$T/home" PATH="$T/rbin:/usr/bin:/bin" AI_AUTH_LOGIN_FILE="$L" ba
 grep -q -- "--gitops" <<<"$out" || fail "no hint without a login: $out"
 pass "provision-remote sem login salvo: para e aponta o --gitops"
 
+# ── 6. sync-agentic-stack step 1: relay bundles vs clone ─────────────────────
+R2="$T/remote2"; SB="$T/sbin"; mkdir -p "$R2/.config/ai-standards" "$R2/.local/bin" "$SB"
+cat >"$SB/ssh" <<EOF
+#!/bin/bash
+# fake remote: drop the options and host, run the command with the remote HOME
+while [[ "\$1" == -* ]]; do shift; done; shift
+HOME="$R2" bash -c "\$*" </dev/null
+EOF
+printf '#!/bin/sh\necho "$*" >>"%s"\n' "$T/log/rsync" >"$SB/rsync"
+printf '#!/bin/sh\necho "$*" >>"%s"\n' "$T/log/r2-ai-auth" >"$R2/.local/bin/ai-auth"
+chmod 755 "$SB/ssh" "$SB/rsync" "$R2/.local/bin/ai-auth"
+stack() { env HOME="$T/home" PATH="$SB:/usr/bin:/bin" REMOTE_USER=u REMOTE_HOME="$R2" \
+  bash "$AIS_HOME/scripts/sync-agentic-stack.sh" --host box --only 1 2>&1; }
+out=$(stack) || fail "stack step 1 (bundles): $out"
+[ "$(cat "$T/log/r2-ai-auth")" = "setup --update --only bundles,bootstrap" ] || fail "bundle remote not updated via relay: $out"
+[ ! -e "$T/log/rsync" ] || fail "rsync ran over relay bundles: $(cat "$T/log/rsync")"
+mkdir "$R2/.config/ai-standards/.git"; : >"$T/log/r2-ai-auth"
+out=$(stack) || fail "stack step 1 (clone): $out"
+grep -q ai-standards "$T/log/rsync" && [ ! -s "$T/log/r2-ai-auth" ] || fail "clone remote did not rsync: $out"
+pass "sync-agentic-stack: remoto com pacotes do relay → ai-auth setup --update; clone → rsync"
+
 echo "✅ test-update-schedule: ok"
