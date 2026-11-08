@@ -94,7 +94,7 @@ The `bootstrap.sh`:
 2. activates the global git hooks (`core.hooksPath`);
 3. creates `standards.env` from the example (if it does not exist), keeping only
    the components this network reaches — see "Network profile" below;
-4. installs cron/launchd/Scheduled Task for automatic `update.sh`.
+4. installs launchd / systemd `--user` timer (cron without systemd) / Scheduled Task for automatic `update.sh`.
 
 ### Machine manifest and Claude Code plugins
 
@@ -178,24 +178,29 @@ ai-standards update      # = git pull + sync-agents.sh   (or via cron)
 | `bin/sync-agents.sh --check` | Only reports drift, does not change anything (used by doctor) |
 | `bin/sync-agents.sh --dry-run` | Shows what would change |
 | `bin/doctor.sh` | Diagnosis: agents pointing to the source? hooks active? |
-| `bin/update.sh` | `git pull` + `sync-agents.sh` (scheduling target) |
-| `bin/install-schedule.sh <when>` | Schedules the pull: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. The bootstrap already calls it (`daily`) |
+| `bin/update.sh` | `git pull` on a clone, `ai-auth setup --update` on a relay bundle (no `.git`), then `sync-agents.sh` (scheduling target) |
+| `bin/install-schedule.sh [--if-missing] <when>` | Schedules `update.sh`: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off`. The bootstrap calls it (`daily`); `ai-auth setup` runs it with `--if-missing` (an existing schedule is left alone) |
 | `bin/new-worktree.sh <name>` | Creates worktree **always from an up-to-date `main`** |
 | `bin/spec-init.sh [--check] [path]` | Wires **spec-kit** (Spec-Driven Development) into a project: scaffold, constitution seeded from ai-standards, gate hooks. See [ref/95-spec-kit.md](~/.config/ai-standards/ref/95-spec-kit.md) |
 | `bin/bootstrap.sh` | Complete initial installation (includes scheduling) |
-| `bin/provision-remote.sh <user@host> [scale]` | Enables **GitOps** on a remote environment: read-only deploy token + credential + clone + bootstrap |
+| `bin/provision-remote.sh [--gitops] <user@host> [scale]` | Puts a remote machine on the standard: by default through the relay (saved relay login → `ai-auth setup` → schedule); `--gitops`: read-only deploy token + credential + clone + bootstrap |
 
-### GitOps in multiple environments
-Run from a machine that already has Gitea credentials (e.g.: the Mac):
+### Keeping other machines updated
+Run from a machine that already has the relay login saved (`ai-auth install`, e.g.: the Mac):
 ```bash
-bin/provision-remote.sh owner@203.0.113.100 daily
+bin/provision-remote.sh owner@host daily
 ```
-Creates a dedicated **read-only** token, configures the remote to pull from Gitea, and schedules the pull.
-Prerequisites on the remote: repo at `~/.config/ai-standards`, resolve `git.example.com`
-(`/etc/hosts`) and trust the Gitea CA (trust store) — see
+Copies the relay login to the remote (0600, over the ssh stdin), runs `ai-auth setup --yes` there and
+schedules `update.sh`. From then on the remote updates **without ssh and without Gitea**: the timer runs
+`ai-auth setup --update`, which refreshes every bundle (ai-standards, dotfiles-scripts…), tool and step
+of `setup/manifest` through the relay. ssh is used only for this first run.
+
+`--gitops` keeps the older path for a remote that reaches Gitea: dedicated **read-only** deploy token,
+the remote pulls from Gitea. Prerequisites: repo at `~/.config/ai-standards`, resolve
+`git.example.com` (`/etc/hosts`) and trust the Gitea CA — see
 [docs/runbook-new-machine.md](~/.config/ai-standards/docs/runbook-new-machine.md).
 
-> The `bootstrap` **schedules the pull automatically** on every machine — **launchd** on macOS, **cron** on Linux, **Scheduled Task** on Windows. Default: **`daily`** (3 AM). Configurable:
+> The `bootstrap` **schedules `update.sh` automatically** on every machine — **launchd** on macOS, a **systemd `--user` timer** on Linux (cron when there is no systemd; the timer needs `loginctl enable-linger` to run without a session), **Scheduled Task** on Windows. Default: **`daily`** (3 AM). Configurable:
 > - scale: `daily` · `weekly` · `hourly` · `30m` · `6h` · `off`
 > - example: `bin/install-schedule.sh weekly` · adjust the hour with `AIS_SCHEDULE_HOUR=4`
 > - in bootstrap: `AIS_SCHEDULE=weekly bin/bootstrap.sh` · disable with `AIS_NO_SCHEDULE=1`
