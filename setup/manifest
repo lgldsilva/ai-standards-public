@@ -63,6 +63,5 @@ secrets     config
 
 # --- internal components: present on the LAN/WireGuard only ------------------
 component   sonar     https://sonar.example.com/api/system/status  SONAR_HOST_URL,SONAR_TOKEN
-component   depcheck  https://depcheck.example.com/                DEPCHECK_NVD_PROXY
 component   aimemory  https://aimemory.example.com/                -
 component   gitea     https://git.example.com/api/healthz        -

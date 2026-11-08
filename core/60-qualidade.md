@@ -28,7 +28,7 @@ in Gitea Actions **must** follow the shared ephemeral-project + artifacts contra
 
 ## OWASP Dependency-Check
 
-Scans dependencies for known CVEs. The NVD database is accessed **via the server's proxy**.
+Scans dependencies for known CVEs, in CI. The NVD data is cached in a runner volume and refreshed from `NVD_API_KEY` (repo secret) or the dependency-check project's public NVD datafeed.
 
 - **Fails the build** on vulnerabilities with **CVSS ≥ 7** (high/critical) without mitigation.
 - Knowingly accepted vulnerability → record in `dependency-check-suppression.xml`
@@ -41,9 +41,9 @@ Scans dependencies for known CVEs. The NVD database is accessed **via the server
 | Fast lint | ✅ | — | ✅ |
 | Tests + coverage ≥90% | — | ✅ | ✅ |
 | Sonar quality gate | — | ⚠️ optional¹ | ✅ (blocking) |
-| Dependency-check | — | ⚠️ optional¹ | ✅ (blocking) |
+| Dependency-check | — | — | ✅ (blocking) |
 
-¹ On `pre-push`, Sonar/depcheck run **if** `standards.env` is configured; otherwise, they emit a warning.
+¹ On `pre-push`, Sonar runs **if** `standards.env` is configured; otherwise, it emits a warning.
 The definitive barrier is **CI** — local is early feedback.
 
 > To run the gates locally in advance, execute the pre-completion checklist

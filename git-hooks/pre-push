@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pre-push — ai-standards
-# Runs test suite + coverage gate; Sonar/depcheck if configured.
+# Runs test suite + coverage gate; Sonar if configured (dependency-check: CI).
 # Auto-detects the stack. Degrades with WARNING when a tool is missing.
 set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -186,11 +186,7 @@ if [ -n "${SONAR_HOST_URL:-}" ] && [ -n "${SONAR_TOKEN:-}" ]; then
 else
   ais_warn "Sonar not configured (standards.env) — skipping local quality gate. CI is the final barrier."
 fi
-if [ -n "${DEPCHECK_NVD_PROXY:-}" ]; then
-  ais_info "dependency-check: NVD proxy configured ($DEPCHECK_NVD_PROXY)."
-else
-  ais_warn "dependency-check not configured — skipping local CVE scan."
-fi
+ais_info "dependency-check (CVSS >= ${DEPCHECK_FAIL_CVSS:-7}) runs in CI — no local CVE scan."
 
 # ---- Chained local hook ----------------------------------------------------
 ais_chain_local "pre-push" "$@" || fail=1
