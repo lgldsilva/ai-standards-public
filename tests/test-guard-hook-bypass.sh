@@ -134,4 +134,20 @@ HOME="$FAKE2" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" >/dev
 [ "$(jq '[.hooks.PreToolUse[]? | select(.hooks[].command | contains("guard-hook-bypass.py"))] | length' "$FAKE2/.codex/hooks.json")" = 1 ] \
   || fail "sync não criou ~/.codex/hooks.json com o guard"
 
-echo "✓ OK: guard pede o humano nos bypasses (Claude) e nega (Codex, --deny); apply_patch coberto; sync liga 1 entrada por harness e é idempotente"
+# 9. pi e OpenCode: o sync liga a extensão/plugin que chamam o mesmo guard
+FAKE3="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"
+trap 'rm -rf "$FAKE" "$FAKE2" "$FAKE3"' EXIT
+mkdir -p "$FAKE3/.pi/agent" "$FAKE3/.config/opencode"
+HOME="$FAKE3" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" >/dev/null 2>&1 || fail "sync com pi/opencode retornou erro"
+[ "$(readlink "$FAKE3/.pi/agent/extensions/guard-hook-bypass")" = "$AIS_HOME/pi-extensions/guard-hook-bypass" ] \
+  || fail "sync não ligou a extensão do pi"
+[ -f "$FAKE3/.pi/agent/extensions/guard-hook-bypass/guard-bridge.ts" ] \
+  || fail "guard-bridge.ts não resolve pela extensão do pi"
+[ "$(readlink "$FAKE3/.config/opencode/plugins/ai-standards-guard")" = "$AIS_HOME/agent-hooks/opencode-guard" ] \
+  || fail "sync não ligou o plugin do OpenCode"
+[ -f "$FAKE3/.config/opencode/plugins/ai-standards-guard/guard-bridge.ts" ] \
+  || fail "guard-bridge.ts não resolve pelo plugin do OpenCode"
+out="$(HOME="$FAKE3" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" --check 2>&1)"
+echo "$out" | grep -q 'opencode/guard-hook up to date' || fail "OpenCode: segunda passada não está idempotente"
+
+echo "✓ OK: guard pede o humano nos bypasses (Claude) e nega (Codex, --deny); apply_patch coberto; sync liga 1 entrada por harness (incl. pi e OpenCode) e é idempotente"

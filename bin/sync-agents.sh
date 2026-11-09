@@ -774,6 +774,20 @@ if [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
     "Shell|Write" "python3 $GUARD_HOOK --exit2" "cursor/guard-hook"
 fi
 
+# pi gets the guard as pi-extensions/guard-hook-bypass (sync_pi_extensions).
+# OpenCode plugins cannot raise a prompt, so its plugin denies, like Codex.
+# Both bridge to the same python guard (pi-extensions/guard-hook-bypass/guard-bridge.ts).
+if [ -d "$HOME/.config/opencode" ] && [ -d "$AIS_HOME/agent-hooks/opencode-guard" ] \
+   && command -v python3 >/dev/null 2>&1; then
+  if [ "$AIS_HOME" = "$HOME/.config/ai-standards" ]; then
+    ensure_symlink "../../ai-standards/agent-hooks/opencode-guard" \
+      "$HOME/.config/opencode/plugins/ai-standards-guard" "opencode/guard-hook"
+  else
+    ensure_symlink "$AIS_HOME/agent-hooks/opencode-guard" \
+      "$HOME/.config/opencode/plugins/ai-standards-guard" "opencode/guard-hook"
+  fi
+fi
+
 # ── Statusline (managed scripts and native integrations) ──────────────────
 # Command harnesses share the normalized script; Gemini/Codex use native
 # footers, pi uses an extension, OpenCode v2 uses a TUI plugin, and Cursor keeps

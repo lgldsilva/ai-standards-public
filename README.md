@@ -148,7 +148,7 @@ optional tools and gates configured.
 | Skills | roots in the Golden rule | — | **symlink** per skill → `skills/<name>` |
 | Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`). Claude gets only `devops`, `git-ops`, `librarian`, `security`, `tester`, with a model tier |
 | Codex subagents | `~/.codex/agents/` | — | copy of `codex-agents/*.toml`, a roster of its own |
-| Bypass guard | Claude and Codex (JSON answer), Gemini and Cursor (exit 2) | — | `agent-hooks/guard-hook-bypass.py` wired by `sync-agents.sh` |
+| Bypass guard | Claude and Codex (JSON answer), Gemini and Cursor (exit 2), pi (confirm prompt; blocks headless) and OpenCode (deny) | — | `agent-hooks/guard-hook-bypass.py` wired by `sync-agents.sh`; pi and OpenCode reach it through `pi-extensions/guard-hook-bypass/guard-bridge.ts` (`pi-extensions/guard-hook-bypass`, `agent-hooks/opencode-guard` → `~/.config/opencode/plugins/ai-standards-guard`) |
 | Statusline | Claude, Gemini (native), Antigravity, Copilot, Grok, Kimi, pi, Cursor, Codex (native), Qwen, OpenCode v2 | — | per-harness implementation and data-source docs — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
 | pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
