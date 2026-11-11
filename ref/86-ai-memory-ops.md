@@ -219,7 +219,7 @@ Typical container env (illustrative):
 ```text
 AI_MEMORY_LLM_PROVIDER=openai-compat
 AI_MEMORY_LLM_BASE_URL=http://203.0.113.100:11434/v1
-AI_MEMORY_LLM_MODEL=qwen3:8b-16k   # or a smaller stable model if 8B OOMs
+AI_MEMORY_LLM_MODEL=lfm2.5:8b            # or a lighter model (granite4.2:3b) if it OOMs
 AI_MEMORY_LLM_COMPAT_STRICT=true
 AI_MEMORY_EMBEDDING_PROVIDER=openai
 AI_MEMORY_EMBEDDING_BASE_URL=http://203.0.113.100:11434/v1
@@ -235,18 +235,18 @@ ssh homeserver '
   docker restart ollama
   # smoke a small model first, then the configured one
   curl -sS -m 60 http://127.0.0.1:11434/api/generate \
-    -d "{\"model\":\"llama3.2:3b\",\"prompt\":\"OK\",\"stream\":false,\"options\":{\"num_predict\":4}}"
+    -d "{\"model\":\"granite4.2:3b\",\"prompt\":\"OK\",\"stream\":false,\"options\":{\"num_predict\":4}}"
 '
 # from Mac with env set:
 ai-memory llm-test --provider openai-compat \
-  --model qwen3:8b-16k \
+  --model lfm2.5:8b \
   --base-url http://203.0.113.100:11434/v1 \
   --prompt ping
 ```
 
 If 8B models keep dying under concurrent load on the Pi, switch
-`AI_MEMORY_LLM_MODEL` to a lighter local model (e.g. `llama3.2:3b` or
-`gemma3:4b`) for reliability; consolidation quality beats an always-error
+`AI_MEMORY_LLM_MODEL` to a lighter local model (e.g. `granite4.2:3b` or
+`qwen3.5:4b`) for reliability; consolidation quality beats an always-error
 provider. Re-check with `ai-memory status --json`.
 
 Embeddings can stay healthy while LLM is down — hybrid search still works;
@@ -265,15 +265,15 @@ learning loops do not.
 
 | | Provider | Default model |
 |---|---|---|
-| **A** | Ollama **local** | `llama3.2:3b` @ `http://203.0.113.100:11434/v1` |
+| **A** | Ollama **local** | `lfm2.5:8b` @ `http://203.0.113.100:11434/v1` |
 | **B** | Ollama **Cloud** | `gemma4:31b` @ `https://ollama.com/v1` |
-| **C** | **Google** Gemini free | `gemini-3.5-flash-lite` |
+| **C** | **Google** Gemini free | `gemini-2.5-flash-lite` |
 
 ```bash
 aimem-llm                 # status (who is active)
 aimem-llm a               # local
-aimem-llm b               # ollama cloud (current production default)
-aimem-llm c               # google (refuses if 429 spend cap)
+aimem-llm b               # ollama cloud
+aimem-llm c               # google gemini free (current production since 2026-11-11; 3.5-flash-lite bills even free models — stay on 2.5)
 aimem-llm probe-gemini
 aimem-llm wait-c          # poll until Google free, then apply C
 aimem-llm wait-c --interval 300 --timeout 0

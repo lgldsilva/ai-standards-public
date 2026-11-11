@@ -7,11 +7,11 @@
 # A symlink (not a copy) keeps it in sync with `ai-standards update`.
 #
 # Cascading Tiers:
-#   Tier 1: Google Gemini    (gemini-3.5-flash-lite)       - free quota; resets midnight Pacific
+#   Tier 1: Google Gemini    (gemini-2.5-flash-lite)       - free quota; resets midnight Pacific
 #   Tier 2: Groq             (qwen/qwen3.8-27b)            - free tier (~14.4k req/day)
 #   Tier 3: OpenRouter Free  (google/gemma-4-31b-it:free)  - 50 req/day free; skipped while key is empty
 #   Tier 4: Ollama Cloud     (gemma4:31b)                  - cloud fallback
-#   Tier 5: Ollama Local     (qwen3:8b-16k @ $OLLAMA_LOCAL_URL) - 100% offline
+#   Tier 5: Ollama Local     (lfm2.5:8b @ $OLLAMA_LOCAL_URL) - 100% offline
 #
 # Profiles: A=local B=cloud C=gemini D=groq E=openrouter
 # Env overrides (also read from $DEPLOY_DIR/.env): GROQ_MODEL, OPENROUTER_MODEL
@@ -31,7 +31,7 @@ if [ ! -f "$DEPLOY_DIR/.env" ]; then
   exit 2
 fi
 
-export OLLAMA_LOCAL_MODEL="qwen3:8b-16k"
+export OLLAMA_LOCAL_MODEL="lfm2.5:8b"
 
 mkdir -p "$(dirname "$STATE_FILE")" "$(dirname "$LOG_FILE")"
 
@@ -45,7 +45,7 @@ env_get() {
 GROQ_MODEL="$(env_get GROQ_MODEL "qwen/qwen3.8-27b")"
 OPENROUTER_MODEL="$(env_get OPENROUTER_MODEL "google/gemma-4-31b-it:free")"
 CLOUD_MODEL="$(env_get OLLAMA_CLOUD_MODEL "gemma4:31b")"
-GEMINI_MODEL="gemini-3.5-flash-lite"
+GEMINI_MODEL="gemini-2.5-flash-lite"
 
 log() {
   local msg
@@ -90,7 +90,7 @@ get_active_profile() {
 
 get_profile_name() {
   case "$1" in
-    A) echo "Tier 5: Ollama Local (qwen3:8b-16k @ 203.0.113.100)" ;;
+    A) echo "Tier 5: Ollama Local (lfm2.5:8b @ 203.0.113.100)" ;;
     B) echo "Tier 4: Ollama Cloud ($CLOUD_MODEL @ ollama.com)" ;;
     C) echo "Tier 1: Google Gemini ($GEMINI_MODEL)" ;;
     D) echo "Tier 2: Groq ($GROQ_MODEL @ api.groq.com)" ;;
@@ -267,7 +267,7 @@ do_switch() {
     D) ./switch-llm.sh d --force ;;
     E) ./switch-llm.sh e --force ;;
     B) ./switch-llm.sh b --force ;;
-    A) OLLAMA_LOCAL_MODEL="qwen3:8b-16k" ./switch-llm.sh a --force ;;
+    A) OLLAMA_LOCAL_MODEL="lfm2.5:8b" ./switch-llm.sh a --force ;;
     *) log "ERROR: perfil alvo desconhecido: $target"; return 1 ;;
   esac
   write_state "$gemini_blocked" "$groq_blocked" "$or_blocked" "$target" "$reason"
