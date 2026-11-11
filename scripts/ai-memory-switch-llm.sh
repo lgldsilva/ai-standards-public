@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # switch-llm.sh — A/B/C/D/E LLM provider for ai-memory (homelab)
 #
-#   A / local      = Ollama local      (default llama3.2:3b @ http://203.0.113.100:11434/v1)
+#   A / local      = Ollama local      (default lfm2.5:8b @ http://203.0.113.100:11434/v1)
 #   B / cloud      = Ollama Cloud      (default gemma4:31b  @ https://ollama.com/v1)
-#   C / google     = Google Gemini     (default gemini-3.5-flash-lite free tier)
+#   C / google     = Google Gemini     (default gemini-2.5-flash-lite free tier)
 #   D / groq       = Groq free tier    (default qwen/qwen3.8-27b @ https://api.groq.com/openai/v1)
 #   E / openrouter = OpenRouter free   (default google/gemma-4-31b-it:free @ https://openrouter.ai/api/v1)
 #
@@ -19,12 +19,12 @@
 #   ./switch-llm.sh wait-c --interval 300 --timeout 0
 #
 # Env overrides:
-#   OLLAMA_LOCAL_MODEL=llama3.2:3b
+#   OLLAMA_LOCAL_MODEL=lfm2.5:8b
 #   OLLAMA_LOCAL_BASE=http://203.0.113.100:11434/v1
 #   OLLAMA_CLOUD_MODEL=gemma4:31b
 #   OLLAMA_CLOUD_BASE=https://ollama.com/v1
-#   GEMINI_MODEL=gemini-3.5-flash-lite
-#   GEMINI_PROBE_MODEL=gemini-3.5-flash-lite
+#   GEMINI_MODEL=gemini-2.5-flash-lite
+#   GEMINI_PROBE_MODEL=gemini-2.5-flash-lite
 #   GROQ_MODEL=qwen/qwen3.8-27b
 #   OPENROUTER_MODEL=google/gemma-4-31b-it:free
 #
@@ -36,12 +36,12 @@ cd "$ROOT"
 ENV_FILE="${ENV_FILE:-$ROOT/.env}"
 COMPOSE="${COMPOSE:-docker compose}"
 
-OLLAMA_LOCAL_MODEL="${OLLAMA_LOCAL_MODEL:-llama3.2:3b}"
+OLLAMA_LOCAL_MODEL="${OLLAMA_LOCAL_MODEL:-lfm2.5:8b}"
 OLLAMA_LOCAL_BASE="${OLLAMA_LOCAL_BASE:-http://203.0.113.100:11434/v1}"
 OLLAMA_CLOUD_MODEL="${OLLAMA_CLOUD_MODEL:-gemma4:31b}"
 OLLAMA_CLOUD_BASE="${OLLAMA_CLOUD_BASE:-https://ollama.com/v1}"
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.5-flash-lite}"
-GEMINI_PROBE_MODEL="${GEMINI_PROBE_MODEL:-gemini-3.5-flash-lite}"
+GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash-lite}"
+GEMINI_PROBE_MODEL="${GEMINI_PROBE_MODEL:-gemini-2.5-flash-lite}"
 GROQ_MODEL="${GROQ_MODEL:-qwen/qwen3.8-27b}"
 GROQ_BASE="${GROQ_BASE:-https://api.groq.com/openai/v1}"
 OPENROUTER_MODEL="${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}"
