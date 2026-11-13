@@ -595,6 +595,27 @@ else
   fail "layout: harness line policy wrong (kimi: $(lay_lines "$out"), claude: $(lay_lines "$out_c"))"
 fi
 
+# Test: cwd Windows (Git Bash) — o Claude Code no Windows manda C:\Users\...; sem
+# normalizar, printf '%b' come \a (BEL) e falha em \U, e o "~" nunca casa com
+# $HOME (/c/Users/...). cygpath falso para rodar igual no Linux/macOS da CI.
+WIN_T=$(mktemp -d "$(d=${TMPDIR:-/tmp}; echo "${d%/}")/sl-win.XXXXXX")
+cat > "$WIN_T/cygpath" << 'SH'
+#!/usr/bin/env bash
+p="$2"; d=$(printf '%s' "${p:0:1}" | tr 'A-Z' 'a-z'); r="${p:2}"
+printf '/%s%s\n' "$d" "${r//\\//}"
+SH
+chmod +x "$WIN_T/cygpath"
+win_payload='{"model":{"display_name":"Opus"},"workspace":{"current_dir":"C:\\Users\\tester\\ai-standards"},"cwd":"C:\\Users\\tester\\ai-standards"}'
+win_err="$WIN_T/err"
+out=$(printf '%s' "$win_payload" | PATH="$WIN_T:$PATH" HOME=/c/Users/tester AI_STATUSLINE_USAGE_PROVIDER=off bash "$SL_CMD" 2> "$win_err")
+plain=$(printf '%s' "$out" | sed $'s/\x1b\\[[0-9;]*m//g')
+if printf '%s' "$plain" | grep -q '~/ai-standards' && ! printf '%s' "$plain" | grep -q $'[\\\a]' && [ ! -s "$win_err" ]; then
+  pass "statusline-command: Windows cwd normalizado via cygpath (~/ai-standards, sem escapes)"
+else
+  fail "statusline-command: Windows cwd quebrado (got: $plain; stderr: $(cat "$win_err"))"
+fi
+rm -rf "$WIN_T"
+
 # Test: pi-extensions/statusline/cache-policy.ts é cópia exata de statusline/cache-policy.ts
 # (o loader do pi resolve imports pelo caminho do symlink de deploy, então a
 # extensão não pode importar ../.. fora do próprio diretório; e o guard de
