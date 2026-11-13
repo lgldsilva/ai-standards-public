@@ -5,9 +5,13 @@
 #   - @AGENTS.md import block (Claude/Codex/Gemini/Copilot) + opencode/Crush json
 #   - managed skills        (directory JUNCTIONS, no admin needed)
 #   - managed subagents     (Claude/pi via scripts/opencode-agent-transform.py, opencode as copies)
-#   - Claude statusline     (script deploy + .statusLine wiring, run through Git Bash)
+#   - instruction files     (grok/kimi AGENTS.md as hard link or generated copy, zcode block)
+#   - opencode plugins      (guard + statusline as junctions, excluded from the opencode-config repo)
+#   - statuslines           (Claude/Antigravity/Copilot/Grok/Kimi via Git Bash, Codex native list,
+#                            Gemini native footer, Copilot quota, Cursor script)
 #   - guard-hook-bypass     (PreToolUse hook in Claude, Codex --deny, Gemini --exit2)
-# Not ported: RTK, pi extensions, Cursor/Grok/Kimi/Qwen/Codex-native statusline, plugins, codex-agents.
+# Not ported: RTK, pi extensions, Qwen/Kilo, Cursor wiring, Claude plugins, codex-agents.
+# Helpers live in bin/lib/*.ps1 (dot-sourced).
 # Runs on Windows PowerShell 5.1: keep this file ASCII-only.
 param([switch]$Check, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
@@ -500,6 +504,8 @@ function Sync-ManagedAgents {
   if ($hasCl) { Prune-AisBackups $clAgents }
 }
 
+foreach ($lib in 'instructions', 'toml', 'statusline') { . (Join-Path $PSScriptRoot "lib\$lib.ps1") }
+
 # ============================================================================
 Write-Host "ai-standards sync [Windows]  source: $AisHome"
 
@@ -539,6 +545,8 @@ if (Test-Path $LegacyAgentsExpanded) {
 
 Sync-ManagedSkills
 Sync-ManagedAgents
+Sync-InstructionFiles
+Sync-OpencodePlugins
 
 # Guard hook: git-hook bypasses (AI_STANDARDS_SKIP, --no-verify, hooksPath) need the human.
 $GuardHook = Join-Path $AisHome 'agent-hooks\guard-hook-bypass.py'
@@ -560,17 +568,8 @@ if ((Test-Path $GuardHook) -and $Python) {
   Skip 'guard-hook: no real python found or hook missing - not wired'
 }
 
-# Statusline (Claude Code runs the command through Git Bash on Windows).
-$SlPremium = Join-Path $AisHome 'statusline\statusline-command.sh'
-$GitBash = Find-GitBash
-if (-not (Test-Path $SlPremium)) { Skip 'statusline/statusline-command.sh missing from source' }
-elseif (-not $GitBash) { Skip 'claude/statusline: Git Bash not found - not wired' }
-else {
-  $slDest = Join-Path $Home_ '.claude\statusline-command.sh'
-  Deploy-Script $SlPremium $slDest 'claude/statusline'
-  Wire-JsonStatusline (Join-Path $Home_ '.claude\settings.json') ('"' + (Fwd $GitBash) + '" "' + (Fwd $slDest) + '"') 'claude/statusline'
-  Wire-CacheRefresh (Join-Path $Home_ '.claude\settings.json') 'claude/statusline'
-}
+# Statuslines (bin/lib/statusline.ps1): command harnesses run through Git Bash by absolute path.
+Sync-Statuslines
 
 Write-Host ''
 if ($Check -and $script:Drift) { Write-Host 'drift detected - run sync-agents.ps1' -ForegroundColor Yellow; exit 1 }
