@@ -17,9 +17,25 @@ pass() { echo "  ✓ $1"; }
 T="$(mktemp -d "${TMPDIR:-/tmp}/ais-rtk-wire.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 BIN="$T/bin"; mkdir -p "$BIN"
-for c in bash python3 cat mkdir mv grep sed; do ln -s "$(command -v "$c")" "$BIN/$c"; done
+# wrappers, not symlinks: on Windows (Git Bash) ln copies the .exe, which then
+# cannot find its DLLs under `env -i`
+for c in cat mkdir mv grep sed; do
+  printf '#!/bin/sh
+exec "%s" "$@"
+' "$(command -v "$c")" >"$BIN/$c"; chmod 755 "$BIN/$c"
+done
+# python3 as a wrapper around a *runnable* interpreter: on Windows the
+# python3 on PATH is often a Store stub (cannot be linked or run)
+PY=""
+for c in python3 python; do
+  command -v "$c" >/dev/null 2>&1 && "$c" -c "" >/dev/null 2>&1 && PY="$(command -v "$c")" && break
+done
+[ -n "$PY" ] || { echo "✗ sem python utilizável no teste"; exit 1; }
+printf '#!/bin/sh
+exec "%s" "$@"
+' "$PY" >"$BIN/python3"; chmod 755 "$BIN/python3"
 fake() { printf '#!/bin/sh\nexit 0\n' >"$BIN/$1"; chmod 755 "$BIN/$1"; }
-run() { env -i HOME="$T/home" PATH="$BIN" bash "$W" 2>&1; }
+run() { env -i HOME="$T/home" PATH="$BIN" "$BASH" "$W" 2>&1; }
 mkdir -p "$T/home"
 
 # ── 1. no rtk ────────────────────────────────────────────────────────────────
@@ -50,9 +66,9 @@ pass "cada harness instalado recebe o seu rtk init; ausente é pulado"
 
 # ── 3. codex hooks.json ──────────────────────────────────────────────────────
 H="$T/home/.codex/hooks.json"
-count() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for e in d["hooks"].get("PreToolUse",[]) for h in e.get("hooks",[]) if h.get("command")=="rtk hook codex"))' "$H"; }
+count() { "$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for e in d["hooks"].get("PreToolUse",[]) for h in e.get("hooks",[]) if h.get("command")=="rtk hook codex"))' "$H"; }
 [ "$(count)" = 1 ] || fail "codex hook not added once: $(cat "$H")"
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); e=[e for e in d["hooks"]["PreToolUse"] if e["hooks"][0]["command"]=="rtk hook codex"][0]; assert e["matcher"]=="Bash", e' "$H" \
+"$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); e=[e for e in d["hooks"]["PreToolUse"] if e["hooks"][0]["command"]=="rtk hook codex"][0]; assert e["matcher"]=="Bash", e' "$H" \
   || fail "codex hook matcher is not Bash"
 cat >"$H" <<'EOF'
 {"hooks": {"SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": "keep-me"}]}],
@@ -65,7 +81,7 @@ pass "codex: rtk hook codex entra uma vez em hooks.json, sem perder os outros ho
 
 # ── 4. one failure ───────────────────────────────────────────────────────────
 : >"$T/calls"
-if out=$(env -i HOME="$T/home" PATH="$BIN" RTK_FAIL_ON=pi bash "$W" 2>&1); then
+if out=$(env -i HOME="$T/home" PATH="$BIN" RTK_FAIL_ON=pi "$BASH" "$W" 2>&1); then
   fail "a failing init still exited 0: $out"
 fi
 grep -q "rtk init para pi falhou" <<<"$out" || fail "no failure message: $out"

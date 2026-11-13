@@ -30,9 +30,15 @@ wire() { # $1=CLI names (a|b), "-" for always; $2=label; rest=extra rtk init fla
 
 codex_hook() { # adds `rtk hook codex` to ~/.codex/hooks.json once
   command -v codex >/dev/null 2>&1 || { echo "· codex ausente — pulado"; return 0; }
-  command -v python3 >/dev/null 2>&1 || { echo "! codex: sem python3 para editar hooks.json"; rc=1; return 0; }
+  local py="" p
+  # a runnable interpreter: on Windows `python3` is often a Microsoft Store
+  # stub that `command -v` finds but cannot run
+  for p in python3 python; do
+    command -v "$p" >/dev/null 2>&1 && "$p" -c "" >/dev/null 2>&1 && py=$p && break
+  done
+  [ -n "$py" ] || { echo "! codex: sem python3 para editar hooks.json"; rc=1; return 0; }
   mkdir -p "$HOME/.codex"
-  if python3 - "$HOME/.codex/hooks.json" <<'PY'
+  if "$py" - "$HOME/.codex/hooks.json" <<'PY'
 import json, os, sys
 path = sys.argv[1]
 data = {}
