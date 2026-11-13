@@ -181,6 +181,11 @@ c_caveman="\033[38;5;172m"  # Caveman Amber
 # --- CWD (Directory) ---
 home="$HOME"
 [ -n "$CWD" ] || CWD="$(pwd)"
+# Windows (Git Bash): o payload traz C:\Users\...; sem converter, o printf '%b' lê as
+# barras como escapes (\a, \U) e o "~" nunca casa com $HOME (/c/Users/...).
+if [[ "$CWD" == [A-Za-z]:[\\/]* ]] && command -v cygpath >/dev/null 2>&1; then
+  CWD="$(cygpath -u "$CWD")"
+fi
 case "$CWD" in
   "$home")    dir_path="~" ;;
   "$home"/*)  dir_path="~${CWD#"$home"}" ;;
