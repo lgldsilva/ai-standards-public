@@ -1,6 +1,6 @@
 ---
 name: vercel-react-best-practices
-description: React and Next.js code performance only (70 Vercel rules: waterfalls, bundle, server/client fetching, rerender). Not UX/a11y review (see web-design-guidelines) nor new visual design (see frontend-design).
+description: 'React and Next.js code performance only (70 Vercel rules: waterfalls, bundle, server/client fetching, rerender). Not UX/a11y review (see web-design-guidelines) nor new visual design (see frontend-design).'
 license: MIT
 metadata:
   author: vercel
