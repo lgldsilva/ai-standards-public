@@ -6,10 +6,15 @@
 #
 # Configuração via env:
 #   SONAR_TOKEN=sqa_xxx          Ativa Sonar preview
+#   SONAR_ADMIN_TOKEN=sqa_xxx    Token com permissão admin p/ apagar o projeto
+#                                preview ao final (token de análise NÃO apaga)
 #   COVERAGE_MIN=70               Threshold mínimo de cobertura (default: 70)
+#   COVERAGE_PKGS="./..."         Pacotes de teste Go (default: ./internal/... ./pkg/...)
 #   COVERAGE_EXCLUDE="..."        Exclusões do coverage (Go: regex paths)
 #   SONAR_EXCLUSIONS="..."        Exclusões do Sonar
 #   JAVA_HOME=...                 Para Sonar (JDK)
+#   GOLANGCI_LINT_VERSION=v2.15.0 Pin do golangci-lint
+#   GOVULNCHECK_VERSION=v1.9.0    Pin do govulncheck
 
 set -uo pipefail
 
@@ -20,7 +25,17 @@ COVERAGE_MIN="${COVERAGE_MIN:-70}"
 step() {
   local label="$1"; shift
   printf "  %-30s" "$label"
-  if "$@" &>/tmp/validate-${LANG:-unknown}.log; then
+  # Log único por run, em APPEND com cabeçalho por passo (antes cada step
+  # truncava o log e o output do passo que falhou se perdia). NUNCA pipe no
+  # comando: um `step … | tail` roda a função em subshell e o FAIL=1 se
+  # perde (issue #136 — era o bug do gate de testes).
+  {
+    echo "── $label ──"
+    "$@" 2>&1
+    local rc=$?
+    echo "(exit $rc)"
+  } >>"/tmp/validate-${STACK:-x}.log" || true
+  if [ "${rc:-1}" -eq 0 ]; then
     echo -e "${GREEN}✓${NC}"
   else
     echo -e "${RED}✘${NC}"
@@ -47,22 +62,26 @@ fi
 
 echo "🔍 Validation ($STACK) — $(date)"
 echo ""
+rm -f "/tmp/validate-${STACK}.log"
 
 # ── Gates por stack ─────────────────────────────────────────────────────────
 case "$STACK" in
   go)
     COV_PKGS="${COVERAGE_PKGS:-./internal/... ./pkg/...}"
     step "Build"           go build ./...
-    step "Format"          bash -c 'gofmt -l . | test ! -s /dev/stdin'
+    step "Format"          bash -c 'out=$(gofmt -l .); [ -z "$out" ]'
     step "Vet"             go vet ./...
-    step "Tests (race)"    go test -race -count=1 -coverprofile=/tmp/validate-cov.out $COV_PKGS 2>&1 | tail -1
+    step "Tests (race)"    go test -race -count=1 -coverprofile=/tmp/validate-cov.out $COV_PKGS
     step "Coverage ≥${COVERAGE_MIN}%" bash -c '
+      [ -r /tmp/validate-cov.out ] || exit 1;
       pct=$(go tool cover -func=/tmp/validate-cov.out 2>/dev/null | awk '\''/^total:/ {gsub("%","",$3); print $3}'\'');
-      [ -z "$pct" ] && exit 0;
+      [ -z "$pct" ] && exit 1;
       awk -v p="$pct" -v m="'$COVERAGE_MIN'" "BEGIN{ exit (p+0 < m+0) }"'
-    step "Lint"            go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run ./... 2>/dev/null
+    step "Lint"            go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION:-v2.15.0}" run ./...
     step "gosec"           go run github.com/securego/gosec/v2/cmd/gosec@v2.27.1 -quiet -exclude=G204,G306,G703,G118 ./...
-    step "Vulncheck"       go run golang.org/x/vuln/cmd/govulncheck@latest ./... 2>&1 | tail -1 | grep -q "0 vulnerabilities"
+    # govulncheck sai com código não-zero (3) quando há vulnerabilidade afetando
+    # o código — o gate é o exit status, não um grep na saída.
+    step "Vulncheck"       go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION:-v1.9.0}" ./...
     ;;
 
   java)
@@ -146,8 +165,20 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
     FAIL=1
   fi
 
-  curl -s -X POST "$SONAR_URL/api/projects/delete" \
-    -u "admin:${SONAR_TOKEN}" -d "project=$PROJECT_KEY" &>/dev/null || true
+  # O token de análise (SONAR_TOKEN) NÃO tem permissão para apagar projeto e
+  # nunca autenticava como "admin:<token>" (issue #136). O cleanup é honesto:
+  # exige um token admin dedicado, senão fica registrado como skipped.
+  # Autenticação via header Basic (token como login, senha vazia) — a forma
+  # `-u "$VAR:"` dispara a regra curl-auth-user do gitleaks mesmo sendo
+  # referência de variável.
+  if [ -n "${SONAR_ADMIN_TOKEN:-}" ]; then
+    AUTH_B64="$(printf '%s:' "$SONAR_ADMIN_TOKEN" | base64 | tr -d '\n')"
+    curl -s -X POST "$SONAR_URL/api/projects/delete" \
+      -H "Authorization: Basic $AUTH_B64" -d "project=$PROJECT_KEY" &>/dev/null || true
+    unset AUTH_B64
+  else
+    echo "  Sonar cleanup               SKIPPED (defina SONAR_ADMIN_TOKEN; token de análise não apaga projeto)"
+  fi
   rm -f /tmp/validate-sonar.log
 else
   echo "  SonarQube gate              SKIPPED (set SONAR_TOKEN + ter sonar-scanner)"
