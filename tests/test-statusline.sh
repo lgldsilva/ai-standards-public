@@ -628,4 +628,16 @@ else
   fail "pi-extensions/statusline/cache-policy.ts divergiu de statusline/cache-policy.ts — copie de novo"
 fi
 
+# Test: alias zai-signed → zai. Os modelos "GLM (signed)" do opencode (provider
+# custom zai-signed) consomem a mesma cota do Z.AI Coding Plan; sem o alias,
+# provider explícito desconhecido para sem inventar outro e o footer fica sem
+# segmento de uso nesses modelos.
+zid=$(printf '%s' '{"model":{"provider":"zai-signed","base_url":"https://api.z.ai/api/paas/v4"},"auth":"api_key"}' \
+  | bash "$ROOT/statusline/usage/ai-usage" resolve --harness opencode)
+if [ "$zid" = "zai" ]; then
+  pass "ai-usage resolve: alias zai-signed → zai"
+else
+  fail "ai-usage resolve: zai-signed não resolveu para zai (got: '$zid')"
+fi
+
 exit $FAILED
