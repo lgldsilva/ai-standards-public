@@ -225,8 +225,10 @@ the remote pulls from Gitea. Prerequisites: repo at `~/.config/ai-standards`, re
 | Antigravity (`agy`) | statusline only; instructions via `~/.gemini/GEMINI.md` | ⚠️ |
 | cagent | store-based; no simple instruction file | 📄 manual |
 
-> **Windows:** `bin/sync-agents.ps1` / `bootstrap.ps1` are **partial** — they wire
-> instruction pointers only (no skills, subagents, statusline, RTK or pi extensions).
+> **Windows:** `bin/sync-agents.ps1` wires instruction pointers, managed skills (directory junctions, no admin
+> needed), Claude/pi/opencode subagents (needs a real Python), the Claude statusline (run through Git Bash) and the
+> `guard-hook-bypass` PreToolUse hook (Claude, Codex, Gemini). Not ported: RTK, pi extensions, Cursor/Grok/Kimi/Qwen
+> statuslines, plugins and `codex-agents`. `bootstrap.ps1` is still partial. Test: `powershell -File tests\test-sync-windows.ps1`.
 
 ## Machines
 
