@@ -81,6 +81,29 @@ function Find-Jq {
 }
 $Jq = if ($env:AIS_SYNC_NO_JQ) { $null } else { Find-Jq }
 
+# Git Bash by absolute path. A bare `bash` on PATH is C:\Windows\System32\bash.exe
+# (the WSL launcher), so a statusline command using it runs in WSL, or fails.
+function Find-GitBash {
+  $cands = @()
+  if ($env:CLAUDE_CODE_GIT_BASH_PATH) { $cands += $env:CLAUDE_CODE_GIT_BASH_PATH }
+  $g = Get-Command git -ErrorAction SilentlyContinue
+  if ($g) {
+    # <root>\cmd\git.exe or <root>\mingw64\bin\git.exe -> <root>\bin\bash.exe
+    $d = Split-Path -Parent $g.Source
+    foreach ($up in 1, 2) {
+      $d = Split-Path -Parent $d
+      if ($d) { $cands += (Join-Path $d 'bin\bash.exe') }
+    }
+  }
+  foreach ($pf in $env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA 'Programs')) {
+    if ($pf) { $cands += (Join-Path $pf 'Git\bin\bash.exe') }
+  }
+  foreach ($c in $cands) {
+    if ($c -and (Test-Path $c) -and $c -notmatch '\\(System32|WindowsApps)\\') { return (Resolve-Path $c).Path }
+  }
+  $null
+}
+
 # Real python (the one on PATH may be the Microsoft Store stub). Returns the interpreter path or $null.
 function Find-Python {
   $cands = @()
@@ -539,12 +562,15 @@ if ((Test-Path $GuardHook) -and $Python) {
 
 # Statusline (Claude Code runs the command through Git Bash on Windows).
 $SlPremium = Join-Path $AisHome 'statusline\statusline-command.sh'
-if (Test-Path $SlPremium) {
+$GitBash = Find-GitBash
+if (-not (Test-Path $SlPremium)) { Skip 'statusline/statusline-command.sh missing from source' }
+elseif (-not $GitBash) { Skip 'claude/statusline: Git Bash not found - not wired' }
+else {
   $slDest = Join-Path $Home_ '.claude\statusline-command.sh'
   Deploy-Script $SlPremium $slDest 'claude/statusline'
-  Wire-JsonStatusline (Join-Path $Home_ '.claude\settings.json') ('bash "' + (Fwd $slDest) + '"') 'claude/statusline'
+  Wire-JsonStatusline (Join-Path $Home_ '.claude\settings.json') ('"' + (Fwd $GitBash) + '" "' + (Fwd $slDest) + '"') 'claude/statusline'
   Wire-CacheRefresh (Join-Path $Home_ '.claude\settings.json') 'claude/statusline'
-} else { Skip 'statusline/statusline-command.sh missing from source' }
+}
 
 Write-Host ''
 if ($Check -and $script:Drift) { Write-Host 'drift detected - run sync-agents.ps1' -ForegroundColor Yellow; exit 1 }

@@ -58,7 +58,9 @@ try {
   $pre = @($s.hooks.PreToolUse)
   Assert ($pre.Count -eq 2 -and $pre[0].hooks[0].command -eq 'echo foreign') 'foreign PreToolUse hook preserved'
   Assert ($pre[1].hooks[0].command -match 'guard-hook-bypass\.py' -and $pre[1].matcher -eq 'Bash|Edit|Write|MultiEdit') 'guard hook wired in Claude'
-  Assert ($s.statusLine.command -match '^bash ".*/\.claude/statusline-command\.sh"$' -and $s.statusLine.type -eq 'command') 'statusLine wired (Git Bash form)'
+  # Bare `bash` resolves to C:\Windows\System32\bash.exe (the WSL launcher) on PATH,
+  # so the command must name Git Bash by absolute path.
+  Assert ($s.statusLine.command -match '^"[A-Za-z]:/[^"]*/bash\.exe" ".*/\.claude/statusline-command\.sh"$' -and $s.statusLine.type -eq 'command') 'statusLine wired with absolute Git Bash path'
   $codex = Get-Content -Raw (Join-Path $FakeHome '.codex\hooks.json') | ConvertFrom-Json
   Assert (@($codex.hooks.PreToolUse)[0].hooks[0].command -match '--deny$') 'codex guard hook --deny'
   Assert ((Get-Content -Raw (Join-Path $FakeHome '.claude\CLAUDE.md')) -match '@') 'CLAUDE.md import block'
