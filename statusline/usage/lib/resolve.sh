@@ -10,7 +10,7 @@
 usage_alias() {
   usage_lc "$1"
   case "$USAGE_LC" in
-    zai|zai-coding-plan|z-ai|zhipu) echo zai ;;
+    zai|zai-signed|zai-coding-plan|z-ai|zhipu) echo zai ;;
     kimi|kimi-coding|kimi-for-coding|kimi-code|moonshot-coding) echo kimi ;;
     deepseek) echo deepseek ;;
     openrouter) echo openrouter ;;
