@@ -7,7 +7,7 @@
 # A symlink (not a copy) keeps it in sync with `ai-standards update`.
 #
 # Cascading Tiers (2026-11-15: Gemini direto removido — é faturado por token):
-#   Tier 0: AI Gateway ai-bridge (gemini-3.8-flash @ http://172.24.0.1:32125/v1) - assinatura, custo marginal zero
+#   Tier 0: AI Gateway ai-bridge (glm-5.3-flash, rollback gemini-3.8-flash @ http://172.24.0.1:32125/v1) - assinatura, custo marginal zero
 #   Tier 1: Groq             (qwen/qwen3.8-27b)            - free tier (~14.4k req/day)
 #   Tier 2: OpenRouter Free  (google/gemma-4-31b-it:free)  - 50 req/day free; skipped while key is empty
 #   Tier 3: Ollama Cloud     (gemma4:31b)                  - cloud fallback
@@ -45,7 +45,7 @@ env_get() {
 GROQ_MODEL="$(env_get GROQ_MODEL "qwen/qwen3.8-27b")"
 OPENROUTER_MODEL="$(env_get OPENROUTER_MODEL "google/gemma-4-31b-it:free")"
 CLOUD_MODEL="$(env_get OLLAMA_CLOUD_MODEL "gemma4:31b")"
-GATEWAY_MODEL="$(env_get GATEWAY_MODEL "gemini-3.8-flash")"
+GATEWAY_MODEL="$(env_get GATEWAY_MODEL "glm-5.3-flash")"
 GATEWAY_BASE="$(env_get GATEWAY_BASE "http://172.24.0.1:32125/v1")"
 GATEWAY_KEY="$(env_get GATEWAY_API_KEY "")"
 
