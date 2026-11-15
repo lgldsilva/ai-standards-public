@@ -1,30 +1,32 @@
 #!/usr/bin/env bash
-# switch-llm.sh — A/B/C/D/E LLM provider for ai-memory (homelab)
+# switch-llm.sh — A/B/D/E/G LLM provider for ai-memory (homelab)
 #
+#   G / gateway    = AI Gateway ai-bridge (default gemini-3.8-flash @ http://172.24.0.1:32125/v1)
 #   A / local      = Ollama local      (default lfm2.5:8b @ http://203.0.113.100:11434/v1)
 #   B / cloud      = Ollama Cloud      (default gemma4:31b  @ https://ollama.com/v1)
-#   C / google     = Google Gemini     (default gemini-2.5-flash-lite free tier)
 #   D / groq       = Groq free tier    (default qwen/qwen3.8-27b @ https://api.groq.com/openai/v1)
 #   E / openrouter = OpenRouter free   (default google/gemma-4-31b-it:free @ https://openrouter.ai/api/v1)
 #
+# NOTA (2026-11-15): perfil Google Gemini DIRETO removido — é faturado por token
+# e o dono decidiu não usá-lo. O gateway (G) serve gemini/glm via assinatura.
+#
 # Usage:
 #   ./switch-llm.sh status
-#   ./switch-llm.sh probe-gemini
+#   ./switch-llm.sh probe-gateway
+#   ./switch-llm.sh g                 # AI Gateway (aborts on probe fail unless --force)
 #   ./switch-llm.sh a                 # Ollama local
 #   ./switch-llm.sh b                 # Ollama Cloud
-#   ./switch-llm.sh c                 # Gemini (aborts on 429 unless --force)
 #   ./switch-llm.sh d                 # Groq
 #   ./switch-llm.sh e                 # OpenRouter free
-#   ./switch-llm.sh wait-c            # poll Google until free, then switch to C
-#   ./switch-llm.sh wait-c --interval 300 --timeout 0
 #
 # Env overrides:
 #   OLLAMA_LOCAL_MODEL=lfm2.5:8b
 #   OLLAMA_LOCAL_BASE=http://203.0.113.100:11434/v1
 #   OLLAMA_CLOUD_MODEL=gemma4:31b
 #   OLLAMA_CLOUD_BASE=https://ollama.com/v1
-#   GEMINI_MODEL=gemini-2.5-flash-lite
-#   GEMINI_PROBE_MODEL=gemini-2.5-flash-lite
+#   GATEWAY_MODEL=gemini-3.8-flash
+#   GATEWAY_BASE=http://172.24.0.1:32125/v1
+#   GATEWAY_API_KEY=...              (fallback: ~/.pi/agent/models.json zai-signed)
 #   GROQ_MODEL=qwen/qwen3.8-27b
 #   OPENROUTER_MODEL=google/gemma-4-31b-it:free
 #
@@ -40,12 +42,10 @@ OLLAMA_LOCAL_MODEL="${OLLAMA_LOCAL_MODEL:-lfm2.5:8b}"
 OLLAMA_LOCAL_BASE="${OLLAMA_LOCAL_BASE:-http://203.0.113.100:11434/v1}"
 OLLAMA_CLOUD_MODEL="${OLLAMA_CLOUD_MODEL:-gemma4:31b}"
 OLLAMA_CLOUD_BASE="${OLLAMA_CLOUD_BASE:-https://ollama.com/v1}"
-GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash-lite}"
-GEMINI_PROBE_MODEL="${GEMINI_PROBE_MODEL:-gemini-2.5-flash-lite}"
-GROQ_MODEL="${GROQ_MODEL:-qwen/qwen3.8-27b}"
-GROQ_BASE="${GROQ_BASE:-https://api.groq.com/openai/v1}"
 OPENROUTER_MODEL="${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}"
 OPENROUTER_BASE="${OPENROUTER_BASE:-https://openrouter.ai/api/v1}"
+GATEWAY_BASE="${GATEWAY_BASE:-http://172.24.0.1:32125/v1}"
+GATEWAY_MODEL="${GATEWAY_MODEL:-gemini-3.8-flash}"
 EMBED_BASE="${EMBED_BASE:-http://203.0.113.100:11434/v1}"
 EMBED_MODEL="${EMBED_MODEL:-mxbai-embed-large:latest}"
 EMBED_DIM="${EMBED_DIM:-1024}"
@@ -78,7 +78,7 @@ write_env() {
   export PROFILE
   export OLLAMA_LOCAL_MODEL OLLAMA_LOCAL_BASE
   export OLLAMA_CLOUD_MODEL OLLAMA_CLOUD_BASE
-  export GEMINI_MODEL EMBED_BASE EMBED_MODEL EMBED_DIM
+  export EMBED_BASE EMBED_MODEL EMBED_DIM
   export GROQ_MODEL GROQ_BASE OPENROUTER_MODEL OPENROUTER_BASE
   python3 - "$ENV_FILE" <<'PY'
 import os, sys, time
@@ -114,13 +114,22 @@ ollama_cloud_key = (
 if old.get("OLLAMA_CLOUD_API_KEY"):
     ollama_cloud_key = old["OLLAMA_CLOUD_API_KEY"]
 
-gemini_key = (
-    old.get("GEMINI_API_KEY")
-    or old.get("GOOGLE_API_KEY")
-    or os.environ.get("GEMINI_API_KEY")
-    or os.environ.get("GOOGLE_API_KEY")
+gateway_key = (
+    old.get("GATEWAY_API_KEY")
+    or os.environ.get("GATEWAY_API_KEY")
     or ""
 )
+if not gateway_key:
+    # First-run fallback: reuse the key the pi extension already stores for
+    # the zai-signed provider (same ai-bridge gateway).
+    try:
+        import json as _json
+
+        gateway_key = _json.loads(
+            Path(os.path.expanduser("~/.pi/agent/models.json")).read_text()
+        )["providers"]["zai-signed"]["apiKey"]
+    except Exception:
+        gateway_key = ""
 
 groq_key = old.get("GROQ_API_KEY") or os.environ.get("GROQ_API_KEY") or ""
 openrouter_key = old.get("OPENROUTER_API_KEY") or os.environ.get("OPENROUTER_API_KEY") or ""
@@ -143,15 +152,13 @@ vals = {
 # Persist cloud keys for A/B/C/D/E reversibility
 if ollama_cloud_key and ollama_cloud_key not in ("ollama", "ollama-local"):
     vals["OLLAMA_CLOUD_API_KEY"] = ollama_cloud_key
-if gemini_key:
-    vals["GEMINI_API_KEY"] = gemini_key
-    vals["GOOGLE_API_KEY"] = gemini_key
-if groq_key:
-    vals["GROQ_API_KEY"] = groq_key
-    vals["GROQ_MODEL"] = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
 if openrouter_key:
     vals["OPENROUTER_API_KEY"] = openrouter_key
     vals["OPENROUTER_MODEL"] = os.environ.get("OPENROUTER_MODEL", "google/gemma-4-31b-it:free")
+if gateway_key:
+    vals["GATEWAY_API_KEY"] = gateway_key
+    vals["GATEWAY_BASE"] = os.environ.get("GATEWAY_BASE", "http://172.24.0.1:32125/v1")
+    vals["GATEWAY_MODEL"] = os.environ.get("GATEWAY_MODEL", "gemini-3.8-flash")
 
 if profile == "local":
     vals["AI_MEMORY_LLM_PROVIDER"] = "openai-compat"
@@ -173,20 +180,18 @@ elif profile == "cloud":
     vals["AI_MEMORY_LLM_API_KEY"] = ollama_cloud_key
     vals["LLM_API_KEY"] = ollama_cloud_key
     vals["OLLAMA_CLOUD_API_KEY"] = ollama_cloud_key
-elif profile == "gemini":
-    if not gemini_key:
-        raise SystemExit("missing GEMINI_API_KEY / GOOGLE_API_KEY in .env")
-    vals["AI_MEMORY_LLM_PROVIDER"] = "gemini"
-    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    vals["GEMINI_API_KEY"] = gemini_key
-    vals["GOOGLE_API_KEY"] = gemini_key
-    # Live LLM key must be the Gemini key; the Ollama Cloud key stays persisted
-    # as OLLAMA_CLOUD_API_KEY (written above) for quick A/B restore.
-    vals["AI_MEMORY_LLM_API_KEY"] = gemini_key
-    vals["LLM_API_KEY"] = gemini_key
-    # Do NOT set AI_MEMORY_LLM_BASE_URL here: the gemini provider appends
-    # /v1beta/models/... to it, so an OpenAI-compat base (e.g. ollama.com/v1)
-    # produces /v1/v1beta/... and 404s. Absent = Google's default endpoint.
+elif profile == "gateway":
+    if not gateway_key:
+        raise SystemExit(
+            "missing GATEWAY_API_KEY in .env (fallback: ~/.pi/agent/models.json zai-signed)"
+        )
+    vals["AI_MEMORY_LLM_PROVIDER"] = "openai-compat"
+    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GATEWAY_MODEL", "gemini-3.8-flash")
+    vals["AI_MEMORY_LLM_BASE_URL"] = os.environ.get("GATEWAY_BASE", "http://172.24.0.1:32125/v1")
+    vals["AI_MEMORY_LLM_API_KEY"] = gateway_key
+    vals["LLM_API_KEY"] = gateway_key
+    # openai-compat paths read OPENAI_API_KEY first; keep all three in sync
+    vals["OPENAI_API_KEY"] = gateway_key
 elif profile == "groq":
     if not groq_key:
         raise SystemExit(
@@ -234,8 +239,9 @@ order = [
     "OPENROUTER_MODEL",
     "OLLAMA_CLOUD_API_KEY",
     "OLLAMA_LOCAL_API_KEY",
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
+    "GATEWAY_API_KEY",
+    "GATEWAY_BASE",
+    "GATEWAY_MODEL",
     "AI_MEMORY_EMBEDDING_PROVIDER",
     "AI_MEMORY_EMBEDDING_BASE_URL",
     "AI_MEMORY_EMBEDDING_MODEL",
@@ -290,43 +296,25 @@ smoke() {
   fi
 }
 
-probe_gemini() {
-  # exit 0 if OK, 2 if 429/cap, 1 other error
-  need python3
-  local key model
-  key="$(env_get GEMINI_API_KEY)"
+probe_gateway() {
+  # exit 0 if OK, 2 if 429/quota, 1 other error
+  local key
+  key="$(env_get GATEWAY_API_KEY)"
   if [[ -z "$key" ]]; then
-    key="$(env_get GOOGLE_API_KEY)"
-  fi
-  [[ -n "$key" ]] || die "no GEMINI_API_KEY/GOOGLE_API_KEY in $ENV_FILE"
-  model="${GEMINI_PROBE_MODEL}"
-  python3 - "$key" "$model" <<'PY'
-import json, sys, urllib.request, urllib.error
-key, model = sys.argv[1], sys.argv[2]
-url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-body = json.dumps({"contents":[{"parts":[{"text":"Reply with exactly: PONG"}]}]}).encode()
-req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    # First-run fallback: reuse the key the pi extension already stores for the
+    # zai-signed provider (same ai-bridge gateway).
+    key="$(python3 - <<'PY' 2>/dev/null || true
+import json, os
 try:
-    with urllib.request.urlopen(req, timeout=30) as r:
-        d = json.loads(r.read().decode())
-    text = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0].get("text", "")
-    print(f"gemini_probe OK model={model} text={text!r}"[:160])
-    sys.exit(0)
-except urllib.error.HTTPError as e:
-    err = e.read().decode(errors="replace")
-    try:
-        msg = json.loads(err).get("error", {}).get("message", err)
-    except Exception:
-        msg = err
-    print(f"gemini_probe HTTP {e.code}: {msg[:200]}")
-    low = msg.lower()
-    if e.code == 429 or "spend cap" in low or "resource_exhausted" in low or "quota" in low:
-        sys.exit(2)
-    sys.exit(1)
-except Exception as e:
-    print(f"gemini_probe ERR: {e}")
-    sys.exit(1)
+    p = os.path.expanduser("~/.pi/agent/models.json")
+    print(json.load(open(p))["providers"]["zai-signed"]["apiKey"])
+except Exception:
+    pass
 PY
+)"
+  fi
+  [[ -n "$key" ]] || die "no GATEWAY_API_KEY in $ENV_FILE (nem ~/.pi/agent/models.json)"
+  _compat_curl_probe "$key" "$GATEWAY_MODEL" "$GATEWAY_BASE" "gateway"
 }
 
 probe_local() {
@@ -422,7 +410,7 @@ profile_label() {
   case "$1" in
     local) echo "A=ollama-local" ;;
     cloud) echo "B=ollama-cloud" ;;
-    gemini) echo "C=google-gemini" ;;
+    gateway) echo "G=ai-gateway" ;;
     groq) echo "D=groq-free" ;;
     openrouter) echo "E=openrouter-free" ;;
     *) echo "$1" ;;
@@ -487,21 +475,20 @@ cmd_switch() {
   export PROFILE="$profile"
   export OLLAMA_LOCAL_MODEL OLLAMA_LOCAL_BASE
   export OLLAMA_CLOUD_MODEL OLLAMA_CLOUD_BASE
-  export GEMINI_MODEL EMBED_BASE EMBED_MODEL EMBED_DIM
+  export EMBED_BASE EMBED_MODEL EMBED_DIM
   export GROQ_MODEL GROQ_BASE OPENROUTER_MODEL OPENROUTER_BASE
+  export GATEWAY_BASE GATEWAY_MODEL
 
   echo "switching to $(profile_label "$profile")..."
 
-  if [[ "$profile" == "gemini" && "$force" != "1" ]]; then
-    echo "probing Gemini before switch..."
+  if [[ "$profile" == "gateway" && "$force" != "1" ]]; then
+    echo "probing AI Gateway before switch..."
     set +e
-    probe_gemini
+    probe_gateway
     local rc=$?
     set -e
-    if [[ $rc -eq 2 ]]; then
-      die "Google still capped/429. Use: $0 wait-c   or   $0 c --force"
-    elif [[ $rc -ne 0 ]]; then
-      die "Gemini probe failed (rc=$rc). Fix key/network or pass --force"
+    if [[ $rc -ne 0 ]]; then
+      die "AI Gateway probe failed (rc=$rc). Fix gateway or pass --force (model=$GATEWAY_MODEL)"
     fi
   fi
 
@@ -545,57 +532,15 @@ cmd_switch() {
   echo "OK: switched to $(profile_label "$profile")"
 }
 
-cmd_wait_c() {
-  local interval="${INTERVAL:-300}"
-  local timeout="${TIMEOUT:-0}"  # 0 = forever
-  local start now elapsed rc
-  start=$(date +%s)
-  echo "waiting for Gemini free (model=$GEMINI_PROBE_MODEL interval=${interval}s timeout=${timeout}s)..."
-  while true; do
-    set +e
-    probe_gemini
-    rc=$?
-    set -e
-    if [[ $rc -eq 0 ]]; then
-      echo "Gemini available — switching to C"
-      cmd_switch gemini 0
-      return 0
-    fi
-    if [[ $rc -ne 2 ]]; then
-      echo "non-quota error (rc=$rc); will keep polling"
-    else
-      echo "still capped/429"
-    fi
-    if [[ "$timeout" != "0" ]]; then
-      now=$(date +%s)
-      elapsed=$((now - start))
-      if (( elapsed >= timeout )); then
-        die "timeout waiting for Gemini (${timeout}s)"
-      fi
-    fi
-    sleep "$interval"
-  done
-}
-
 usage() {
   awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} /^$/{print; next} {exit}' "$0"
 }
 
 FORCE=0
-INTERVAL=300
-TIMEOUT=0
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --force) FORCE=1; shift ;;
-    --interval)
-      INTERVAL="$2"
-      shift 2
-      ;;
-    --timeout)
-      TIMEOUT="$2"
-      shift 2
-      ;;
     -h|--help)
       usage
       exit 0
@@ -611,7 +556,7 @@ set -- "${ARGS[@]:-}"
 cmd="${1:-status}"
 case "$cmd" in
   status|s) cmd_status ;;
-  probe-gemini|probe|p) probe_gemini ;;
+  probe-gateway|probe|p) probe_gateway ;;
   probe-local|pl) probe_local ;;
   probe-groq|pg) probe_groq ;;
   probe-openrouter|po) probe_openrouter ;;
@@ -621,18 +566,14 @@ case "$cmd" in
   b|B|cloud|ollama-cloud|ollama)
     cmd_switch cloud "$FORCE"
     ;;
-  c|C|gemini|google)
-    cmd_switch gemini "$FORCE"
+  g|G|gateway|ai-gateway)
+    cmd_switch gateway "$FORCE"
     ;;
   d|D|groq)
     cmd_switch groq "$FORCE"
     ;;
   e|E|openrouter|openrouter-free)
     cmd_switch openrouter "$FORCE"
-    ;;
-  wait-c|wait-gemini|wait|wait-b)
-    # wait-b kept as alias for wait-c (old name)
-    INTERVAL="$INTERVAL" TIMEOUT="$TIMEOUT" cmd_wait_c
     ;;
   smoke) smoke ;;
   *)
