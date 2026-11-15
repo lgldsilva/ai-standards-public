@@ -6,12 +6,12 @@
 #   ln -sfn ~/.config/ai-standards/scripts/ai-memory-check-llm.sh ~/.local/bin/check-aimemory-llm
 # A symlink (not a copy) keeps it in sync with `ai-standards update`.
 #
-# Cascading Tiers:
-#   Tier 1: Google Gemini    (gemini-2.5-flash-lite)       - free quota; resets midnight Pacific
-#   Tier 2: Groq             (qwen/qwen3.8-27b)            - free tier (~14.4k req/day)
-#   Tier 3: OpenRouter Free  (google/gemma-4-31b-it:free)  - 50 req/day free; skipped while key is empty
-#   Tier 4: Ollama Cloud     (gemma4:31b)                  - cloud fallback
-#   Tier 5: Ollama Local     (lfm2.5:8b @ $OLLAMA_LOCAL_URL) - 100% offline
+# Cascading Tiers (2026-11-15: Gemini direto removido — é faturado por token):
+#   Tier 0: AI Gateway ai-bridge (gemini-3.8-flash @ http://172.24.0.1:32125/v1) - assinatura, custo marginal zero
+#   Tier 1: Groq             (qwen/qwen3.8-27b)            - free tier (~14.4k req/day)
+#   Tier 2: OpenRouter Free  (google/gemma-4-31b-it:free)  - 50 req/day free; skipped while key is empty
+#   Tier 3: Ollama Cloud     (gemma4:31b)                  - cloud fallback
+#   Tier 4: Ollama Local     (lfm2.5:8b @ $OLLAMA_LOCAL_URL) - 100% offline
 #
 # Profiles: A=local B=cloud C=gemini D=groq E=openrouter
 # Env overrides (also read from $DEPLOY_DIR/.env): GROQ_MODEL, OPENROUTER_MODEL
@@ -45,7 +45,9 @@ env_get() {
 GROQ_MODEL="$(env_get GROQ_MODEL "qwen/qwen3.8-27b")"
 OPENROUTER_MODEL="$(env_get OPENROUTER_MODEL "google/gemma-4-31b-it:free")"
 CLOUD_MODEL="$(env_get OLLAMA_CLOUD_MODEL "gemma4:31b")"
-GEMINI_MODEL="gemini-2.5-flash-lite"
+GATEWAY_MODEL="$(env_get GATEWAY_MODEL "gemini-3.8-flash")"
+GATEWAY_BASE="$(env_get GATEWAY_BASE "http://172.24.0.1:32125/v1")"
+GATEWAY_KEY="$(env_get GATEWAY_API_KEY "")"
 
 log() {
   local msg
@@ -75,8 +77,11 @@ get_active_profile() {
   local provider base
   provider="$(grep -E '^AI_MEMORY_LLM_PROVIDER=' "$DEPLOY_DIR/.env" | cut -d'=' -f2- | tr -d '"'\'' ' || echo '')"
   base="$(grep -E '^AI_MEMORY_LLM_BASE_URL=' "$DEPLOY_DIR/.env" | cut -d'=' -f2- | tr -d '"'\'' ' || echo '')"
-  if [[ "$provider" == "gemini" ]]; then
-    echo "C"
+  if [[ "$base" == *"172.24.0.1:32125"* || "$base" == *"ai-gateway"* ]]; then
+    echo "G"
+  elif [[ "$provider" == "gemini" ]]; then
+    # legado: config gemini-direto não existe mais; "?" força failover ao Tier 0
+    echo "?"
   elif [[ "$base" == *"api.groq.com"* ]]; then
     echo "D"
   elif [[ "$base" == *"openrouter.ai"* ]]; then
@@ -90,11 +95,11 @@ get_active_profile() {
 
 get_profile_name() {
   case "$1" in
-    A) echo "Tier 5: Ollama Local (lfm2.5:8b @ 203.0.113.100)" ;;
-    B) echo "Tier 4: Ollama Cloud ($CLOUD_MODEL @ ollama.com)" ;;
-    C) echo "Tier 1: Google Gemini ($GEMINI_MODEL)" ;;
-    D) echo "Tier 2: Groq ($GROQ_MODEL @ api.groq.com)" ;;
-    E) echo "Tier 3: OpenRouter Free ($OPENROUTER_MODEL @ openrouter.ai)" ;;
+    A) echo "Tier 4: Ollama Local (lfm2.5:8b @ 203.0.113.100)" ;;
+    B) echo "Tier 3: Ollama Cloud ($CLOUD_MODEL @ ollama.com)" ;;
+    G) echo "Tier 0: AI Gateway ($GATEWAY_MODEL @ ai-bridge)" ;;
+    D) echo "Tier 1: Groq ($GROQ_MODEL @ api.groq.com)" ;;
+    E) echo "Tier 2: OpenRouter Free ($OPENROUTER_MODEL @ openrouter.ai)" ;;
     *) echo "Desconhecido ($1)" ;;
   esac
 }
@@ -141,38 +146,12 @@ PY
   return 1
 }
 
-probe_tier1_gemini() {
-  local key
-  key="$(grep -E '^(GEMINI_API_KEY|GOOGLE_API_KEY)=' "$DEPLOY_DIR/.env" | head -n1 | cut -d'=' -f2- | tr -d '"'\'' ' || echo '')"
-  if [[ -z "$key" ]]; then
-    echo "probe gemini: sem GEMINI_API_KEY/GOOGLE_API_KEY no .env" >&2
+probe_tier0_gateway() {
+  if [[ -z "$GATEWAY_KEY" ]]; then
+    echo "probe gateway: sem GATEWAY_API_KEY no .env" >&2
     return 1
   fi
-  python3 - "$key" "$GEMINI_MODEL" <<'PY'
-import json, sys, urllib.request, urllib.error
-key, model = sys.argv[1], sys.argv[2]
-url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-body = json.dumps({"contents":[{"parts":[{"text":"PING"}]}]}).encode()
-req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-try:
-    with urllib.request.urlopen(req, timeout=15) as r:
-        json.loads(r.read().decode())
-    sys.exit(0)
-except urllib.error.HTTPError as e:
-    err = e.read().decode(errors="replace")
-    try:
-        msg = json.loads(err).get("error", {}).get("message", err)
-    except Exception:
-        msg = err
-    print(f"probe gemini: HTTP {e.code}: {msg[:200]}", file=sys.stderr)
-    low = msg.lower()
-    if e.code == 429 or "spend cap" in low or "resource_exhausted" in low or "quota" in low:
-        sys.exit(2)  # 429 Quota
-    sys.exit(1)
-except Exception as e:
-    print(f"probe gemini: {type(e).__name__}: {e}", file=sys.stderr)
-    sys.exit(1)
-PY
+  probe_openai_compat "$GATEWAY_KEY" "$GATEWAY_MODEL" "$GATEWAY_BASE" 25
 }
 
 probe_tier2_groq() {
@@ -263,7 +242,7 @@ do_switch() {
   log "ACTION: Switching profile from $old_profile to $target (Reason: $reason)"
   cd "$DEPLOY_DIR"
   case "$target" in
-    C) ./switch-llm.sh c --force ;;
+    G) ./switch-llm.sh g --force ;;
     D) ./switch-llm.sh d --force ;;
     E) ./switch-llm.sh e --force ;;
     B) ./switch-llm.sh b --force ;;
@@ -287,23 +266,16 @@ do_switch() {
 
 run_check() {
   local active_profile state_json
-  local today_utc today_pacific
+  local today_utc
   today_utc="$(date -u +%Y-%m-%d)"
-  # Google resets free-tier quota at midnight Pacific, not UTC
-  today_pacific="$(TZ=America/Los_Angeles date +%Y-%m-%d)"
   active_profile="$(get_active_profile)"
   state_json="$(read_state)"
 
-  local gemini_blocked groq_blocked or_blocked
-  gemini_blocked="$(python3 -c "import json; print(json.loads('''$state_json''').get('gemini_blocked_until','') or json.loads('''$state_json''').get('gemini_blocked_until_utc',''))")"
+  local groq_blocked or_blocked
   groq_blocked="$(python3 -c "import json; print(json.loads('''$state_json''').get('groq_blocked_until_utc',''))")"
   or_blocked="$(python3 -c "import json; print(json.loads('''$state_json''').get('openrouter_blocked_until_utc',''))")"
 
-  # Reset daily blocks: Gemini on Pacific day rollover, others on UTC rollover
-  if [[ -n "$gemini_blocked" && "$gemini_blocked" != "$today_pacific" ]]; then
-    log "INFO: Novo dia Pacific ($today_pacific). Limpando bloqueio do Gemini ($gemini_blocked)."
-    gemini_blocked=""
-  fi
+  # Reset daily blocks on UTC rollover
   if [[ -n "$groq_blocked" && "$groq_blocked" != "$today_utc" ]]; then
     log "INFO: Novo dia UTC ($today_utc). Limpando bloqueio do Groq ($groq_blocked)."
     groq_blocked=""
@@ -316,20 +288,19 @@ run_check() {
   local target_profile=""
   local switch_reason=""
 
-  # Tier 1: Gemini
-  if [[ -z "$gemini_blocked" ]]; then
+  # Tier 0: AI Gateway (ai-bridge) — assinaturas, custo marginal zero
+  if [[ -z "$GATEWAY_KEY" ]]; then
+    log "INFO: Tier 0 (AI Gateway) sem GATEWAY_API_KEY no .env — tier desabilitado."
+  else
     set +e
-    probe_tier1_gemini
-    local gemini_rc=$?
+    probe_tier0_gateway
+    local gw_rc=$?
     set -e
-    if [[ $gemini_rc -eq 0 ]]; then
-      target_profile="C"
-      switch_reason="Tier 1 (Gemini) disponivel e saudavel"
-    elif [[ $gemini_rc -eq 2 ]]; then
-      log "WARNING: Gemini 429/cota/spend cap. Bloqueando ate o fim do dia Pacific ($today_pacific)."
-      gemini_blocked="$today_pacific"
+    if [[ $gw_rc -eq 0 ]]; then
+      target_profile="G"
+      switch_reason="Tier 0 (AI Gateway) disponivel e saudavel"
     else
-      log "WARNING: Gemini falhou com erro nao-quota (rc=$gemini_rc). Verificando fallbacks."
+      log "WARNING: AI Gateway falhou (rc=$gw_rc). Verificando fallbacks."
     fi
   fi
 
@@ -338,9 +309,9 @@ run_check() {
     local groq_key
     groq_key="$(grep -E '^GROQ_API_KEY=' "$DEPLOY_DIR/.env" | head -n1 | cut -d'=' -f2- | tr -d '"'\'' ' || true)"
     if [[ -z "$groq_key" ]]; then
-      log "INFO: Tier 2 (Groq) sem GROQ_API_KEY no .env — tier desabilitado."
+      log "INFO: Tier 1 (Groq) sem GROQ_API_KEY no .env — tier desabilitado."
     elif [[ -n "$groq_blocked" ]]; then
-      log "INFO: Tier 2 (Groq) bloqueado por cota ate $groq_blocked."
+      log "INFO: Tier 1 (Groq) bloqueado por cota ate $groq_blocked."
     else
       set +e
       probe_tier2_groq
@@ -348,12 +319,12 @@ run_check() {
       set -e
       if [[ $groq_rc -eq 0 ]]; then
         target_profile="D"
-        switch_reason="Tier 2 (Groq) ativo (Gemini indisponivel)"
+        switch_reason="Tier 1 (Groq) ativo (AI Gateway indisponivel)"
       elif [[ $groq_rc -eq 2 ]]; then
         log "WARNING: Groq 429/cota. Bloqueando ate o fim do dia UTC ($today_utc)."
         groq_blocked="$today_utc"
       else
-        log "WARNING: Groq falhou (rc=$groq_rc). Testando Tier 3 (OpenRouter Free)."
+        log "WARNING: Groq falhou (rc=$groq_rc). Testando Tier 2 (OpenRouter Free)."
       fi
     fi
   fi
@@ -373,12 +344,12 @@ run_check() {
       set -e
       if [[ $or_rc -eq 0 ]]; then
         target_profile="E"
-        switch_reason="Tier 3 (OpenRouter Free) ativo (Gemini e Groq indisponiveis)"
+        switch_reason="Tier 2 (OpenRouter Free) ativo (gateway e Groq indisponiveis)"
       elif [[ $or_rc -eq 2 ]]; then
         log "WARNING: OpenRouter 429/cota. Bloqueando ate o fim do dia UTC ($today_utc)."
         or_blocked="$today_utc"
       else
-        log "WARNING: OpenRouter falhou (rc=$or_rc). Testando Tier 4 (Ollama Cloud)."
+        log "WARNING: OpenRouter falhou (rc=$or_rc). Testando Tier 3 (Ollama Cloud)."
       fi
     fi
   fi
@@ -391,9 +362,9 @@ run_check() {
     set -e
     if [[ $cloud_rc -eq 0 ]]; then
       target_profile="B"
-      switch_reason="Tier 4 (Ollama Cloud) ativo (tiers 1-3 indisponiveis)"
+      switch_reason="Tier 3 (Ollama Cloud) ativo (tiers 0-2 indisponiveis)"
     else
-      log "WARNING: Ollama Cloud probe falhou (rc=$cloud_rc). Testando Tier 5 (Ollama Local)."
+      log "WARNING: Ollama Cloud probe falhou (rc=$cloud_rc). Testando Tier 4 (Ollama Local)."
     fi
   fi
 
@@ -405,10 +376,10 @@ run_check() {
     set -e
     if [[ $local_rc -eq 0 ]]; then
       target_profile="A"
-      switch_reason="Tier 5 (Ollama Local) ativo (todos os cloud indisponiveis)"
+      switch_reason="Tier 4 (Ollama Local) ativo (todos os cloud indisponiveis)"
     else
-      log "ERROR: Todos os 5 tiers falharam nas verificacoes! Mantendo perfil atual $active_profile."
-      notify_telegram "ai-memory: ALERTA CRITICO" "⚠️ Todos os provedores LLM (Gemini, Groq, OpenRouter, Ollama Cloud, Ollama Local) falharam nas verificacoes de saude!"
+      log "ERROR: Todos os tiers falharam nas verificacoes! Mantendo perfil atual $active_profile."
+      notify_telegram "ai-memory: ALERTA CRITICO" "⚠️ Todos os provedores LLM (AI Gateway, Groq, OpenRouter, Ollama Cloud, Ollama Local) falharam nas verificacoes de saude!"
       target_profile="$active_profile"
       switch_reason="Todos os provedores falharam"
     fi
@@ -416,31 +387,27 @@ run_check() {
 
   # Execute switch only if profile differs
   if [[ "$active_profile" != "$target_profile" ]]; then
-    do_switch "$target_profile" "$switch_reason" "$gemini_blocked" "$groq_blocked" "$or_blocked"
+    do_switch "$target_profile" "$switch_reason" "" "$groq_blocked" "$or_blocked"
   else
-    write_state "$gemini_blocked" "$groq_blocked" "$or_blocked" "$active_profile" "Healthy check"
+    write_state "" "$groq_blocked" "$or_blocked" "$active_profile" "Healthy check"
   fi
 }
 
 cmd_status() {
   local active_profile state_json
-  local today_utc today_pacific
+  local today_utc
   today_utc="$(date -u +%Y-%m-%d)"
-  today_pacific="$(TZ=America/Los_Angeles date +%Y-%m-%d)"
   active_profile="$(get_active_profile)"
   state_json="$(read_state)"
-  local gemini_blocked groq_blocked or_blocked
-  gemini_blocked="$(python3 -c "import json; print(json.loads('''$state_json''').get('gemini_blocked_until','') or json.loads('''$state_json''').get('gemini_blocked_until_utc',''))")"
+  local groq_blocked or_blocked
   groq_blocked="$(python3 -c "import json; print(json.loads('''$state_json''').get('groq_blocked_until_utc',''))")"
   or_blocked="$(python3 -c "import json; print(json.loads('''$state_json''').get('openrouter_blocked_until_utc',''))")"
 
   echo "========================================================="
-  echo " ai-memory 5-Tier Watchdog Status"
+  echo " ai-memory Tiered Watchdog Status (Gemini direto removido)"
   echo "========================================================="
   echo " Current Time (UTC): $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-  echo " Pacific day:        $today_pacific (reset da quota Gemini)"
   echo " Active Profile:     $active_profile ($(get_profile_name "$active_profile"))"
-  echo " Gemini Blocked:     ${gemini_blocked:-"-"} $([[ "$gemini_blocked" == "$today_pacific" ]] && echo "(ativo — libera no dia Pacific seguinte)")"
   echo " Groq Blocked:       ${groq_blocked:-"-"} $([[ "$groq_blocked" == "$today_utc" ]] && echo "(ativo — libera as 00:00 UTC)")"
   echo " OpenRouter Blocked: ${or_blocked:-"-"} $([[ "$or_blocked" == "$today_utc" ]] && echo "(ativo — libera as 00:00 UTC)")"
   echo "---------------------------------------------------------"
@@ -448,39 +415,39 @@ cmd_status() {
 
   set +e
   local rc
-  probe_tier1_gemini; rc=$?
-  case $rc in
-    0) echo "  [Tier 1] Google Gemini:    ✅ ONLINE (200 OK)" ;;
-    2) echo "  [Tier 1] Google Gemini:    ⚠️ 429 QUOTA / SPEND CAP EXCEEDED" ;;
-    *) echo "  [Tier 1] Google Gemini:    ❌ ERROR (rc=$rc)" ;;
-  esac
+  probe_tier0_gateway; rc=$?
+  if [[ $rc -eq 0 ]]; then
+    echo "  [Tier 0] AI Gateway:       ✅ ONLINE ($GATEWAY_MODEL)"
+  else
+    echo "  [Tier 0] AI Gateway:       ❌ ERROR (rc=$rc)"
+  fi
 
   probe_tier2_groq; rc=$?
   if [[ $rc -eq 0 ]]; then
-    echo "  [Tier 2] Groq:             ✅ ONLINE ($GROQ_MODEL)"
+    echo "  [Tier 1] Groq:             ✅ ONLINE ($GROQ_MODEL)"
   else
-    echo "  [Tier 2] Groq:             ❌ ERROR (rc=$rc)"
+    echo "  [Tier 1] Groq:             ❌ ERROR (rc=$rc)"
   fi
 
   probe_tier3_openrouter; rc=$?
   if [[ $rc -eq 0 ]]; then
-    echo "  [Tier 3] OpenRouter Free:  ✅ ONLINE ($OPENROUTER_MODEL)"
+    echo "  [Tier 2] OpenRouter Free:  ✅ ONLINE ($OPENROUTER_MODEL)"
   else
-    echo "  [Tier 3] OpenRouter Free:  ❌ ERROR (rc=$rc — sem chave valida, tier pulado)"
+    echo "  [Tier 2] OpenRouter Free:  ❌ ERROR (rc=$rc — sem chave valida, tier pulado)"
   fi
 
   probe_tier4_cloud; rc=$?
   if [[ $rc -eq 0 ]]; then
-    echo "  [Tier 4] Ollama Cloud:     ✅ ONLINE ($CLOUD_MODEL)"
+    echo "  [Tier 3] Ollama Cloud:     ✅ ONLINE ($CLOUD_MODEL)"
   else
-    echo "  [Tier 4] Ollama Cloud:     ❌ ERROR (rc=$rc)"
+    echo "  [Tier 3] Ollama Cloud:     ❌ ERROR (rc=$rc)"
   fi
 
   probe_tier5_local; rc=$?
   if [[ $rc -eq 0 ]]; then
-    echo "  [Tier 5] Ollama Local:     ✅ ONLINE ($OLLAMA_LOCAL_MODEL @ 203.0.113.100)"
+    echo "  [Tier 4] Ollama Local:     ✅ ONLINE ($OLLAMA_LOCAL_MODEL @ 203.0.113.100)"
   else
-    echo "  [Tier 5] Ollama Local:     ❌ ERROR (rc=$rc)"
+    echo "  [Tier 4] Ollama Local:     ❌ ERROR (rc=$rc)"
   fi
   echo "========================================================="
 }
