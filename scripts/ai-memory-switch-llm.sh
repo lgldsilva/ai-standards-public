@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # switch-llm.sh — A/B/D/E/G LLM provider for ai-memory (homelab)
 #
-#   G / gateway    = AI Gateway ai-bridge (default gemini-3.8-flash @ http://172.24.0.1:32125/v1)
+#   G / gateway    = AI Gateway ai-bridge (default glm-5.3-flash, rollback gemini-3.8-flash @ http://172.24.0.1:32125/v1)
 #   A / local      = Ollama local      (default lfm2.5:8b @ http://203.0.113.100:11434/v1)
 #   B / cloud      = Ollama Cloud      (default gemma4:31b  @ https://ollama.com/v1)
 #   D / groq       = Groq free tier    (default qwen/qwen3.8-27b @ https://api.groq.com/openai/v1)
@@ -24,7 +24,7 @@
 #   OLLAMA_LOCAL_BASE=http://203.0.113.100:11434/v1
 #   OLLAMA_CLOUD_MODEL=gemma4:31b
 #   OLLAMA_CLOUD_BASE=https://ollama.com/v1
-#   GATEWAY_MODEL=gemini-3.8-flash
+#   GATEWAY_MODEL=glm-5.3-flash       (rollback: gemini-3.8-flash)
 #   GATEWAY_BASE=http://172.24.0.1:32125/v1
 #   GATEWAY_API_KEY=...              (fallback: ~/.pi/agent/models.json zai-signed)
 #   GROQ_MODEL=qwen/qwen3.8-27b
@@ -45,7 +45,7 @@ OLLAMA_CLOUD_BASE="${OLLAMA_CLOUD_BASE:-https://ollama.com/v1}"
 OPENROUTER_MODEL="${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}"
 OPENROUTER_BASE="${OPENROUTER_BASE:-https://openrouter.ai/api/v1}"
 GATEWAY_BASE="${GATEWAY_BASE:-http://172.24.0.1:32125/v1}"
-GATEWAY_MODEL="${GATEWAY_MODEL:-gemini-3.8-flash}"
+GATEWAY_MODEL="${GATEWAY_MODEL:-glm-5.3-flash}"
 EMBED_BASE="${EMBED_BASE:-http://203.0.113.100:11434/v1}"
 EMBED_MODEL="${EMBED_MODEL:-mxbai-embed-large:latest}"
 EMBED_DIM="${EMBED_DIM:-1024}"
@@ -158,7 +158,7 @@ if openrouter_key:
 if gateway_key:
     vals["GATEWAY_API_KEY"] = gateway_key
     vals["GATEWAY_BASE"] = os.environ.get("GATEWAY_BASE", "http://172.24.0.1:32125/v1")
-    vals["GATEWAY_MODEL"] = os.environ.get("GATEWAY_MODEL", "gemini-3.8-flash")
+    vals["GATEWAY_MODEL"] = os.environ.get("GATEWAY_MODEL", "glm-5.3-flash")
 
 if profile == "local":
     vals["AI_MEMORY_LLM_PROVIDER"] = "openai-compat"
@@ -186,7 +186,7 @@ elif profile == "gateway":
             "missing GATEWAY_API_KEY in .env (fallback: ~/.pi/agent/models.json zai-signed)"
         )
     vals["AI_MEMORY_LLM_PROVIDER"] = "openai-compat"
-    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GATEWAY_MODEL", "gemini-3.8-flash")
+    vals["AI_MEMORY_LLM_MODEL"] = os.environ.get("GATEWAY_MODEL", "glm-5.3-flash")
     vals["AI_MEMORY_LLM_BASE_URL"] = os.environ.get("GATEWAY_BASE", "http://172.24.0.1:32125/v1")
     vals["AI_MEMORY_LLM_API_KEY"] = gateway_key
     vals["LLM_API_KEY"] = gateway_key
