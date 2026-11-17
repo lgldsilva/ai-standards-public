@@ -30,7 +30,7 @@ FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"
 trap 'rm -rf "$FAKE"' EXIT
 H="$FAKE/home"
 mkdir -p "$H/.claude" "$H/.codex/agents" "$H/.gemini" "$H/.cursor" "$H/.pi/agent" \
-         "$H/.kimi-code" "$H/.config/crush" "$H/.agents/skills/third-party"
+         "$H/.kimi-code" "$H/.config/crush" "$H/.agents/skills/third-party" "$H/.zcode/cli"
 printf '{}\n' > "$H/.pi/agent/settings.json"
 touch "$H/.agents/skills/third-party/SKILL.md"
 echo 'name = "my-own"' > "$H/.codex/agents/my-own.toml"
@@ -39,6 +39,9 @@ cat > "$H/.gemini/settings.json" <<'J'
 J
 cat > "$H/.cursor/hooks.json" <<'J'
 {"version":1,"hooks":{"preToolUse":[{"type":"command","command":"other-cursor-hook","matcher":""}]}}
+J
+cat > "$H/.zcode/cli/config.json" <<'J'
+{"mcp":{"servers":{"aimem":{"type":"http","url":"https://x.example/mcp"}}},"hooks":{"enabled":true,"events":{"PreToolUse":[{"hooks":[{"type":"process","command":"/bin/aimem","args":["hook"],"enabled":true,"timeoutMs":10000}]}]}}}
 J
 
 run_sync() { HOME="$H" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" "$@" >"$FAKE/out" 2>&1; }
@@ -71,6 +74,16 @@ jq -e '.version == 1 and any(.hooks.preToolUse[];
   || fail "guard ausente no Cursor"
 jq -e 'any(.hooks.preToolUse[]; .command == "other-cursor-hook")' "$c" >/dev/null \
   || fail "hook alheio do Cursor sumiu"
+# ZCode: entrada gerenciada (process + matcher) sem tocar hook/MCP alheios.
+z="$H/.zcode/cli/config.json"
+jq -e '.hooks.enabled == true and (.hooks.events.PreToolUse[]
+         | select(any(.hooks[]?; ([(.command // "")] + (.args // [])) | join(" ") | contains("guard-hook-bypass.py")))
+         | .matcher == "Bash|Edit|Write|MultiEdit")' "$z" >/dev/null \
+  || fail "guard ausente no ZCode, ou matcher/process errados"
+jq -e 'any(.hooks.events.PreToolUse[].hooks[]; .command == "/bin/aimem")' "$z" >/dev/null \
+  || fail "hook alheio do ZCode sumiu"
+jq -e '.mcp.servers.aimem.url == "https://x.example/mcp"' "$z" >/dev/null \
+  || fail "MCP alheio do ZCode sumiu"
 
 run_sync --check || { cat "$FAKE/out"; fail "--check acusou drift após o sync"; }
 
@@ -109,4 +122,4 @@ python3 "$AIS_HOME/scripts/merge-config-union.py" --keys "" --keep-remote device
   "$FAKE/local.json" "$FAKE/missing.json" "$FAKE/out2.json" >/dev/null || fail "merge sem remoto falhou"
 cmp -s <(jq -S . "$FAKE/local.json") <(jq -S . "$FAKE/out2.json") || fail "sem remoto deveria valer a fonte"
 
-echo "✓ OK: skills por harness, roster do Codex, guard em Gemini e Cursor, merge por host"
+echo "✓ OK: skills por harness, roster do Codex, guard em Gemini, Cursor e ZCode, merge por host"

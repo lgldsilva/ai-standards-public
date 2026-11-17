@@ -21,13 +21,21 @@ for f in "$AIS_HOME"/agents/*.md; do
        /^---[[:space:]]*$/ { ok=1; exit }
        /.---[[:space:]]*$/ { exit 1 }
        END { exit !ok }' "$f" || fail "$(basename "$f"): frontmatter sem '---' de fechamento em linha própria"
-  for target in claude pi; do
+  for target in claude pi zcode; do
     out="$(python3 "$transformer" --target "$target" "$f" 2>&1)" \
       || fail "$(basename "$f") → $target: $out"
     [ "$(printf '%s\n' "$out" | head -1)" = "---" ] || fail "$(basename "$f") → $target: sem frontmatter"
     printf '%s\n' "$out" | grep -q '^name: ' || fail "$(basename "$f") → $target: sem name"
   done
 done
+
+# 1b. ZCode: injectAgentsMd sempre presente; model nunca pinnado (ids de account
+# do ZCode variam por plano — o subagent herda o default da sessão).
+zc="$(python3 "$transformer" --target zcode "$AIS_HOME/agents/devops.md")" \
+  || fail "devops → zcode: transform falhou"
+printf '%s\n' "$zc" | grep -q '^injectAgentsMd: true$' || fail "zcode: sem injectAgentsMd: true"
+printf '%s\n' "$zc" | grep -q '^model:' && fail "zcode: não deveria pinar model"
+printf '%s\n' "$zc" | grep -q '^tools:' && fail "zcode: não deveria ter tools (sem equivalente no ZCode)"
 
 # 2. Agent quebrado: sync relata a falha e não sobrescreve o destino.
 FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"
