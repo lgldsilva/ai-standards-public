@@ -282,6 +282,41 @@ wire_cursor_pretooluse_hook() {
   esac
 }
 
+# ZCode keeps hooks in ~/.zcode/cli/config.json under hooks.events.<Event>,
+# each entry {matcher, hooks:[...]}; inner entries are {type:"process", command,
+# args[]} (argument vector, no shell). Config-file hooks also require
+# hooks.enabled=true or the runner never starts. Identity of the managed entry
+# is a marker inside command+args, so foreign entries (e.g. ai-memory) stay.
+# Args: CONFIG_JSON MARKER MATCHER GUARD_PY LABEL
+wire_zcode_guard_hook() {
+  local file="$1" marker="$2" matcher="$3" guard="$4" label="$5" want tmp
+  [ -f "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — wire the hook manually"; return 0; fi
+  if ! jq -e . "$file" >/dev/null 2>&1; then chg "$label: config.json invalid for jq — wire manually"; return 0; fi
+  want="$(jq -cn --arg m "$matcher" --arg g "$guard" \
+    '{matcher:$m, hooks:[{type:"process", command:"python3", args:[$g],
+      enabled:true, timeoutMs:10000, statusMessage:"ai-standards guard"}]}')"
+  if jq -e --argjson w "$want" --arg k "$marker" '
+       .hooks.enabled == true
+       and [(.hooks.events.PreToolUse // [])[]
+             | select(any(.hooks[]?; ([(.command // "")] + (.args // [])) | join(" ") | contains($k)))] == [$w]' \
+       "$file" >/dev/null 2>&1; then
+    ok "$label: PreToolUse guard already wired"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$label: would wire PreToolUse guard"; return 0 ;;
+    dry)   chg "$label (dry-run): would wire PreToolUse guard"; return 0 ;;
+    apply)
+      tmp="$(jq --argjson w "$want" --arg k "$marker" '
+          .hooks.enabled = true
+          | .hooks.events.PreToolUse =
+              ([(.hooks.events.PreToolUse // [])[]
+                 | select(any(.hooks[]?; ([(.command // "")] + (.args // [])) | join(" ") | contains($k)) | not)] + [$w])' "$file")" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: PreToolUse guard wired"
+      return 0 ;;
+  esac
+}
+
 # Gemini CLI has a native footer, not a documented external status-line command.
 # Remove only our legacy command wiring and enable its native context percentage
 # when the user has not explicitly chosen a value.
@@ -788,6 +823,15 @@ if [ -d "$HOME/.config/opencode" ] && [ -d "$AIS_HOME/agent-hooks/opencode-guard
   fi
 fi
 
+# ZCode speaks the same PreToolUse contract as Claude Code ({tool_name,
+# tool_input} on stdin, ask/deny permissionDecision JSON on stdout) and shares
+# the Bash/Edit/Write tool names, so the guard runs unmodified in "ask" mode.
+if [ -f "$HOME/.zcode/cli/config.json" ] && [ -f "$GUARD_HOOK" ] \
+   && command -v python3 >/dev/null 2>&1; then
+  wire_zcode_guard_hook "$HOME/.zcode/cli/config.json" "guard-hook-bypass.py" \
+    "Bash|Edit|Write|MultiEdit" "$GUARD_HOOK" "zcode/guard-hook"
+fi
+
 # ── Statusline (managed scripts and native integrations) ──────────────────
 # Command harnesses share the normalized script; Gemini/Codex use native
 # footers, pi uses an extension, OpenCode v2 uses a TUI plugin, and Cursor keeps
@@ -1084,26 +1128,27 @@ claude_agent_skipped() {
 }
 
 # Removes an earlier deploy of a skipped agent, but only an unmodified one: a
-# customized copy belongs to the user. Args: TRANSFORMER SRC DEST NAME
+# customized copy belongs to the user. Args: TRANSFORMER SRC DEST NAME [TARGET]
 remove_skipped_claude_agent() {
-  local transformer="$1" src="$2" dest="$3" name="$4"
+  local transformer="$1" src="$2" dest="$3" name="$4" tgt="${5:-claude}"
   [ -f "$dest" ] || return 0
-  if [ "$(python3 "$transformer" --target claude "$src" 2>/dev/null)" != "$(cat "$dest")" ]; then
-    skip "agent:$name → claude skipped by the roster, customized copy kept"
+  if [ "$(python3 "$transformer" --target "$tgt" "$src" 2>/dev/null)" != "$(cat "$dest")" ]; then
+    skip "agent:$name → $tgt skipped by the roster, customized copy kept"
     return 0
   fi
   case "$MODE" in
-    check) chg "agent:$name → claude no longer deployed: needs removal" ;;
-    dry)   chg "agent:$name → claude (dry-run): would remove" ;;
-    apply) rm -f "$dest" && chg "agent:$name → claude removed" ;;
+    check) chg "agent:$name → $tgt no longer deployed: needs removal" ;;
+    dry)   chg "agent:$name → $tgt (dry-run): would remove" ;;
+    apply) rm -f "$dest" && chg "agent:$name → $tgt removed" ;;
   esac
 }
 
 # ── Managed agents (subagents): single source $AIS_HOME/agents/<name>.md ──
 # opencode reads the canonical format directly (symlink, same as skills).
-# pi and Claude Code need a frontmatter transform (scripts/opencode-agent-transform.py):
-# each expects a different key set and neither has an inline RBAC equivalent for
-# opencode's permission.bash glob allow-list. See the script's docstring.
+# pi, Claude Code and ZCode need a frontmatter transform
+# (scripts/opencode-agent-transform.py): each expects a different key set and
+# none has an inline RBAC equivalent for opencode's permission.bash glob
+# allow-list. See the script's docstring.
 sync_managed_agents() {
   local agents_src="$AIS_HOME/agents"
   [ -d "$agents_src" ] || { skip "agents/ missing from source"; return 0; }
@@ -1112,13 +1157,15 @@ sync_managed_agents() {
   local opencode_agents="$HOME/.config/opencode/agents"
   local pi_agents="$HOME/.pi/agent/agents"
   local claude_agents="$HOME/.claude/agents"
+  local zcode_agents="$HOME/.zcode/agents"
   local transformer="$AIS_HOME/scripts/opencode-agent-transform.py"
-  local has_oc=0 has_pi=0 has_cl=0 name f
+  local has_oc=0 has_pi=0 has_cl=0 has_zc=0 name f
   [ -d "$HOME/.config/opencode" ] && has_oc=1
   [ -d "$HOME/.pi/agent" ] && has_pi=1
   [ -d "$HOME/.claude" ] && has_cl=1
-  if [ $has_oc -eq 0 ] && [ $has_pi -eq 0 ] && [ $has_cl -eq 0 ]; then
-    skip "no agent host present (opencode/pi/claude)"; return 0
+  [ -d "$HOME/.zcode" ] && has_zc=1
+  if [ $has_oc -eq 0 ] && [ $has_pi -eq 0 ] && [ $has_cl -eq 0 ] && [ $has_zc -eq 0 ]; then
+    skip "no agent host present (opencode/pi/claude/zcode)"; return 0
   fi
 
   case "$MODE" in
@@ -1126,6 +1173,7 @@ sync_managed_agents() {
       [ $has_oc -eq 1 ] && mkdir -p "$opencode_agents"
       [ $has_pi -eq 1 ] && mkdir -p "$pi_agents"
       [ $has_cl -eq 1 ] && mkdir -p "$claude_agents"
+      [ $has_zc -eq 1 ] && mkdir -p "$zcode_agents"
       ;;
   esac
 
@@ -1154,6 +1202,15 @@ sync_managed_agents() {
     fi
     [ $can_transform -eq 1 ] || continue
     [ $has_pi -eq 1 ] && deploy_transformed_agent "$transformer" pi "$f" "$pi_agents/$name.md" "agent:$name → pi"
+    # ZCode shares the Claude roster: the same four agents are skipped so the
+    # Explore/Plan built-ins keep routing clean on both harnesses.
+    if [ $has_zc -eq 1 ]; then
+      if claude_agent_skipped "$name"; then
+        remove_skipped_claude_agent "$transformer" "$f" "$zcode_agents/$name.md" "$name" zcode
+      else
+        deploy_transformed_agent "$transformer" zcode "$f" "$zcode_agents/$name.md" "agent:$name → zcode"
+      fi
+    fi
     [ $has_cl -eq 1 ] || continue
     if claude_agent_skipped "$name"; then
       remove_skipped_claude_agent "$transformer" "$f" "$claude_agents/$name.md" "$name"
@@ -1167,6 +1224,7 @@ sync_managed_agents() {
   [ $has_oc -eq 1 ] && prune_ais_backups "$opencode_agents"
   [ $has_pi -eq 1 ] && prune_ais_backups "$pi_agents"
   [ $has_cl -eq 1 ] && prune_ais_backups "$claude_agents"
+  [ $has_zc -eq 1 ] && prune_ais_backups "$zcode_agents"
   return 0
 }
 sync_managed_agents

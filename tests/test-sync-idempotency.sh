@@ -12,6 +12,10 @@ trap 'rm -rf "$FAKE"' EXIT
 mkdir -p "$FAKE/.claude" "$FAKE/.agents" "$FAKE/.codex" "$FAKE/.gemini" "$FAKE/.pi/agent" \
          "$FAKE/.config/opencode" "$FAKE/.grok" "$FAKE/.cursor" \
          "$FAKE/.kimi-code" "$FAKE/.copilot" "$FAKE/.gemini/antigravity-cli" "$FAKE/.qwen" "$FAKE/.zcode"
+# zcode: config com hook estranho (ai-memory) e MCP — ambos têm que sobreviver
+# ao wiring do guard, que só toca a entrada gerenciada dele.
+mkdir -p "$FAKE/.zcode/cli"
+printf '%s\n' '{"mcp":{"servers":{"ai-memory":{"type":"http","url":"https://x.example/mcp"}}},"hooks":{"enabled":true,"events":{"PreToolUse":[{"hooks":[{"type":"process","command":"/bin/aimem","args":["hook","--event","pre-tool-use"],"enabled":true,"timeoutMs":10000}]}]}}}' > "$FAKE/.zcode/cli/config.json"
 # statusline: grok tem [ui] prévio (deve ser preservado); kimi com comentários do
 # próprio writer; copilot JSON; antigravity com statusLine CUSTOM (não pode ser tocado).
 printf '[ui]\ntheme = "auto"\n\n[privacy]\nx = 1\n' > "$FAKE/.grok/config.toml"
@@ -104,6 +108,37 @@ if [ -d "$AIS_HOME/agents" ]; then
 
   # opencode: symlink para o source (formato canônico = formato opencode)
   [ -L "$FAKE/.config/opencode/agents/devops.md" ] || fail "agent opencode deveria ser symlink para o source"
+
+  # ZCode: mesmo roster do Claude (devops sim, explorer não), com frontmatter próprio.
+  zc_devops="$FAKE/.zcode/agents/devops.md"
+  [ -f "$zc_devops" ] || fail "subagent devops não foi gerado em ~/.zcode/agents/"
+  grep -q '^name: devops$' "$zc_devops" || fail "subagent zcode sem 'name'"
+  grep -q '^injectAgentsMd: true$' "$zc_devops" || fail "subagent zcode sem injectAgentsMd"
+  grep -q '^model:' "$zc_devops" && fail "subagent zcode não deveria pinar model"
+  [ ! -e "$FAKE/.zcode/agents/explorer.md" ] || fail "explorer não deveria ser deployado no zcode (roster skip)"
+fi
+
+# 8b) ZCode guard hook: entrada gerenciada única com o matcher esperado, hook
+#     estranho e MCP do usuário preservados, runner habilitado.
+if command -v jq >/dev/null 2>&1; then
+  zc_cfg="$FAKE/.zcode/cli/config.json"
+  [ "$(jq -r '.hooks.enabled' "$zc_cfg")" = "true" ] || fail "zcode: hooks.enabled não está true"
+  managed="$(jq -r '[.hooks.events.PreToolUse[]
+              | select(any(.hooks[]?; ([(.command // "")] + (.args // [])) | join(" ") | contains("guard-hook-bypass.py")))]
+              | length' "$zc_cfg")"
+  [ "$managed" = "1" ] || fail "zcode: esperava 1 entrada gerenciada do guard, achei $managed"
+  jq -e '.hooks.events.PreToolUse[]
+      | select(any(.hooks[]?; ([(.command // "")] + (.args // [])) | join(" ") | contains("guard-hook-bypass.py")))
+      | .matcher == "Bash|Edit|Write|MultiEdit"' "$zc_cfg" >/dev/null \
+    || fail "zcode: guard sem o matcher Bash|Edit|Write|MultiEdit"
+  jq -e '.hooks.events.PreToolUse[]
+      | select(any(.hooks[]?; ([(.command // "")] + (.args // [])) | join(" ") | contains("guard-hook-bypass.py")))
+      | .hooks[0] | .type == "process" and .command == "python3"' "$zc_cfg" >/dev/null \
+    || fail "zcode: guard deveria ser hook process via python3"
+  [ "$(jq -r '[.hooks.events.PreToolUse[].hooks[] | select(.command == "/bin/aimem")] | length' "$zc_cfg")" = "1" ] \
+    || fail "zcode: hook estranho do usuário foi perdido no wiring do guard"
+  [ "$(jq -r '.mcp.servers["ai-memory"].url' "$zc_cfg")" = "https://x.example/mcp" ] \
+    || fail "zcode: MCP do usuário foi perdido no wiring do guard"
 fi
 
 # 9) statusline distribuída e ligada em todos os harnesses com suporte documentado.
@@ -245,4 +280,4 @@ if ! HOME="$FAKE" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" -
   fail "drift after Claude refreshInterval"
 fi
 
-echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots (incluindo ZCode), subagents pi/claude/opencode, statusline em todos os harnesses"
+echo "✓ OK: sync idempotente apontando para AGENTS.md, skills em todos os roots (incluindo ZCode), subagents pi/claude/opencode/zcode, guard hook no ZCode, statusline em todos os harnesses"

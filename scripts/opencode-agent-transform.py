@@ -32,7 +32,19 @@ Targets
                 model id. Agents not listed inherit the session model.
     DISCARDED:  mode, variant, temperature, permission.bash
 
-In both cases the body is preserved byte for byte — it is already a complete
+``--target zcode`` → ~/.zcode/agents/*.md
+    frontmatter: name, description, [color], injectAgentsMd: true
+    color       same palette mapping as claude (ZCode accepts the same names)
+    model       always dropped: ZCode model ids are account/provider specific
+                (``account:zai-start-plan/GLM-5.3-Flash``) and drift with the
+                active plan; the subagent inherits the session default instead
+    tools       omitted — ZCode has no ``tools`` allow-list field; restriction
+                is expressed in the agent body, as the native cavecrew agents do
+    injectAgentsMd always set: ZCode injects ~/.zcode/AGENTS.md (the managed
+                ai-standards block) into the subagent context only with it
+    DISCARDED:  mode, variant, temperature, permission, model
+
+In all cases the body is preserved byte for byte — it is already a complete
 system prompt.
 
 YAML parsing is done with a tiny hand-written parser (no PyYAML dependency) that
@@ -48,6 +60,7 @@ Exit codes:
 Usage:
     opencode-agent-transform.py --target pi <input.md>                  # stdout
     opencode-agent-transform.py --target claude <input.md> -o <out.md>
+    opencode-agent-transform.py --target zcode <input.md> -o <out.md>
     opencode-agent-transform.py --target pi <input.md> --check <ref.md>
 """
 from __future__ import annotations
@@ -228,7 +241,21 @@ def _to_claude(fm: dict, name: str, description: str, body: str) -> str:
     return _render(fields, body)
 
 
-TARGETS = {"pi": _to_pi, "claude": _to_claude}
+def _to_zcode(fm: dict, name: str, description: str, body: str) -> str:
+    fields: list[tuple[str, str]] = [
+        ("name", name),
+        ("description", description),
+    ]
+    color = CLAUDE_COLOR_MAP.get(str(fm.get("color", "")).strip().lower())
+    if color:
+        fields.append(("color", color))
+    # injectAgentsMd must render as a bare YAML boolean, so it goes through
+    # _render unquoted (not in QUOTED_KEYS) and ZCode parses it as true.
+    fields.append(("injectAgentsMd", "true"))
+    return _render(fields, body)
+
+
+TARGETS = {"pi": _to_pi, "claude": _to_claude, "zcode": _to_zcode}
 
 
 def transform_agent(src: Path, name: str, target: str = "pi") -> str:

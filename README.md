@@ -146,9 +146,9 @@ optional tools and gates configured.
 | pi | `~/.pi/agent/settings.json` | — | `instructions: "@source"` |
 | Cursor | `~/.cursor/rules/ai-standards.mdc` | — | generated `alwaysApply` rule |
 | Skills | roots in the Golden rule | — | **symlink** per skill → `skills/<name>` |
-| Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` | — | opencode: relative symlink; pi/Claude: converted copy (`scripts/opencode-agent-transform.py`). Claude gets only `devops`, `git-ops`, `librarian`, `security`, `tester`, with a model tier |
+| Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` · `~/.zcode/agents/` | — | opencode: relative symlink; pi/Claude/ZCode: converted copy (`scripts/opencode-agent-transform.py`). Claude and ZCode get only `devops`, `git-ops`, `librarian`, `security`, `tester` (Claude with a model tier, ZCode always without `model`) |
 | Codex subagents | `~/.codex/agents/` | — | copy of `codex-agents/*.toml`, a roster of its own |
-| Bypass guard | Claude and Codex (JSON answer), Gemini and Cursor (exit 2), pi (confirm prompt; blocks headless) and OpenCode (deny) | — | `agent-hooks/guard-hook-bypass.py` wired by `sync-agents.sh`; pi and OpenCode reach it through `pi-extensions/guard-hook-bypass/guard-bridge.ts` (`pi-extensions/guard-hook-bypass`, `agent-hooks/opencode-guard` → `~/.config/opencode/plugins/ai-standards-guard`) |
+| Bypass guard | Claude, Codex and ZCode (JSON answer), Gemini and Cursor (exit 2), pi (confirm prompt; blocks headless) and OpenCode (deny) | — | `agent-hooks/guard-hook-bypass.py` wired by `sync-agents.sh`; pi and OpenCode reach it through `pi-extensions/guard-hook-bypass/guard-bridge.ts` (`pi-extensions/guard-hook-bypass`, `agent-hooks/opencode-guard` → `~/.config/opencode/plugins/ai-standards-guard`) |
 | Statusline | Claude, Gemini (native), Antigravity, Copilot, Grok, Kimi, pi, Cursor, Codex (native), Qwen, OpenCode v2 | — | per-harness implementation and data-source docs — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
 | pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
