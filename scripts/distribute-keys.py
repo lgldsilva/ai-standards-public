@@ -389,6 +389,13 @@ def ensure_rc_sources(env_path: Path) -> list[str]:
         content = rc.read_text(encoding="utf-8")
         if marker in content or str(env_path) in content:
             continue
+        if rc.is_symlink():
+            # A dotfiles-managed rc (e.g. ~/.zshrc -> dotfiles-scripts/zsh/zshrc):
+            # os.replace would swap the link for a plain file and silently detach
+            # it from the repo. The repo must source the env file itself.
+            print(f"  ! {rc_name} is a symlink — not editing it; source {env_path} from the dotfiles repo",
+                  file=sys.stderr)
+            continue
         if DRY_RUN:
             touched.append(rc_name)
             continue
