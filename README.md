@@ -81,7 +81,7 @@ git clone https://git.example.com/owner/ai-standards ~/.config/ai-standards
 
 # 2. bootstrap: global hooks + standards.env + propagate to agents
 ~/.config/ai-standards/bin/bootstrap.sh          # macOS/Linux
-# Windows: pwsh %USERPROFILE%\.config\ai-standards\bin\bootstrap.ps1
+# Windows (PowerShell 5.1; pwsh also works): powershell -ExecutionPolicy Bypass -File %USERPROFILE%\.config\ai-standards\bin\bootstrap.ps1
 
 # 3. (optional) edit gate hosts
 $EDITOR ~/.config/ai-standards/standards.env
