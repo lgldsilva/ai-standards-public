@@ -153,6 +153,36 @@ optional tools and gates configured.
 | pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
 
+### opencode-native preview (oc-rust)
+
+`~/.local/bin/opencode-native` (upstream preview, Rust TUI from the `oc-rust`
+branch) shares the same `~/.config/opencode/opencode.json`. What runs there:
+
+| Piece | native TUI | native `run`/service | TS opencode 2.3.x |
+|---|---|---|---|
+| AGENTS.md (`instructions[]`) | ✅ | ✅ | ✅ |
+| skills (`gitea-pr`, `spec-kit-gates`, …) | ✅ | ✅ | ✅ |
+| managed agents (`agents/*.md`) | ✅ | ✅ | ✅ |
+| ai-memory MCP (remote) | ✅ | ✅ | ✅ |
+| bypass guard (`ai-standards-guard`) | ❌ (no `tui` module — skipped) | ✅ | ✅ |
+| rtk shim, auto-continue, ai-memory plugin (server-side TS) | ❌ | ✅ | ✅ |
+| ai-standards statusline (JS host) | ✅ (needs native ≥ native-32; native-25 crashed the JS host) | — | ✅ |
+| oh-my-opencode-slim (TS TUI plugin / preset routing) | ❌ (upstream: no TS TUI plugins yet) | ❌ | ✅ |
+| caveman | ❌ | ✅ | ✅ |
+
+Notes:
+- The native TUI loads only directory plugins that expose a `tui` entry; single-file
+  server plugins are skipped by design. Server-role pieces still apply when the
+  background service (TS `opencode serve`) owns port 4096 — the two binaries
+  flip-flop ownership of the service on every launch (`version-mismatch` restart).
+- `plugin[]` (v1) is deprecated and rejects object entries since 2.2.x; use the v2
+  `plugins[]` key (`{package, options}`). Same for custom providers: v2 `providers`
+  (`Config.ProviderEncoded`) is the live schema — `variants` became a list of
+  `{id, settings}` and there is no model-level `interleaved` key (pass it via model
+  `settings`). `generate-presets.py` reads both shapes.
+- `zai-signed` is quota-identical to `zai-coding-plan` (same gateway + apiKey), so it
+  gets no matrix routes; it exists for pi parity in the manual picker.
+
 ### Remote server (homeserver)
 
 ```bash
