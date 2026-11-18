@@ -53,10 +53,36 @@ PY
   fi
 }
 
+agy_hook() { # adds `rtk hook antigravity` to ~/.gemini/config/hooks.json once (rtk init ignores --hook-only)
+  command -v agy >/dev/null 2>&1 || { echo "· agy ausente — pulado"; return 0; }
+  command -v python3 >/dev/null 2>&1 || { echo "! agy: sem python3 para editar hooks.json"; rc=1; return 0; }
+  mkdir -p "$HOME/.gemini/config"
+  if python3 - "$HOME/.gemini/config/hooks.json" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+data = {}
+if os.path.exists(path) and os.path.getsize(path) > 0:
+    with open(path) as f:
+        data = json.load(f)
+want = {"PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "rtk hook antigravity", "timeout": 10}]}]}
+if data.get("rtk") != want:
+    data["rtk"] = want
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+PY
+  then echo "✓ rtk → agy (hooks.json)"
+  else echo "! agy: hooks.json ilegível — não alterado"; rc=1
+  fi
+}
+
 wire -                         claude
 wire gemini                    gemini   --gemini
 wire "cursor-agent|cursor"     cursor   --agent cursor
 wire pi                        pi       --agent pi
 wire opencode                  opencode --opencode
 codex_hook
+agy_hook
 exit "$rc"

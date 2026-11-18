@@ -50,3 +50,7 @@ rtk init -g --hook-only --auto-patch --opencode
 Codex: `rtk init --codex` refuses `--hook-only` and writes the `RTK.md` import that
 `sync-agents.sh` removes, so add `rtk hook codex` to `~/.codex/hooks.json` as a `PreToolUse`
 entry with matcher `Bash`, and mark the hook as trusted in `/hooks`.
+
+Antigravity (`agy`): `rtk init --agent antigravity` ignores `--hook-only` and writes a
+`plugins/rtk/rules/AGENTS.md` file, so `bin/rtk-wire.sh` adds `rtk hook antigravity`
+directly to `~/.gemini/config/hooks.json` under `rtk.PreToolUse` with matcher `run_command`.

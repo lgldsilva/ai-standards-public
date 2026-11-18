@@ -185,7 +185,13 @@ wire_json_statusline() {
   if ! command -v jq >/dev/null 2>&1; then chg "$label: jq missing — re-wire statusLine manually"; return 0; fi
   if ! jq -e . "$file" >/dev/null 2>&1; then chg "$label: settings.json invalid for jq — re-wire manually"; return 0; fi
   cur="$(jq -r '.statusLine.command // empty' "$file" 2>/dev/null)"
-  [ "$cur" = "$cmd" ] && { ok "$label: statusLine already wired"; return 0; }
+  if [ "$cur" = "$cmd" ]; then
+    if [ "$(jq -r '.statusLine.enabled // true' "$file" 2>/dev/null)" = "false" ]; then
+      skip "$label: statusLine wired but disabled (.statusLine.enabled=false)"
+      return 0
+    fi
+    ok "$label: statusLine already wired"; return 0
+  fi
   case "$cur" in
     ""|*statusline-command.sh*) : ;;
     *) skip "$label: custom statusLine — not touching ($cur)"; return 0 ;;
@@ -775,6 +781,14 @@ remove_legacy_rtk() {
       apply) rm -f "$file" && chg "removed legacy $file" ;;
     esac
   done
+  file="$HOME/.agents/rules/antigravity-rtk-rules.md"
+  if [ -f "$file" ] && [ "$(head -n 1 "$file")" = "# RTK - Rust Token Killer (Google Antigravity)" ]; then
+    case "$MODE" in
+      check) chg "$file is a legacy RTK rule" ;;
+      dry)   chg "$file (dry-run): would remove" ;;
+      apply) rm -f "$file" && chg "removed legacy $file" ;;
+    esac
+  fi
 }
 remove_legacy_rtk
 
@@ -821,6 +835,93 @@ if [ -d "$HOME/.config/opencode" ] && [ -d "$AIS_HOME/agent-hooks/opencode-guard
     ensure_symlink "$AIS_HOME/agent-hooks/opencode-guard" \
       "$HOME/.config/opencode/plugins/ai-standards-guard" "opencode/guard-hook"
   fi
+fi
+
+# ── Antigravity (agy): global plugin + skills.json ───────────────────────────
+# ~/.gemini/GEMINI.md is shared with Gemini CLI and uses @/path imports that agy
+# does not expand. Instead, agy discovers ~/.gemini/config/plugins/ai-standards/
+# (rules/AGENTS.md, hooks.json, agents/) and ~/.gemini/config/skills.json.
+wire_agy_skills_json() {
+  local file="$1" label="$2" want_paths cur tmp
+  if ! command -v jq >/dev/null 2>&1; then
+    chg "$label: jq missing — wire skills.json manually"; return 0
+  fi
+  if [ -f "$file" ] && ! jq -e . "$file" >/dev/null 2>&1; then
+    chg "$label: $file invalid JSON — wire skills.json manually"; return 0
+  fi
+  want_paths="$(jq -cn --arg s "$AIS_HOME/skills" --arg a "$HOME/.agents/skills" --argjson has_a "$([ -d "$HOME/.agents/skills" ] && echo true || echo false)" \
+    '[$s] + (if $has_a then [$a] else [] end)')"
+  if [ -f "$file" ] && jq -e --argjson wp "$want_paths" '
+       (.entries // []) as $e
+       | all($wp[]; . as $p | any($e[]?; .path == $p))' "$file" >/dev/null 2>&1; then
+    ok "$label: skills.json already wired"; return 0
+  fi
+  case "$MODE" in
+    check) chg "$label: would wire skills.json" ;;
+    dry)   chg "$label (dry-run): would update $file" ;;
+    apply)
+      mkdir -p "$(dirname "$file")"
+      tmp="$(jq --argjson wp "$want_paths" '
+        .entries = ((.entries // []) + [$wp[] | {path: .}] | unique_by(.path))
+      ' <( [ -f "$file" ] && cat "$file" || printf '{}' ))" \
+        && printf '%s\n' "$tmp" > "$file" && chg "$label: skills.json wired"
+      ;;
+  esac
+}
+
+if [ -d "$HOME/.gemini/config" ] || [ -d "$HOME/.gemini/antigravity-cli" ]; then
+  AGY_CFG="$HOME/.gemini/config"
+  AGY_PLUGIN="$AGY_CFG/plugins/ai-standards"
+  case "$MODE" in
+    apply) mkdir -p "$AGY_PLUGIN/rules" "$AGY_PLUGIN/agents" ;;
+  esac
+  if [ -d "$AGY_PLUGIN" ] || [ "$MODE" != apply ]; then
+    printf '%s\n' \
+      '{' \
+      '  "name": "ai-standards",' \
+      '  "displayName": "AI Standards",' \
+      '  "description": "Global engineering standards, guard hooks, and subagents from ai-standards."' \
+      '}' | {
+        if [ -d "$AGY_PLUGIN" ]; then
+          deploy_generated "$AGY_PLUGIN/plugin.json" "antigravity/plugin.json"
+        else
+          cat >/dev/null
+          chg "antigravity/plugin.json needs creation"
+        fi
+      }
+    if [ -d "$AGY_PLUGIN/rules" ]; then
+      ensure_symlink "$AGENTS_FILE" "$AGY_PLUGIN/rules/AGENTS.md" "antigravity/rules"
+    else
+      chg "antigravity/rules needs symlink → $AGENTS_FILE"
+    fi
+    if [ -f "$GUARD_HOOK" ] && command -v python3 >/dev/null 2>&1; then
+      printf '%s\n' \
+        '{' \
+        '  "ai-standards-guard": {' \
+        '    "PreToolUse": [' \
+        '      {' \
+        '        "matcher": "run_command|write_file|edit_file",' \
+        '        "hooks": [' \
+        '          {' \
+        '            "type": "command",' \
+        "            \"command\": \"python3 $GUARD_HOOK --antigravity\"," \
+        '            "timeout": 10' \
+        '          }' \
+        '        ]' \
+        '      }' \
+        '    ]' \
+        '  }' \
+        '}' | {
+          if [ -d "$AGY_PLUGIN" ]; then
+            deploy_generated "$AGY_PLUGIN/hooks.json" "antigravity/guard-hook"
+          else
+            cat >/dev/null
+            chg "antigravity/guard-hook needs creation"
+          fi
+        }
+    fi
+  fi
+  wire_agy_skills_json "$AGY_CFG/skills.json" "antigravity/skills"
 fi
 
 # ZCode speaks the same PreToolUse contract as Claude Code ({tool_name,
@@ -1158,14 +1259,16 @@ sync_managed_agents() {
   local pi_agents="$HOME/.pi/agent/agents"
   local claude_agents="$HOME/.claude/agents"
   local zcode_agents="$HOME/.zcode/agents"
+  local agy_agents="$HOME/.gemini/config/plugins/ai-standards/agents"
   local transformer="$AIS_HOME/scripts/opencode-agent-transform.py"
-  local has_oc=0 has_pi=0 has_cl=0 has_zc=0 name f
+  local has_oc=0 has_pi=0 has_cl=0 has_zc=0 has_agy=0 name f
   [ -d "$HOME/.config/opencode" ] && has_oc=1
   [ -d "$HOME/.pi/agent" ] && has_pi=1
   [ -d "$HOME/.claude" ] && has_cl=1
   [ -d "$HOME/.zcode" ] && has_zc=1
-  if [ $has_oc -eq 0 ] && [ $has_pi -eq 0 ] && [ $has_cl -eq 0 ] && [ $has_zc -eq 0 ]; then
-    skip "no agent host present (opencode/pi/claude/zcode)"; return 0
+  if [ -d "$HOME/.gemini/config" ] || [ -d "$HOME/.gemini/antigravity-cli" ]; then has_agy=1; fi
+  if [ $has_oc -eq 0 ] && [ $has_pi -eq 0 ] && [ $has_cl -eq 0 ] && [ $has_zc -eq 0 ] && [ $has_agy -eq 0 ]; then
+    skip "no agent host present (opencode/pi/claude/zcode/antigravity)"; return 0
   fi
 
   case "$MODE" in
@@ -1174,6 +1277,7 @@ sync_managed_agents() {
       [ $has_pi -eq 1 ] && mkdir -p "$pi_agents"
       [ $has_cl -eq 1 ] && mkdir -p "$claude_agents"
       [ $has_zc -eq 1 ] && mkdir -p "$zcode_agents"
+      [ $has_agy -eq 1 ] && mkdir -p "$agy_agents"
       ;;
   esac
 
@@ -1211,6 +1315,15 @@ sync_managed_agents() {
         deploy_transformed_agent "$transformer" zcode "$f" "$zcode_agents/$name.md" "agent:$name → zcode"
       fi
     fi
+    if [ $has_agy -eq 1 ]; then
+      if [ "$MODE" != apply ] && [ ! -d "$agy_agents" ]; then
+        if ! claude_agent_skipped "$name"; then chg "agent:$name → antigravity needs creation"; fi
+      elif claude_agent_skipped "$name"; then
+        remove_skipped_claude_agent "$transformer" "$f" "$agy_agents/$name.md" "$name" antigravity
+      else
+        deploy_transformed_agent "$transformer" antigravity "$f" "$agy_agents/$name.md" "agent:$name → antigravity"
+      fi
+    fi
     [ $has_cl -eq 1 ] || continue
     if claude_agent_skipped "$name"; then
       remove_skipped_claude_agent "$transformer" "$f" "$claude_agents/$name.md" "$name"
@@ -1225,6 +1338,7 @@ sync_managed_agents() {
   [ $has_pi -eq 1 ] && prune_ais_backups "$pi_agents"
   [ $has_cl -eq 1 ] && prune_ais_backups "$claude_agents"
   [ $has_zc -eq 1 ] && prune_ais_backups "$zcode_agents"
+  [ $has_agy -eq 1 ] && prune_ais_backups "$agy_agents"
   return 0
 }
 sync_managed_agents

@@ -21,7 +21,7 @@ for f in "$AIS_HOME"/agents/*.md; do
        /^---[[:space:]]*$/ { ok=1; exit }
        /.---[[:space:]]*$/ { exit 1 }
        END { exit !ok }' "$f" || fail "$(basename "$f"): frontmatter sem '---' de fechamento em linha própria"
-  for target in claude pi zcode; do
+  for target in claude pi zcode antigravity; do
     out="$(python3 "$transformer" --target "$target" "$f" 2>&1)" \
       || fail "$(basename "$f") → $target: $out"
     [ "$(printf '%s\n' "$out" | head -1)" = "---" ] || fail "$(basename "$f") → $target: sem frontmatter"
@@ -36,6 +36,13 @@ zc="$(python3 "$transformer" --target zcode "$AIS_HOME/agents/devops.md")" \
 printf '%s\n' "$zc" | grep -q '^injectAgentsMd: true$' || fail "zcode: sem injectAgentsMd: true"
 printf '%s\n' "$zc" | grep -q '^model:' && fail "zcode: não deveria pinar model"
 printf '%s\n' "$zc" | grep -q '^tools:' && fail "zcode: não deveria ter tools (sem equivalente no ZCode)"
+
+# 1c. Antigravity: subagent: true, mainAgent: false, tools nativos.
+agy_out="$(python3 "$transformer" --target antigravity "$AIS_HOME/agents/devops.md")" \
+  || fail "devops → antigravity: transform falhou"
+printf '%s\n' "$agy_out" | grep -q '^subagent: true$' || fail "antigravity: sem subagent: true"
+printf '%s\n' "$agy_out" | grep -q '^mainAgent: false$' || fail "antigravity: sem mainAgent: false"
+printf '%s\n' "$agy_out" | grep -q '^tools: \[read_file,' || fail "antigravity: sem tools nativos"
 
 # 2. Agent quebrado: sync relata a falha e não sobrescreve o destino.
 FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"

@@ -150,4 +150,17 @@ HOME="$FAKE3" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" >/dev
 out="$(HOME="$FAKE3" AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" --check 2>&1)"
 echo "$out" | grep -q 'opencode/guard-hook up to date' || fail "OpenCode: segunda passada não está idempotente"
 
-echo "✓ OK: guard pede o humano nos bypasses (Claude) e nega (Codex, --deny); apply_patch coberto; sync liga 1 entrada por harness (incl. pi e OpenCode) e é idempotente"
+# 10. Antigravity (--antigravity): payload toolCall camelCase → decision "force_ask"
+agy_decide() {
+  printf '%s' "$1" | python3 "$GUARD" --antigravity | jq -r '.decision // empty' 2>/dev/null
+}
+[ "$(agy_decide '{"toolCall":{"id":"t1","name":"run_command","args":{"CommandLine":"git commit --no-verify -m x"}}}')" = force_ask ] \
+  || fail "--antigravity não retornou force_ask para run_command --no-verify"
+[ "$(agy_decide '{"toolCall":{"id":"t2","name":"write_file","args":{"Path":"/x/standards.env","Content":"AI_STANDARDS_ALLOW_SKIP=1"}}}')" = force_ask ] \
+  || fail "--antigravity não retornou force_ask para write_file em standards.env"
+[ "$(agy_decide '{"toolCall":{"id":"t3","name":"edit_file","args":{"Path":"/x/standards.env","Replacement":"AI_STANDARDS_ALLOW_SKIP=1"}}}')" = force_ask ] \
+  || fail "--antigravity não retornou force_ask para edit_file em standards.env"
+[ -z "$(agy_decide '{"toolCall":{"id":"t4","name":"run_command","args":{"CommandLine":"git status"}}}')" ] \
+  || fail "--antigravity: falso positivo em git status"
+
+echo "✓ OK: guard pede o humano nos bypasses (Claude), nega (Codex, --deny) e força ask (Antigravity); apply_patch coberto; sync liga 1 entrada por harness (incl. pi, OpenCode e Antigravity) e é idempotente"
