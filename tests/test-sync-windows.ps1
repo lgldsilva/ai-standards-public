@@ -26,8 +26,25 @@ $third = Join-Path $FakeHome '.claude\skills\synced'
 New-Item -ItemType Directory -Force -Path $third | Out-Null
 Set-Content -Path (Join-Path $third 'SKILL.md') -Value 'third party'
 
+# Harness homes for the parity pieces, each with foreign content that must survive.
+$U8 = New-Object Text.UTF8Encoding $false
+function Put($rel, $text) { $f = Join-Path $FakeHome $rel; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $f) | Out-Null; [IO.File]::WriteAllText($f, $text, $U8) }
+foreach ($d in '.zcode', '.cursor', '.kimi-code', '.config\opencode\plugins\caveman', '.config\opencode\.git\info') { New-Item -ItemType Directory -Force -Path (Join-Path $FakeHome $d) | Out-Null }
+Put '.grok\config.toml' "# user file`n[model]`nname = `"grok-4`"`n`n[ui]`ntheme = `"dark`"`n"
+Put '.kimi-code\tui.toml' "[theme]`nname = `"x`"`n"
+Put '.codex\config.toml' "model = `"gpt-5`"`n`n[tui]`ntheme = `"dark`"`n`n[projects]`nx = 1`n"
+Put '.copilot\settings.json' '{"model":"m","footer":{"other":1}}'
+Put '.gemini\settings.json' '{"statusLine":{"type":"command","command":"bash /x/statusline-command.sh"},"ui":{"theme":"y"}}'
+Put '.gemini\antigravity-cli\settings.json' '{"foo":1}'
+Put '.config\opencode\cli.json' '{}'
+Put '.config\opencode\plugins\caveman\index.ts' 'foreign plugin'
+# The guard plugin needs a real guard-bridge.ts (git checks the symlink out as text on Windows) and python3.
+$FakeBin = Join-Path $Tmp 'fakebin'
+New-Item -ItemType Directory -Force -Path $FakeBin | Out-Null
+[IO.File]::WriteAllText((Join-Path $FakeBin 'python3.cmd'), "@echo off`r`n", $U8)
+
 function Invoke-Sync([string[]]$extra) {
-  $cmd = "`$env:USERPROFILE='$FakeHome'; `$env:AI_STANDARDS_HOME='$Src'; & '$Script' $($extra -join ' '); exit `$LASTEXITCODE"
+  $cmd = "`$env:PATH='$FakeBin;'+`$env:PATH; `$env:USERPROFILE='$FakeHome';`$env:AI_STANDARDS_HOME='$Src'; & '$Script' $($extra -join ' '); exit `$LASTEXITCODE"
   $out = & powershell -NoProfile -ExecutionPolicy Bypass -Command $cmd 2>&1 | Out-String
   @{ Out = $out; Code = $LASTEXITCODE }
 }
@@ -41,7 +58,7 @@ try {
   $linked = @(Get-ChildItem (Join-Path $FakeHome '.claude\skills') -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })
   Assert ($linked.Count -eq $skillCount) "all $skillCount skills are junctions in ~/.claude/skills"
   Assert (Test-Path (Join-Path $FakeHome '.claude\skills\council\SKILL.md')) 'junction resolves to SKILL.md'
-  Assert (Test-Path (Join-Path $FakeHome '.agents\skills\council\SKILL.md')) 'skills in ~/.agents/skills'
+  Assert (-not (Test-Path (Join-Path $FakeHome '.agents\skills\council'))) '~/.agents/skills is a co-read mirror of opencode: no duplicate links'
   Assert (Test-Path (Join-Path $FakeHome '.codex\skills\council\SKILL.md')) 'skills in ~/.codex/skills'
   Assert (Test-Path (Join-Path $FakeHome '.copilot\skills\council\SKILL.md')) 'skills in ~/.copilot/skills'
   Assert (Test-Path (Join-Path $third 'SKILL.md')) 'third-party skill untouched'
@@ -64,6 +81,43 @@ try {
   $codex = Get-Content -Raw (Join-Path $FakeHome '.codex\hooks.json') | ConvertFrom-Json
   Assert (@($codex.hooks.PreToolUse)[0].hooks[0].command -match '--deny$') 'codex guard hook --deny'
   Assert ((Get-Content -Raw (Join-Path $FakeHome '.claude\CLAUDE.md')) -match '@') 'CLAUDE.md import block'
+
+  Write-Host 'instruction files'
+  $canon = [IO.File]::ReadAllText((Join-Path $Src 'AGENTS.md'))
+  foreach ($rel in '.grok\AGENTS.md', '.kimi-code\AGENTS.md') {
+    $f = Join-Path $FakeHome $rel
+    Assert ((Test-Path $f) -and ([IO.File]::ReadAllText($f) -ceq $canon)) "$rel carries the canonical AGENTS.md (hard link)"
+  }
+  $zc = [IO.File]::ReadAllText((Join-Path $FakeHome '.zcode\AGENTS.md'))
+  Assert ($zc.Contains('BEGIN ai-standards') -and $zc.Contains('in full before starting')) 'zcode AGENTS.md block upserted'
+  Assert (-not (Test-Path (Join-Path $FakeHome '.kimi\AGENTS.md'))) 'no legacy ~/.kimi invented'
+
+  Write-Host 'opencode plugins'
+  $plug = Join-Path $FakeHome '.config\opencode\plugins'
+  $sl = Get-Item -LiteralPath (Join-Path $plug 'ai-standards-statusline') -Force -ErrorAction SilentlyContinue
+  Assert ($sl -and ($sl.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Test-Path (Join-Path $plug 'ai-standards-statusline\index.ts'))) 'statusline plugin is a junction to statusline/opencode'
+  Assert (-not (Test-Path (Join-Path $plug 'ai-standards-guard'))) 'guard plugin skipped while guard-bridge.ts is a symlink stub'
+  Assert (Test-Path (Join-Path $plug 'caveman\index.ts')) 'foreign plugin untouched'
+  $excl = [IO.File]::ReadAllText((Join-Path $FakeHome '.config\opencode\.git\info\exclude'))
+  Assert ($excl.Contains('plugins/ai-standards-statusline')) 'junction excluded from the opencode-config repo via .git/info/exclude'
+
+  Write-Host 'statuslines'
+  $cp = Get-Content -Raw -Encoding UTF8 (Join-Path $FakeHome '.copilot\settings.json') | ConvertFrom-Json
+  Assert ($cp.statusLine.command -match '^"[A-Za-z]:/[^"]*/bash\.exe" ".*/\.copilot/statusline-command\.sh"$') 'copilot statusLine via absolute Git Bash'
+  Assert ($cp.footer.showQuota -eq $true -and $cp.footer.other -eq 1 -and $cp.model -eq 'm') 'copilot footer.showQuota set, foreign keys kept'
+  Assert (Test-Path (Join-Path $FakeHome '.copilot\statusline-command.sh')) 'copilot statusline script deployed'
+  $gk = [IO.File]::ReadAllText((Join-Path $FakeHome '.grok\config.toml'))
+  Assert ($gk.Contains('[ui.status_line]') -and $gk -match 'command = ".*bash\.exe.*statusline-command\.sh') 'grok [ui.status_line] wired via Git Bash'
+  Assert ($gk.Contains('# user file') -and $gk.Contains('name = "grok-4"') -and $gk.Contains('theme = "dark"')) 'grok foreign TOML preserved'
+  $km = [IO.File]::ReadAllText((Join-Path $FakeHome '.kimi-code\tui.toml'))
+  Assert ($km.Contains('[status_line]') -and $km -match 'command = ".*bash\.exe.*statusline-command\.sh' -and $km.Contains('[theme]')) 'kimi [status_line] wired, foreign TOML preserved'
+  $cx = [IO.File]::ReadAllText((Join-Path $FakeHome '.codex\config.toml'))
+  Assert ($cx.Contains('"five-hour-limit", "weekly-limit"]') -and $cx.Contains('[projects]') -and $cx.Contains('theme = "dark"') -and $cx.Contains('model = "gpt-5"')) 'codex native tui.status_line, foreign TOML preserved'
+  Assert (Test-Path (Join-Path $FakeHome '.cursor\statusline.sh')) 'cursor statusline.sh deployed'
+  $gm = Get-Content -Raw -Encoding UTF8 (Join-Path $FakeHome '.gemini\settings.json') | ConvertFrom-Json
+  Assert ($null -eq $gm.statusLine -and $gm.ui.footer.hideContextPercentage -eq $false -and $gm.ui.theme -eq 'y') 'gemini legacy statusLine removed, native footer enabled, theme kept'
+  $ag = Get-Content -Raw -Encoding UTF8 (Join-Path $FakeHome '.gemini\antigravity-cli\settings.json') | ConvertFrom-Json
+  Assert ($ag.statusLine.command -match 'bash\.exe.*antigravity-cli/statusline-command\.sh' -and $ag.foo -eq 1 -and (Test-Path (Join-Path $FakeHome '.gemini\antigravity-cli\statusline-command.sh'))) 'antigravity statusline wired'
 
   Write-Host 'second run is idempotent'
   $r = Invoke-Sync @()
@@ -88,6 +142,66 @@ try {
   $r = Invoke-Sync @()
   $s = Get-Content -Raw -Encoding UTF8 $settings | ConvertFrom-Json
   Assert ($s.statusLine.command -eq 'my-custom-line') 'custom statusLine kept'
+
+  Write-Host 'hard link follows the source; copy fallback detects staleness'
+  [IO.File]::AppendAllText((Join-Path $Src 'AGENTS.md'), "`nextra line`n", $U8)
+  Assert ([IO.File]::ReadAllText((Join-Path $FakeHome '.grok\AGENTS.md')).Contains('extra line')) 'hard link reflects a source edit'
+  $kf = Join-Path $FakeHome '.kimi-code\AGENTS.md'
+  Remove-Item -Force $kf
+  $env:AIS_SYNC_NO_HARDLINK = '1'
+  $r = Invoke-Sync @()
+  Assert ((Test-Path $kf) -and ([IO.File]::ReadAllText($kf)).StartsWith('<!--') -and ([IO.File]::ReadAllText($kf)).Contains('extra line')) 'copy fallback has a header comment and the content'
+  $r = Invoke-Sync @()
+  Assert ($r.Code -eq 0 -and $r.Out -notmatch '\[~~\]') 'copy fallback is idempotent'
+  [IO.File]::AppendAllText((Join-Path $Src 'AGENTS.md'), "later line`n", $U8)
+  $r = Invoke-Sync @('-Check')
+  Assert ($r.Code -eq 1 -and $r.Out -match 'kimi-code/AGENTS.md') '-Check detects a stale copy'
+  Assert (-not ([IO.File]::ReadAllText($kf)).Contains('later line')) '-Check left the stale copy alone'
+  $r = Invoke-Sync @()
+  Assert (([IO.File]::ReadAllText($kf)).Contains('later line')) 'apply refreshes the stale copy'
+  Remove-Item Env:\AIS_SYNC_NO_HARDLINK
+  $r = Invoke-Sync @()
+  Assert ($r.Code -eq 0 -and [IO.File]::ReadAllText($kf) -ceq [IO.File]::ReadAllText((Join-Path $Src 'AGENTS.md'))) 'copy upgrades to a hard link when allowed'
+
+  Write-Host 'guard plugin once guard-bridge.ts is real'
+  Copy-Item -Force (Join-Path $Root 'pi-extensions\guard-hook-bypass\guard-bridge.ts') (Join-Path $Src 'agent-hooks\opencode-guard\guard-bridge.ts')
+  $r = Invoke-Sync @('-Check')
+  Assert ($r.Code -eq 1) '-Check reports the missing guard plugin'
+  Assert (-not (Test-Path (Join-Path $plug 'ai-standards-guard'))) '-Check did not create it'
+  $r = Invoke-Sync @()
+  Assert (Test-Path (Join-Path $plug 'ai-standards-guard\index.ts')) 'guard plugin junction created'
+  $r = Invoke-Sync @()
+  Assert ($r.Code -eq 0 -and $r.Out -notmatch '\[~~\]') 'idempotent with the guard plugin'
+  Assert ([IO.File]::ReadAllText((Join-Path $FakeHome '.config\opencode\.git\info\exclude')).Contains('plugins/ai-standards-guard')) 'guard junction excluded too'
+
+  Write-Host 'drift in wired statuslines'
+  $gf = Join-Path $FakeHome '.codex\config.toml'
+  [IO.File]::WriteAllText($gf, ([IO.File]::ReadAllText($gf) -replace ', "five-hour-limit", "weekly-limit"', ''), $U8)
+  $r = Invoke-Sync @('-Check')
+  Assert ($r.Code -eq 1 -and $r.Out -match 'codex/statusline') '-Check flags the previous managed codex list'
+  $r = Invoke-Sync @()
+  Assert ([IO.File]::ReadAllText($gf).Contains('"five-hour-limit", "weekly-limit"]')) 'previous managed codex list migrated'
+  Remove-Item -Force (Join-Path $FakeHome '.cursor\statusline.sh')
+  $r = Invoke-Sync @('-Check')
+  Assert ($r.Code -eq 1) '-Check flags a missing cursor script'
+  $r = Invoke-Sync @()
+
+  Write-Host 'foreign statusline config is never clobbered'
+  $gkf = Join-Path $FakeHome '.grok\config.toml'
+  [IO.File]::WriteAllText($gkf, ([IO.File]::ReadAllText($gkf) -replace '(?s)\[ui\.status_line\].*$', "[ui.status_line]`ntype = `"command`"`ncommand = `"my-grok-line`"`n"), $U8)
+  $kmf = Join-Path $FakeHome '.kimi-code\tui.toml'
+  [IO.File]::WriteAllText($kmf, "[status_line]`ncommand = `"my-kimi-line`"`n", $U8)
+  [IO.File]::WriteAllText($gf, "[tui]`nstatus_line = [`"model`"]`n", $U8)
+  Put '.copilot\settings.json' '{"statusLine":{"type":"command","command":"my-copilot-line"},"footer":{"showQuota":false}}'
+  Put '.gemini\settings.json' '{"ui":{"footer":{"hideContextPercentage":true}}}'
+  $before = @($gkf, $kmf, $gf) | ForEach-Object { [IO.File]::ReadAllText($_) }
+  $r = Invoke-Sync @()
+  $after = @($gkf, $kmf, $gf) | ForEach-Object { [IO.File]::ReadAllText($_) }
+  Assert (($before -join '|') -ceq ($after -join '|')) 'grok/kimi/codex custom entries kept'
+  $cp = Get-Content -Raw -Encoding UTF8 (Join-Path $FakeHome '.copilot\settings.json') | ConvertFrom-Json
+  Assert ($cp.statusLine.command -eq 'my-copilot-line' -and $cp.footer.showQuota -eq $false) 'copilot custom statusLine and explicit showQuota=false kept'
+  $gm = Get-Content -Raw -Encoding UTF8 (Join-Path $FakeHome '.gemini\settings.json') | ConvertFrom-Json
+  Assert ($gm.ui.footer.hideContextPercentage -eq $true) 'gemini explicit footer choice kept'
 
   Write-Host 'pruning'
   Remove-Item -Recurse -Force (Join-Path $Src 'skills\council')
