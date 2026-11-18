@@ -253,7 +253,7 @@ Embeddings can stay healthy while LLM is down — hybrid search still works;
 learning loops do not.
 
 
-## 5b. LLM provider switch (A/B/C) — don't memorize
+## 5b. LLM provider switch (A/B/G) — don't memorize
 
 **You do not need to remember the env vars.** Use the script:
 
@@ -267,21 +267,18 @@ learning loops do not.
 |---|---|---|
 | **A** | Ollama **local** | `lfm2.5:8b` @ `http://203.0.113.100:11434/v1` |
 | **B** | Ollama **Cloud** | `gemma4:31b` @ `https://ollama.com/v1` |
-| **C** | **Google** Gemini free | `gemini-2.5-flash-lite` |
+| **G** | **AI Gateway** ai-bridge | `glm-5.3-flash` (zai) @ `http://172.24.0.1:32125/v1`; rollback `gemini-3.8-flash` |
 
 ```bash
 aimem-llm                 # status (who is active)
 aimem-llm a               # local
 aimem-llm b               # ollama cloud
-aimem-llm c               # google gemini free (current production since 2026-11-11; 3.5-flash-lite bills even free models — stay on 2.5)
-aimem-llm probe-gemini
-aimem-llm wait-c          # poll until Google free, then apply C
-aimem-llm wait-c --interval 300 --timeout 0
+aimem-llm g               # AI Gateway ai-bridge (default glm-5.3-flash; rollback: GATEWAY_MODEL=gemini-3.8-flash)
 ```
 
 On-disk cheat sheet (Pi): `~/deploy/ai-memory/LLM-PROVIDERS.md`.
 
-Keys stay in `~/deploy/ai-memory/.env` (`OLLAMA_CLOUD_API_KEY`, `GEMINI_API_KEY`) so A↔B↔C does not require re-pasting secrets. Each switch backups `.env.bak.switch-<profile>-<ts>` and runs `docker compose up -d --force-recreate` + `llm-test` smoke.
+Keys stay in `~/deploy/ai-memory/.env` (`OLLAMA_CLOUD_API_KEY`, gateway key) so A↔B↔G does not require re-pasting secrets. Each switch backups `.env.bak.switch-<profile>-<ts>` and runs `docker compose up -d --force-recreate` + `llm-test` smoke.
 
 ## 6. Hygiene cadence
 

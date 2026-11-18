@@ -42,6 +42,8 @@ OLLAMA_LOCAL_MODEL="${OLLAMA_LOCAL_MODEL:-lfm2.5:8b}"
 OLLAMA_LOCAL_BASE="${OLLAMA_LOCAL_BASE:-http://203.0.113.100:11434/v1}"
 OLLAMA_CLOUD_MODEL="${OLLAMA_CLOUD_MODEL:-gemma4:31b}"
 OLLAMA_CLOUD_BASE="${OLLAMA_CLOUD_BASE:-https://ollama.com/v1}"
+GROQ_MODEL="${GROQ_MODEL:-qwen/qwen3.8-27b}"
+GROQ_BASE="${GROQ_BASE:-https://api.groq.com/openai/v1}"
 OPENROUTER_MODEL="${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}"
 OPENROUTER_BASE="${OPENROUTER_BASE:-https://openrouter.ai/api/v1}"
 GATEWAY_BASE="${GATEWAY_BASE:-http://172.24.0.1:32125/v1}"
@@ -464,9 +466,9 @@ PY
   echo "=== map ==="
   echo "  A  local       $OLLAMA_LOCAL_MODEL  @ $OLLAMA_LOCAL_BASE"
   echo "  B  cloud       $OLLAMA_CLOUD_MODEL  @ $OLLAMA_CLOUD_BASE"
-  echo "  C  google      $GEMINI_MODEL"
   echo "  D  groq        $GROQ_MODEL  @ $GROQ_BASE"
   echo "  E  openrouter  $OPENROUTER_MODEL  @ $OPENROUTER_BASE"
+  echo "  G  gateway     $GATEWAY_MODEL  @ $GATEWAY_BASE"
 }
 
 cmd_switch() {
