@@ -82,6 +82,10 @@ MODEL_ALLOW: set[str] = set()
 CLAUDE_TOOLS_BASE = ["Glob", "Grep", "Read", "Bash"]
 CLAUDE_TOOLS_EDIT = ["Edit", "Write"]
 
+# Antigravity subagent tool sets: native tool names (migrate-agent-settings).
+AGY_TOOLS_BASE = ["read_file", "run_command", "manage_task", "search_web"]
+AGY_TOOLS_EDIT = ["edit_file", "write_file"]
+
 # Claude model tier per agent. Without one a subagent inherits the session model,
 # so a lookup agent would run on Opus. Judgment-heavy agents stay out of this map
 # on purpose and inherit.
@@ -255,7 +259,32 @@ def _to_zcode(fm: dict, name: str, description: str, body: str) -> str:
     return _render(fields, body)
 
 
-TARGETS = {"pi": _to_pi, "claude": _to_claude, "zcode": _to_zcode}
+def _to_antigravity(fm: dict, name: str, description: str, body: str) -> str:
+    permission = fm.get("permission")
+    edit = ""
+    if isinstance(permission, dict):
+        edit = str(permission.get("edit", "")).strip().lower()
+
+    tools = list(AGY_TOOLS_BASE)
+    if edit == "allow":
+        tools += AGY_TOOLS_EDIT
+
+    fields: list[tuple[str, str]] = [
+        ("name", name),
+        ("description", description),
+        ("subagent", "true"),
+        ("mainAgent", "false"),
+        ("tools", "[" + ", ".join(tools) + "]"),
+    ]
+    return _render(fields, body)
+
+
+TARGETS = {
+    "antigravity": _to_antigravity,
+    "claude": _to_claude,
+    "pi": _to_pi,
+    "zcode": _to_zcode,
+}
 
 
 def transform_agent(src: Path, name: str, target: str = "pi") -> str:

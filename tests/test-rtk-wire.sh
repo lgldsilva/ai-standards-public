@@ -35,7 +35,7 @@ case " \$* " in *" \${RTK_FAIL_ON:-none} "*) exit 1 ;; esac
 exit 0
 EOF
 chmod 755 "$BIN/rtk"
-fake cursor-agent; fake pi; fake opencode; fake codex
+fake cursor-agent; fake pi; fake opencode; fake codex; fake agy
 out=$(run) || fail "wiring failed: $out"
 calls=$(cat "$T/calls")
 for want in "init -g --hook-only --auto-patch" \
@@ -62,6 +62,17 @@ run >/dev/null; run >/dev/null
 [ "$(count)" = 1 ] || fail "rerun duplicated the codex hook: $(cat "$H")"
 grep -q keep-me "$H" && grep -q '"other"' "$H" || fail "other hooks lost: $(cat "$H")"
 pass "codex: rtk hook codex entra uma vez em hooks.json, sem perder os outros hooks"
+
+# ── 3b. agy hooks.json ───────────────────────────────────────────────────────
+AH="$T/home/.gemini/config/hooks.json"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); e=d["rtk"]["PreToolUse"][0]; assert e["matcher"]=="run_command" and e["hooks"][0]["command"]=="rtk hook antigravity", d' "$AH" \
+  || fail "agy: rtk hook antigravity ausente ou errado: $(cat "$AH")"
+cat >"$AH" <<'EOF'
+{"ai-memory": {"PreToolUse": [{"matcher": "", "hooks": [{"type": "command", "command": "ai-memory"}]}]}}
+EOF
+run >/dev/null; run >/dev/null
+grep -q '"ai-memory"' "$AH" && grep -q '"rtk hook antigravity"' "$AH" || fail "agy: hooks.json perdeu ai-memory ou rtk"
+pass "agy: rtk hook antigravity entra em hooks.json, sem perder os outros hooks"
 
 # ── 4. one failure ───────────────────────────────────────────────────────────
 : >"$T/calls"

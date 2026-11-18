@@ -29,8 +29,9 @@ done
 FAKE="$(mktemp -d "${TMPDIR:-/tmp}/ais-test.XXXXXX")"
 trap 'rm -rf "$FAKE"' EXIT
 H="$FAKE/home"
-mkdir -p "$H/.claude" "$H/.codex/agents" "$H/.gemini" "$H/.cursor" "$H/.pi/agent" \
-         "$H/.kimi-code" "$H/.config/crush" "$H/.agents/skills/third-party" "$H/.zcode/cli"
+mkdir -p "$H/.claude" "$H/.codex/agents" "$H/.gemini/config" "$H/.gemini/antigravity-cli" "$H/.cursor" "$H/.pi/agent" \
+         "$H/.kimi-code" "$H/.config/crush" "$H/.agents/skills/third-party" "$H/.agents/rules" "$H/.zcode/cli"
+printf '# RTK - Rust Token Killer (Google Antigravity)\n' > "$H/.agents/rules/antigravity-rtk-rules.md"
 printf '{}\n' > "$H/.pi/agent/settings.json"
 touch "$H/.agents/skills/third-party/SKILL.md"
 echo 'name = "my-own"' > "$H/.codex/agents/my-own.toml"
@@ -84,6 +85,19 @@ jq -e 'any(.hooks.events.PreToolUse[].hooks[]; .command == "/bin/aimem")' "$z" >
   || fail "hook alheio do ZCode sumiu"
 jq -e '.mcp.servers.aimem.url == "https://x.example/mcp"' "$z" >/dev/null \
   || fail "MCP alheio do ZCode sumiu"
+
+# Antigravity (agy): plugin ai-standards + skills.json + limpeza de RTK legado.
+ap="$H/.gemini/config/plugins/ai-standards"
+[ -f "$ap/plugin.json" ] || fail "agy: plugin.json ausente"
+[ "$(readlink "$ap/rules/AGENTS.md")" = "$AIS_HOME/AGENTS.md" ] || fail "agy: rules/AGENTS.md não aponta para AGENTS.md"
+jq -e '.["ai-standards-guard"].PreToolUse[0].hooks[0].command | contains("guard-hook-bypass.py --antigravity")' "$ap/hooks.json" >/dev/null \
+  || fail "agy: guard-hook ausente em plugin hooks.json"
+[ -f "$ap/agents/devops.md" ] || fail "agy: subagent devops ausente"
+[ -e "$ap/agents/explorer.md" ] && fail "agy: explorer deveria ser pulado"
+jq -e --arg s "$AIS_HOME/skills" --arg a "$H/.agents/skills" \
+  'any(.entries[]; .path == $s) and any(.entries[]; .path == $a)' "$H/.gemini/config/skills.json" >/dev/null \
+  || fail "agy: skills.json não registra ai-standards/skills e ~/.agents/skills"
+[ -e "$H/.agents/rules/antigravity-rtk-rules.md" ] && fail "agy: regra RTK legada deveria ter sido removida"
 
 run_sync --check || { cat "$FAKE/out"; fail "--check acusou drift após o sync"; }
 

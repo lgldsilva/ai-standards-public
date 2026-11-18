@@ -146,9 +146,9 @@ optional tools and gates configured.
 | pi | `~/.pi/agent/settings.json` | — | `instructions: "@source"` |
 | Cursor | `~/.cursor/rules/ai-standards.mdc` | — | generated `alwaysApply` rule |
 | Skills | roots in the Golden rule | — | **symlink** per skill → `skills/<name>` |
-| Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` · `~/.zcode/agents/` | — | opencode: relative symlink; pi/Claude/ZCode: converted copy (`scripts/opencode-agent-transform.py`). Claude and ZCode get only `devops`, `git-ops`, `librarian`, `security`, `tester` (Claude with a model tier, ZCode always without `model`) |
+| Subagents | `~/.config/opencode/agents/` · `~/.pi/agent/agents/` · `~/.claude/agents/` · `~/.zcode/agents/` · `~/.gemini/config/plugins/ai-standards/agents/` | — | opencode: relative symlink; pi/Claude/ZCode/Antigravity: converted copy (`scripts/opencode-agent-transform.py`). Claude, ZCode and Antigravity get only `devops`, `git-ops`, `librarian`, `security`, `tester` (Claude with a model tier, ZCode/Antigravity without `model`) |
 | Codex subagents | `~/.codex/agents/` | — | copy of `codex-agents/*.toml`, a roster of its own |
-| Bypass guard | Claude, Codex and ZCode (JSON answer), Gemini and Cursor (exit 2), pi (confirm prompt; blocks headless) and OpenCode (deny) | — | `agent-hooks/guard-hook-bypass.py` wired by `sync-agents.sh`; pi and OpenCode reach it through `pi-extensions/guard-hook-bypass/guard-bridge.ts` (`pi-extensions/guard-hook-bypass`, `agent-hooks/opencode-guard` → `~/.config/opencode/plugins/ai-standards-guard`) |
+| Bypass guard | Claude, Codex and ZCode (JSON answer), Gemini and Cursor (exit 2), Antigravity (`force_ask` JSON in plugin `hooks.json`), pi (confirm prompt; blocks headless) and OpenCode (deny) | — | `agent-hooks/guard-hook-bypass.py` wired by `sync-agents.sh`; pi and OpenCode reach it through `pi-extensions/guard-hook-bypass/guard-bridge.ts` (`pi-extensions/guard-hook-bypass`, `agent-hooks/opencode-guard` → `~/.config/opencode/plugins/ai-standards-guard`) |
 | Statusline | Claude, Gemini (native), Antigravity, Copilot, Grok, Kimi, pi, Cursor, Codex (native), Qwen, OpenCode v2 | — | per-harness implementation and data-source docs — [statusline/README.md](~/.config/ai-standards/statusline/README.md) |
 | pi extensions | `~/.pi/agent/extensions/` | — | symlink → `pi-extensions/<name>` |
 | Git hooks | `core.hooksPath → <source>/git-hooks` | idem (Git Bash) | — |
@@ -222,7 +222,7 @@ the remote pulls from Gitea. Prerequisites: repo at `~/.config/ai-standards`, re
 | Cursor | generated `~/.cursor/rules/ai-standards.mdc` (`alwaysApply`) | ✅ |
 | Crush | `context_paths` (best-effort) | ⚠️ |
 | GitHub Copilot CLI | `@import` in `~/.copilot/copilot-instructions.md` | ⚠️ |
-| Antigravity (`agy`) | statusline only; instructions via `~/.gemini/GEMINI.md` | ⚠️ |
+| Antigravity (`agy`) | plugin `~/.gemini/config/plugins/ai-standards/` + `skills.json` + statusline | ✅ |
 | cagent | store-based; no simple instruction file | 📄 manual |
 
 > **Windows:** `bin/sync-agents.ps1` / `bootstrap.ps1` are **partial** — they wire

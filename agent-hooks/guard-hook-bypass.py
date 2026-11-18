@@ -48,13 +48,13 @@ _BASH_RULES: list[tuple[re.Pattern[str], str]] = [
 _ALLOW_SKIP_ENABLE = re.compile(r"\bAI_STANDARDS_ALLOW_SKIP\s*=\s*['\"]?1")
 
 
-# Claude Code/Codex, Gemini CLI and Cursor name their tools differently.
+# Claude Code/Codex, Gemini CLI, Cursor, and Antigravity name their tools differently.
 _SHELL_TOOLS = {"Bash", "run_shell_command", "Shell"}
 _EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "write_file", "replace"}
 
 
 def _edit_texts(tool_input: dict) -> list[str]:
-    texts = [tool_input.get(k, "") for k in ("content", "contents", "new_string")]
+    texts = [tool_input.get(k, "") for k in ("content", "contents", "new_string", "Content", "Replacement")]
     texts += [e.get("new_string", "") for e in tool_input.get("edits", []) or []]
     return [t for t in texts if isinstance(t, str)]
 
@@ -80,6 +80,22 @@ def _patch_edits(patch: str) -> list[tuple[str, str]]:
 
 def check(payload: dict) -> str | None:
     """Return the reason to stop or ask the human, or None to stay out of the way."""
+    tool_call = payload.get("toolCall")
+    if isinstance(tool_call, dict) and "tool_name" not in payload:
+        tool = tool_call.get("name", "")
+        tool_input = tool_call.get("args") or {}
+        if tool == "run_command":
+            command = tool_input.get("CommandLine", "")
+            for pattern, reason in _BASH_RULES:
+                if pattern.search(command):
+                    return reason
+            return None
+        if tool in {"write_file", "edit_file"}:
+            path = str(tool_input.get("Path") or "")
+            if path.endswith("standards.env") and any(_ALLOW_SKIP_ENABLE.search(t) for t in _edit_texts(tool_input)):
+                return "enables AI_STANDARDS_ALLOW_SKIP in standards.env"
+        return None
+
     tool = payload.get("tool_name", "")
     tool_input = payload.get("tool_input") or {}
     if tool in _SHELL_TOOLS:
@@ -114,6 +130,7 @@ def _message(reason: str, deny: bool) -> str:
 
 def main() -> int:
     exit2 = "--exit2" in sys.argv[1:]
+    antigravity = "--antigravity" in sys.argv[1:]
     deny = exit2 or "--deny" in sys.argv[1:]
     try:
         payload = json.load(sys.stdin)
@@ -125,6 +142,9 @@ def main() -> int:
     if reason and exit2:
         print(_message(reason, True), file=sys.stderr)
         return 2
+    if reason and antigravity:
+        json.dump({"decision": "force_ask", "reason": _message(reason, False)}, sys.stdout)
+        return 0
     if reason:
         json.dump(
             {
