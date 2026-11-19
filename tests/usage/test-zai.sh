@@ -111,4 +111,41 @@ else
   pass "resposta success=false deve falhar no jq"
 fi
 
+echo "== credencial inválida: retry é payload-level (Z.AI falha com 200 + success:false) =="
+cat >"$T/http" <<'STUB'
+#!/usr/bin/env bash
+hdr=$(cat); echo x >>"$STUB_COUNT"
+[ "$1" = "https://api.z.ai/api/monitor/usage/quota/limit" ] || exit 22
+if [ "$hdr" = "Authorization: Bearer ${STUB_FAIL_KEY:-}" ]; then
+  printf '{"code":1001,"msg":"Authentication parameter not received in Header, unable to authenticate","success":false}'
+  exit 0
+fi
+[ "$hdr" = "Authorization: Bearer ${STUB_EXPECT:-}" ] || exit 22
+cat "$STUB_BODY"
+STUB
+reset_cache
+iso "$CREDS" AI_USAGE_HARNESS=opencode ZAI_API_KEY="$K_ENV" \
+  STUB_FAIL_KEY="$K_OC" STUB_EXPECT="$K_ENV" "$AIU" refresh zai
+check "auth.json rejeitada no payload → retry usa env e grava ok" \
+  "true" "$(jq -r .ok "$CACHE/zai@opencode.json")"
+check "retry faz 2 chamadas HTTP" 2 "$(calls)"
+check "plano vem da chave válida" "pro" "$(jq -r .plan "$CACHE/zai@opencode.json")"
+
+echo "== credencial inválida única: falha limpa, sem loop infinito =="
+ONLYOC="$T/onlyoc"; mkdir -p "$ONLYOC/.local/share/opencode"
+printf '{"zai":{"type":"api","key":"%s"}}' "$K_OC" >"$ONLYOC/.local/share/opencode/auth.json"
+reset_cache
+iso "$ONLYOC" AI_USAGE_HARNESS=opencode STUB_FAIL_KEY="$K_OC" "$AIU" refresh zai
+check "única chave, payload recusado → erro http gravado" \
+  "false http" "$(jq -r '[.ok, .error] | join(" ")' "$CACHE/zai@opencode.json")"
+check "uma chamada por chave candidata" 1 "$(calls)"
+
+echo "== chave repetida em fontes diferentes: dedupe, 1 chamada =="
+DUP="$T/dup"; mkdir -p "$DUP/.local/share/opencode"
+printf '{"zai":{"type":"api","key":"%s"}}' "$K_ENV" >"$DUP/.local/share/opencode/auth.json"
+reset_cache
+iso "$DUP" AI_USAGE_HARNESS=opencode ZAI_API_KEY="$K_ENV" STUB_EXPECT="$K_ENV" "$AIU" refresh zai
+check "auth.json == env → uma única chamada HTTP" 1 "$(calls)"
+check "cache ok" "true" "$(jq -r .ok "$CACHE/zai@opencode.json")"
+
 exit $FAILED
