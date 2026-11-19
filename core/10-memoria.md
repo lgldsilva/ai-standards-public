@@ -31,4 +31,9 @@ A rule in `_rules/` that restates this repo is a duplicate: delete it rather tha
 - Pass `workspace` + `project` explicitly on every project-scoped call from ZCode (static client)
   and from Claude Code on the Mac: without them the server resolves by `shared_slot`, its last
   active project, and writes land in the wrong project. Names come from `ai-memory list-projects`.
+- Read profile pages (the `profile/…` paths the session-start digest lists) with
+  `memory_read_page` passing `scope: "global"` (or `workspace: "default", project: "_global"`):
+  they live in the reserved `default/_global` scope, not in the active project, and an unscoped
+  read fails with "page not found". The same applies to any path a `memory_query` hit returned
+  with `global=true` — use the `workspace`/`project` the hit carries.
 - Every project lives in `workspace = "default"`; do not create new workspaces.
