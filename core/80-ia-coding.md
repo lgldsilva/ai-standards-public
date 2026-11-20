@@ -15,6 +15,25 @@ Before closing a coding task, the agent MUST:
 > If CI fails on the `new_violations > 0` gate, the agent **failed pre-completion** —
 > should never have pushed without local SonarQube.
 
+## 2a. Plan and delivery gates — every request runs the pedido protocol
+
+Every request — feature, incremental piece, or minimal adjustment — becomes a
+**pedido** before implementation: a plan with ordered priorities, restrictions,
+measurable targets, verification, and done-when
+([ref/pedido.md](~/.config/ai-standards/ref/pedido.md)).
+
+Two gates apply to **every** request, simple or orchestrated:
+
+1. **Plan gate**: the plan is reviewed by a fresh subagent with no session
+   context (only the plan) before the first line of implementation.
+2. **Delivery gate**: each delivery/phase is reviewed by a fresh subagent that
+   receives only the diff, verification outputs, and acceptance criteria.
+
+Both gates run the **blind review loop** until a fresh round returns zero
+critiques ([ref/pedido.md](~/.config/ai-standards/ref/pedido.md) §3). The
+protocol does not replace the checklist in §2 — it runs before and after the
+implementation that §2 closes.
+
 ## 2b. Hook bypass prohibited without user authorization
 
 Mechanics of `AI_STANDARDS_SKIP` (three conditions, human opt-in in `standards.env`):
@@ -37,9 +56,19 @@ An agent that **writes** code cannot be the **only** one to review it. Review
 must be done by another agent (or shift, or human) who has no
 stake in approving it.
 
+**Every request runs the blind review loop** — a fresh subagent with no session
+context reviews the plan before implementation and each delivery before
+advance — and the loop ends only when a fresh round returns **zero critiques**
+([ref/pedido.md](~/.config/ai-standards/ref/pedido.md) §2–3). A **human review
+counts as an independent gate round** and satisfies the gate on its zeroed
+round. Self-review is a declared fallback of last resort — ordered subagent →
+human → self-review — used only when no subagent and no human are available;
+it does not satisfy the gate, so the session reports the review as not
+independently satisfied.
+
 In orchestrated sessions (deepwork), this is mandatory — see
-[ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) rule 2. In simple sessions, if the agent implemented,
-it **explicitly declares** that the review is self-review and what risks that
+[ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) rule 2. In simple sessions, if the agent implemented and no
+subagent and no human were available, it **explicitly declares** that the review is self-review and what risks that
 entails (e.g., "I had no independent review; I recommend human review before merge").
 
 ## 4. Validate E2E before declaring done

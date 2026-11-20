@@ -22,7 +22,7 @@ Acceptance criteria: <measurable list>
 ## Rules
 
 1. **Every phase ends with an E2E smoke test** against the real binary/CLI/HTTP, defined in the spec before implementation.
-2. **Independent diff review** by an agent that did not implement the phase. Advance only on GO, or GO-WITH-FIX with the fixes applied.
+2. **Independent diff review** by an agent that did not implement the phase, run as the blind review loop of [ref/pedido.md](~/.config/ai-standards/ref/pedido.md) §3: a fresh reviewer each round that sees only the diff, verification outputs, and acceptance criteria — never the implementer's reasoning — and the phase advances only when a fresh round returns zero critiques. GO (first round zeroed) and GO-WITH-FIX (fixes applied, then a fresh zeroed round) are the two loop outcomes.
 3. **Honest status**: `✅ tested` also requires rule 2 here; without it, at most `⚡ implemented`.
 4. **Cross-cutting review before merge**: trace one complete flow through every touched package, because each package can be right in isolation and broken together.
 5. **Review decisions become tracking**: every "do X, not Y" from `oracle`/`reviewer` goes in a progress file and is verified before the phase closes.

@@ -33,6 +33,24 @@ The `pre-commit` **blocks** if the remote base branch is ahead of your local bas
 Always work on a branch. `main` only receives via merge/PR with green gates (tests, Sonar, depcheck).
 `init.defaultBranch = main` on all machines.
 
+### 3a. Worktree by default; branch always — even in the repo's own folder
+
+Every request starts in a **new worktree** from an updated base (§1).
+Working directly in the repo's existing folder is the **exception** and requires
+the user to ask for it explicitly in the session. Even in that exception, a
+**dedicated work branch** is mandatory: never work loose on the checkout's
+current branch, and never on `main`.
+
+```bash
+# exception path (user explicitly asked to work in the repo folder itself):
+git checkout -b feature/<slug> origin/main   # updated base; never work loose on main
+```
+
+**Why:** loose work in the repo folder mixes requests in one checkout and
+invites direct-to-`main` commits; the worktree-by-default rule keeps each
+request isolated, and the branch-always rule keeps even the exception gated
+(§3, PR with green gates).
+
 ## 4. Conventional Commits (mandatory)
 Format validated by the `commit-msg` hook:
 
