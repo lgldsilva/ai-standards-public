@@ -66,3 +66,18 @@ Cada proposta: portar o texto da página correspondente no ai-memory
 (`memory_read_page`) **traduzido para inglês** para o arquivo alvo, no estilo
 das regras existentes. Após merge na main, `bin/sync-agents.sh` distribui para
 todos os harnesses/máquinas.
+
+## Nota de status (2026-11-19)
+
+Branch rebased sobre a main pós-#130/#133 ao ser resgatado pela issue #123.
+Estado das propostas na main de 2026-11-19:
+
+- **Nenhuma das 10 regras foi canonicalizada no `core/` até aqui.** R3 já
+  existia em `core/40-engenharia.md` (justificativa obrigatória; o delta é só
+  nomear `#nosec`/gosec). R9 tem sobreposição parcial com `ref/deepwork.md`
+  (independent review por fase); o meta GO/GO-WITH-FIX escalando por tipo de
+  sessão segue em aberto.
+- **Alvo da R9 mudou**: `core/90-deepwork.md` não existe mais; deepwork hoje
+  vive em `ref/deepwork.md` (#130 cortou o contexto sempre carregado).
+- Os itens "Já consolidado somente no ai-memory" e o backlog da revisão
+  permanecem como registro histórico do levantamento de 2026-10.
