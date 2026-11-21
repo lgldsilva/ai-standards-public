@@ -17,7 +17,9 @@ size="$(wc -c < "$AIS_HOME/AGENTS.md")"
   || fail "AGENTS.md tem $size bytes (limite $MAX_AGENTS_BYTES): regra detalhada vai para core/ ou ref/"
 
 # 2. Rules that must be in context without opening core/.
-for rule in 'Conventional Commits' 'no-verify' 'Gitea issue' 'regression test' '📐' 'NOSONAR'; do
+# (forge-neutral: the issue rule is worded generically in AGENTS.md — 'one issue
+# on that repo's forge' — so adopters of any forge carry the same rule.)
+for rule in 'Conventional Commits' 'no-verify' 'issue on that repo' 'regression test' '📐' 'NOSONAR'; do
   grep -qF "$rule" "$AIS_HOME/AGENTS.md" || fail "AGENTS.md perdeu a regra: $rule"
 done
 

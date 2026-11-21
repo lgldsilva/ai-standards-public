@@ -38,15 +38,18 @@ Runs before `/speckit.tasks`. Advisory.
 
 The task list is a plan, and per
 [core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §6 plans that
-**outlive the session** live as **issues in Gitea**, not only in local files (a
+**outlive the session** live as **issues on the project forge**, not only in local files (a
 plan fully delivered in the same session is exempt). If the feature spans
 sessions, confirm (or create) one issue in the project's repository, body in
 markdown, linking the spec path.
 
 ```bash
-GT=$(printf "host=git.example.com\nprotocol=https\n" \
+# Forge-host example (adjust to your instance; the gitea-pr skill resolves
+# credentials the same way via git credential fill):
+FORGE_HOST=<your-gitea-host>
+GT=$(printf "host=$FORGE_HOST\nprotocol=https\n" \
      | git credential fill | sed -n 's/^password=//p')
-curl -s -X POST "https://git.example.com/api/v1/repos/owner/<REPO>/issues" \
+curl -s -X POST "https://$FORGE_HOST/api/v1/repos/<owner>/<REPO>/issues" \
   -H "Authorization: token $GT" -H "Content-Type: application/json" \
   -d "$PAYLOAD"
 ```

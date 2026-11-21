@@ -10,7 +10,8 @@ options are resolved by priority order, not by questions.
 **Scope.** A "request" is a user instruction that changes artifacts (code, docs,
 config, infrastructure). Requests that are purely read-only — questions, one-off
 analysis, exploration with no pending work — skip the plan and the gates; if the
-analysis produces pending work, that work becomes a request (and a Gitea issue,
+analysis produces pending work, that work becomes a request (and a tracked
+issue on the project's forge,
 [core/80-ia-coding.md §6](~/.config/ai-standards/core/80-ia-coding.md)).
 Subagent tasks dispatched under a parent request inherit the parent's pedido and
 do not open their own.

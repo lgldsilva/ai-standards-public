@@ -168,7 +168,7 @@ SDD adds phases; it removes no gate. Mapping:
 |---|---|
 | `/speckit.specify` | Behavior, not implementation — same contract as the "behavior spec" in [ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) |
 | `/speckit.plan` | Query **ai-memory** (and search the code) before proposing architecture ([10-memoria.md](~/.config/ai-standards/core/10-memoria.md)). A spec-driven plan **is** the pedido plan (§1 of [ref/pedido.md](~/.config/ai-standards/ref/pedido.md)): it must carry the same 8 sections; the plan gate reviews it as usual |
-| `/speckit.tasks` | The task list is a plan → **open a Gitea issue** when the work outlives the session ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §6); a plan fully delivered in the same session is exempt |
+| `/speckit.tasks` | The task list is a plan → **open a forge issue** when the work outlives the session ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §6); a plan fully delivered in the same session is exempt |
 | `/speckit.implement` | Pre-completion checklist (§80.2) + **whoever implements does not review** (§80.3) |
 | `/speckit.analyze` / `/speckit.converge` | Do **not** replace the E2E smoke test (§80.4) nor the blind review loop of the delivery gate ([ref/pedido.md](~/.config/ai-standards/ref/pedido.md) §3, [ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) rule 2) |
 
