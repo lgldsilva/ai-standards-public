@@ -55,16 +55,27 @@ API=https://git.example.com/api/v1/repos/owner/<REPO>
 
 ### macOS git auth gotcha
 
-`fatal: failed to store: -25308` is keychain noise — push may still work if the remote URL embeds the token once:
+`fatal: failed to store: -25308` is keychain noise. Preferred fix: use a
+**one-shot inline credential helper**, never a token in the remote URL (an
+interruption between set-url and scrub leaves the token in `.git/config` and
+in shell history). `GT` is the token resolved in section 1:
 
 ```bash
-git remote set-url origin "https://owner:${GT}@git.example.com/owner/<REPO>.git"
-git push -u origin <branch>
-# scrub token from remote after:
-git remote set-url origin "https://git.example.com/owner/<REPO>.git"
+# Token reaches git through a credential helper on THIS push only; the remote
+# URL stays clean. No env var bypasses hooks — this is auth, not a gate skip.
+# The helper supplies BOTH username and password, so git never prompts.
+# export GT so the helper's child shell can see the value from section 1.
+export GT
+git \
+  -c credential.helper= \
+  -c credential.helper='!f() { echo "username=owner"; echo "password=$GT"; }; f' \
+  push -u origin <branch>
 ```
 
-Do **not** leave the token in `git remote -v` long-term.
+If a push absolutely requires embedding the token in the remote URL (some
+sandboxed CI runners), do it in a single `set -e` command that scrubs in the
+same shell, and verify with `git remote -v` afterwards. Never leave the token
+in `git remote -v` long-term.
 
 ---
 

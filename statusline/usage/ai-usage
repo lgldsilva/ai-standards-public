@@ -142,7 +142,22 @@ eval_with_refresh() { # id  (usage_set_key já feito)
   if [ -s "$USAGE_CACHE_FILE" ]; then usage_eval <"$USAGE_CACHE_FILE"; else USAGE_STALE=1; fi
   if [ "$USAGE_STALE" = 1 ] && ! usage_lock_fresh "$USAGE_KEY"; then
     usage_spawn_refresh "$USAGE_KEY" "$1"
-    if [ "$USAGE_REFRESHED" = 1 ] && [ -s "$USAGE_CACHE_FILE" ]; then usage_eval <"$USAGE_CACHE_FILE"; fi
+    if [ "$USAGE_REFRESHED" = 1 ] && [ -s "$USAGE_CACHE_FILE" ]; then
+      usage_eval <"$USAGE_CACHE_FILE"
+    else
+      # GLM-3 fix: este processo PERDEU o lock para um segment concorrente.
+      # O vencedor está escrevendo o cache agora; em vez de sair com o render
+      # velho (janela que fazia o teste de concorrência contar 2 fetches),
+      # espera curta e re-checa: cache fresco → usa; senão mantém o render.
+      local waited=0
+      while [ $waited -lt 50 ]; do
+        sleep 0.1; waited=$((waited + 1))
+        if [ -s "$USAGE_CACHE_FILE" ] && ! [ -d "$(usage_lock_dir "$USAGE_KEY")" ]; then
+          usage_eval <"$USAGE_CACHE_FILE"
+          [ "$USAGE_STALE" != 1 ] && break
+        fi
+      done
+    fi
   fi
   return 0
 }

@@ -8,7 +8,7 @@
 #   SONAR_TOKEN=sqa_xxx          Ativa Sonar preview
 #   SONAR_ADMIN_TOKEN=sqa_xxx    Token com permissão admin p/ apagar o projeto
 #                                preview ao final (token de análise NÃO apaga)
-#   COVERAGE_MIN=70               Threshold mínimo de cobertura (default: 70)
+#   COVERAGE_MIN=90               Threshold mínimo de cobertura (default: 90; norm: core/50)
 #   COVERAGE_PKGS="./..."         Pacotes de teste Go (default: ./internal/... ./pkg/...)
 #   COVERAGE_EXCLUDE="..."        Exclusões do coverage (Go: regex paths)
 #   SONAR_EXCLUSIONS="..."        Exclusões do Sonar
@@ -20,9 +20,12 @@ set -uo pipefail
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; GRAY='\033[0;90m'; NC='\033[0m'
 FAIL=0
-COVERAGE_MIN="${COVERAGE_MIN:-70}"
+COVERAGE_MIN="${COVERAGE_MIN:-90}"
 
 step() {
+  # Gate runner: captures rc and flips FAIL=1 (the final exit aggregates it) —
+  # deliberately called UNGUARDED from the stack cases (no `set -e` here, so a
+  # failing gate must not abort the remaining steps; the FAIL flag is the gate).
   local label="$1"; shift
   printf "  %-30s" "$label"
   # Log único por run, em APPEND com cabeçalho por passo (antes cada step
@@ -103,9 +106,24 @@ case "$STACK" in
     ;;
 
   node)
-    step "Lint"            npx eslint . --quiet 2>/dev/null || npx tsc --noEmit 2>/dev/null || echo "  lint: SKIPPED"
-    step "Tests"           npm test --silent -- --coverage 2>/dev/null || npm test 2>/dev/null || echo "  tests: SKIPPED (sem script de teste)"
-    step "Build"           npm run build 2>/dev/null || echo "  build: SKIPPED"
+    # GLM-4 fix: each gate fails EXPLICITLY — no chained fallback that turns a
+    # failing lint/test/build into "SKIPPED". Missing-tool is detected first and
+    # only that is SKIPPED; a present tool that fails fails the gate.
+    if [ -x node_modules/.bin/eslint ] || command -v eslint >/dev/null 2>&1; then
+      step "Lint"            npx eslint . --quiet
+    else
+      echo "  lint: SKIPPED (eslint not installed)"
+    fi
+    if [ -f package.json ] && node -e 'const p=require("./package.json"); process.exit(p.scripts && p.scripts.test ? 0 : 1)' 2>/dev/null; then
+      step "Tests"           npm test --silent
+    else
+      echo "  tests: SKIPPED (no test script)"
+    fi
+    if [ -f package.json ] && node -e 'const p=require("./package.json"); process.exit(p.scripts && p.scripts.build ? 0 : 1)' 2>/dev/null; then
+      step "Build"           npm run build
+    else
+      echo "  build: SKIPPED (no build script)"
+    fi
     ;;
 
   rust)
@@ -122,14 +140,28 @@ case "$STACK" in
     ;;
 
   cmake)
-    step "Configure"       cmake -B build 2>/dev/null || cmake . 2>/dev/null || echo "  cmake: SKIPPED"
-    step "Build"           cmake --build build 2>/dev/null || make -C build 2>/dev/null || echo "  build: SKIPPED"
-    step "Tests"           ctest --test-dir build 2>/dev/null || echo "  tests: SKIPPED"
+    if command -v cmake >/dev/null 2>&1; then
+      step "Configure"       cmake -B build
+      step "Build"           cmake --build build
+      step "Tests"           ctest --test-dir build
+    else
+      echo "  cmake: SKIPPED (cmake not installed)"
+    fi
     ;;
 
   python)
-    step "Lint"            pip install -q flake8 2>/dev/null && flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics 2>/dev/null || echo "  lint: SKIPPED"
-    step "Tests"           python -m pytest 2>/dev/null || python -m unittest discover 2>/dev/null || echo "  tests: SKIPPED"
+    if python -c "import flake8" 2>/dev/null; then
+      step "Lint"            python -m flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+    else
+      echo "  lint: SKIPPED (flake8 not installed)"
+    fi
+    if command -v pytest >/dev/null 2>&1 || python -c "import pytest" 2>/dev/null; then
+      step "Tests"           python -m pytest
+    elif python -c "import unittest" 2>/dev/null && find . -name 'test*.py' | grep -q .; then
+      step "Tests"           python -m unittest discover
+    else
+      echo "  tests: SKIPPED (no pytest or tests)"
+    fi
     ;;
 esac
 
@@ -143,19 +175,20 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
   SONAR_URL="${SONAR_URL:-https://sonar.example.com}"
   SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-}"
 
+  # Token via env (SONAR_TOKEN) — NEVER via argv (ps would leak it).
+  export SONAR_TOKEN
   sonar-scanner \
     -Dsonar.host.url="$SONAR_URL" \
-    -Dsonar.token="$SONAR_TOKEN" \
     -Dsonar.projectKey="$PROJECT_KEY" \
     -Dsonar.projectName="${REPO}-preview" \
     -Dsonar.sources=. \
     -Dsonar.exclusions='**/*_test.go,**/node_modules/**,**/vendor/**' \
-    -Dsonar.go.coverage.reportPaths=/tmp/validate-cov.out 2>/dev/null \
+    -Dsonar.go.coverage.reportPaths=/tmp/validate-cov.out \
     -Dsonar.tests=. \
     -Dsonar.test.inclusions='**/*_test.go,**/*_test.ts,**/*Test.java,**/*_test.py' \
     -Dsonar.coverage.exclusions="$SONAR_EXCLUSIONS" \
     -Dsonar.scm.disabled=true \
-    -Dsonar.qualitygate.wait=true &>/tmp/validate-sonar.log
+    -Dsonar.qualitygate.wait=true > /tmp/validate-sonar.log 2>&1
 
   if grep -q "QUALITY GATE STATUS: PASSED" /tmp/validate-sonar.log; then
     echo -e "  SonarQube gate              ${GREEN}✓ PASSED${NC}"

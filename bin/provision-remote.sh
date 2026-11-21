@@ -75,8 +75,13 @@ provision_gitops() {
   [ -n "$user" ] && [ -n "$pass" ] || { echo "no credential for $HOST on this machine"; exit 1; }
 
   echo "→ creating read-only deploy token '$TOKEN_NAME' (recreates if exists)"
-  curl -s -u "$user:$pass" -X DELETE "https://$HOST/api/v1/users/$user/tokens/$TOKEN_NAME" >/dev/null 2>&1 || true
-  resp=$(curl -s -w '\n%{http_code}' -u "$user:$pass" -H 'Content-Type: application/json' \
+  # Basic auth via stdin (-K - curl-config, NEVER argv — ps leak on the local
+  # machine). curl -K - parses CONFIG syntax: user = "user:pass"; netrc syntax
+  # (machine/login/password) only works with --netrc-file (validated via strace
+  # + local capture, OSS review lane 3).
+  mkcurlauth() { printf 'user = "%s:%s"\n' "$(printf '%s' "$user" | sed 's/["\\]/\\&/g')" "$(printf '%s' "$pass" | sed 's/["\\]/\\&/g')"; }
+  mkcurlauth | curl -s -K - -X DELETE "https://$HOST/api/v1/users/$user/tokens/$TOKEN_NAME" >/dev/null 2>&1 || true
+  resp=$(mkcurlauth | curl -s -w '\n%{http_code}' -K - -H 'Content-Type: application/json' \
     -X POST "https://$HOST/api/v1/users/$user/tokens" \
     -d "{\"name\":\"$TOKEN_NAME\",\"scopes\":[\"read:repository\"]}")
   code=$(printf '%s' "$resp" | tail -1); body=$(printf '%s' "$resp" | sed '$d')
@@ -88,7 +93,17 @@ provision_gitops() {
   printf 'protocol=https\nhost=%s\nusername=%s\npassword=%s\n\n' "$HOST" "$user" "$tok" | \
     ssh "$REMOTE" "
       set -e
-      git config --global credential.helper store
+      # Per-host secret store, SCOPED to the provisioned host (a global
+      # credential.helper would change credential behavior for every host on
+      # that machine). libsecret only when its helper binary exists (the
+      # config write alone would succeed with a missing helper and break
+      # every push); otherwise an in-memory cache with 1h timeout. Never
+      # plaintext.
+      if command -v git-credential-libsecret >/dev/null 2>&1; then
+        git config --global credential.https://$HOST.helper libsecret
+      else
+        git config --global credential.https://$HOST.helper 'cache --timeout 3600'
+      fi
       git credential approve
       cd \"\$HOME/$REPO_PATH\"
       GIT_TERMINAL_PROMPT=0 git fetch --quiet origin

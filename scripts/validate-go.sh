@@ -10,7 +10,7 @@
 #   SONAR_TOKEN=sqa_xxx       Ativa Sonar preview
 #   SONAR_ADMIN_TOKEN=squ_xxx Token de usuário admin para apagar o projeto efêmero
 #   COVERAGE_PKGS="./..."     Pacotes para testar (default: ./internal/...)
-#   COVERAGE_MIN=70           Threshold mínimo de cobertura (default: 70)
+#   COVERAGE_MIN=90           Threshold mínimo de cobertura (default: 90; norm: core/50)
 #   SONAR_EXCLUSIONS="..."    Exclusões do Sonar (default: cmd/**,...)
 #   GOLANGCI_LINT_VERSION=v2.15.0  Pin do golangci-lint (precisa ler o export data do Go local)
 #   GOVULNCHECK_VERSION=v1.9.0     Pin do govulncheck
@@ -26,7 +26,7 @@ fi
 RED='\033[0;31m'; GREEN='\033[0;32m'; GRAY='\033[0;90m'; NC='\033[0m'
 FAIL=0
 COVERAGE_PKGS="${COVERAGE_PKGS:-./internal/...}"
-COVERAGE_MIN="${COVERAGE_MIN:-70}"
+COVERAGE_MIN="${COVERAGE_MIN:-90}"
 GOLANGCI_LINT_VERSION="${GOLANGCI_LINT_VERSION:-v2.15.0}"
 GOVULNCHECK_VERSION="${GOVULNCHECK_VERSION:-v1.9.0}"
 LOG="${VALIDATE_GO_LOG:-${TMPDIR:-/tmp}/validade-validate.log}"
@@ -94,9 +94,10 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
   SONAR_URL="${SONAR_URL:-https://sonar.example.com}"
   SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-cmd/**,internal/platform/**,internal/updater/**}"
 
+  # Token via env — NEVER via argv (ps would leak it).
+  export SONAR_TOKEN
   sonar-scanner \
     -Dsonar.host.url="$SONAR_URL" \
-    -Dsonar.token="$SONAR_TOKEN" \
     -Dsonar.projectKey="$PROJECT_KEY" \
     -Dsonar.projectName="${REPO}-preview" \
     -Dsonar.sources=. \
@@ -106,7 +107,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
     -Dsonar.test.inclusions='**/*_test.go' \
     -Dsonar.coverage.exclusions="$SONAR_EXCLUSIONS" \
     -Dsonar.scm.disabled=true \
-    -Dsonar.qualitygate.wait=true &>/tmp/validade-sonar.log
+    -Dsonar.qualitygate.wait=true > /tmp/validade-sonar.log 2>&1
 
   if grep -q "QUALITY GATE STATUS: PASSED" /tmp/validade-sonar.log; then
     echo -e "  SonarQube gate              ${GREEN}✓ PASSED${NC}"
@@ -118,9 +119,10 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
 
   # Deleting needs Administer on the project: a GLOBAL_ANALYSIS token cannot.
   # SONAR_ADMIN_TOKEN (user token of an admin) does the cleanup when set.
+  # Header via stdin (@-) — never on the command line (argv leak).
   auth_header="Authorization: Bearer ${SONAR_ADMIN_TOKEN:-$SONAR_TOKEN}"
-  code=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' -X POST "$SONAR_URL/api/projects/delete" \
-    -H "$auth_header" -d "project=$PROJECT_KEY" || true)
+  code=$(printf '%s' "$auth_header" | curl -s --max-time 30 -o /dev/null -w '%{http_code}' -X POST "$SONAR_URL/api/projects/delete" \
+    -H @- -d "project=$PROJECT_KEY" || true)
   if [ "$code" != "204" ]; then
     echo -e "  ${RED}⚠ ephemeral project $PROJECT_KEY left on Sonar (delete HTTP $code; set SONAR_ADMIN_TOKEN)${NC}"
   fi

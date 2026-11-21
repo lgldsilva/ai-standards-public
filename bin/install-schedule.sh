@@ -58,7 +58,11 @@ install_launchd() {
     echo "launchd schedule removed."; return 0
   fi
   mkdir -p "$HOME/Library/LaunchAgents"
-  local sched
+  local sched ais_esc log_esc
+  # GPT-8 fix: XML-escape interpolated paths (a '&' or '<' in $AIS_HOME/$LOG
+  # would produce an invalid plist).
+  ais_esc="$(printf '%s' "$AIS_HOME" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
+  log_esc="$(printf '%s' "$LOG" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
   if [ "$KIND" = "interval" ]; then
     sched="  <key>StartInterval</key><integer>$SECS</integer>"
   else
@@ -72,10 +76,10 @@ install_launchd() {
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>/bin/bash</string><string>$AIS_HOME/bin/update.sh</string></array>
+  <array><string>/bin/bash</string><string>$ais_esc/bin/update.sh</string></array>
 $sched
-  <key>StandardOutPath</key><string>$LOG</string>
-  <key>StandardErrorPath</key><string>$LOG</string>
+  <key>StandardOutPath</key><string>$log_esc</string>
+  <key>StandardErrorPath</key><string>$log_esc</string>
 </dict></plist>
 PLIST
   launchctl unload "$plist" 2>/dev/null || true
@@ -92,7 +96,10 @@ remove_cron() {
 install_cron() {
   command -v crontab >/dev/null 2>&1 || { echo "crontab unavailable — schedule $AIS_HOME/bin/update.sh manually."; return 0; }
   if [ "$KIND" = "off" ]; then remove_cron; echo "cron schedule removed."; return 0; fi
-  { cron_lines | grep -vF "$TAG" || true; echo "$CRON $AIS_HOME/bin/update.sh >> $LOG 2>&1 $TAG"; } | crontab -
+  # GPT-8 fix: single-quote the path so spaces survive the cron field split.
+  local esc_log="$(printf "%s" "$LOG" | sed "s/'/'\\\\''/g")"
+  local esc_ais="$(printf "%s" "$AIS_HOME" | sed "s/'/'\\\\''/g")"
+  { cron_lines | grep -vF "$TAG" || true; echo "$CRON '$esc_ais/bin/update.sh' >> '$esc_log' 2>&1 $TAG"; } | crontab -
   echo "✓ scheduled via cron: update.sh $DESC"
 }
 
@@ -115,8 +122,15 @@ install_systemd() {
     echo "systemd timer removed."; return 0
   fi
   mkdir -p "$SYSTEMD_DIR" "$(dirname "$LOG")"
+  # GPT-8 fix: systemd unit paths must be escaped (spaces → \x20, '%' → \x25,
+  # '\' → '\\' first, so a literal backslash is not read as an escape introducer).
+  # sed emits ONE backslash: 's/ /\\x20/g' in the shell → \x20 in the output.
+  # Backslash rule: single-quoted BRE 's/\\/\\\\/g' = match ONE literal backslash,
+  # replace with TWO (verified against a lone-\ input).
+  sysd_esc() { printf "%s" "$1" | sed -e 's/\\/\\\\/g' -e 's/ /\\x20/g' -e 's/%/\\x25/g'; }
+  local ais_sysd="$(sysd_esc "$AIS_HOME")" log_sysd="$(sysd_esc "$LOG")"
   printf '[Unit]\nDescription=ai-standards update (git pull or ai-auth setup --update)\n\n[Service]\nType=oneshot\nExecStart=/bin/bash %s/bin/update.sh\nStandardOutput=append:%s\nStandardError=append:%s\n' \
-    "$AIS_HOME" "$LOG" "$LOG" >"$SYSTEMD_DIR/$UNIT.service"
+    "$ais_sysd" "$log_sysd" "$log_sysd" >"$SYSTEMD_DIR/$UNIT.service"
   { printf '[Unit]\nDescription=ai-standards update, %s\n\n[Timer]\n' "$DESC"; timer_spec; printf '\n[Install]\nWantedBy=timers.target\n'; } \
     >"$SYSTEMD_DIR/$UNIT.timer"
   systemctl --user daemon-reload && systemctl --user enable --now "$UNIT.timer" >/dev/null

@@ -54,10 +54,69 @@ sched off >/dev/null
 [ ! -e "$U/ai-standards-update.timer" ] && grep -q "disable --now" "$T/log/systemctl" || fail "off did not remove the timer"
 pass "--if-missing não mexe; intervalo, semanal e off"
 
+# ── 1b/1c. escaping: REAL script output with a spaced, %-bearing, XML-hostile
+# AIS_HOME (exercises install_systemd, install_cron and install_launchd for
+# their actual purpose — a mirror-assert of the sed recipe would pass even if
+# the script stopped escaping). sched() runs in a fake HOME with stubbed
+# systemctl/crontab/launchctl, so nothing real is scheduled.
+# ALSO: a fixture with a LONE backslash pins the '\' → '\\' rule of sysd_esc
+# (one backslash in → two out; undoubled, systemd would read it as an escape
+# introducer). Exercised through the REAL script output: the systemd service
+# for an AIS_HOME containing a lone backslash must carry the doubled form.
+BSLASH="$T/back\\\\slash dir"; mkdir -p "$BSLASH/bin" "$BSLASH/log" "$T/home2"
+bs_out=$(NO_SYSTEMD=1 env -u XDG_CONFIG_HOME HOME="$T/home2" PATH="$FB:/usr/bin:/bin" T_LOG="$T/log" \
+  AIS_SCHEDULE_OS=Linux AI_STANDARDS_HOME="$BSLASH" bash "$AIS_HOME/bin/install-schedule.sh" daily 2>&1) \
+  || fail "backslash-AIS cron schedule: $bs_out"
+bs_out2=$(env -u XDG_CONFIG_HOME HOME="$T/home2" PATH="$FB:/usr/bin:/bin" T_LOG="$T/log" \
+  AIS_SCHEDULE_OS=Linux AI_STANDARDS_HOME="$BSLASH" bash "$AIS_HOME/bin/install-schedule.sh" daily 2>&1) \
+  || fail "backslash-AIS systemd schedule: $bs_out2"
+bs_svc=$(find "$T/home2/.config/systemd/user" -name 'ai-standards-update.service' -exec grep ExecStart {} + 2>/dev/null | head -1)
+case "$bs_svc" in
+  *"\\\\\\\\slash"*) pass "sysd_esc via real script: lone backslash doubled" ;;
+  *) fail "sysd_esc via real script: backslash not doubled: $bs_svc" ;;
+esac
+SPACED="$T/spaced dir%50&more<here>"; mkdir -p "$SPACED/bin" "$SPACED/log"
+# cron path: force the cron fallback via NO_SYSTEMD (stub systemctl exits 1)
+# Re-run with AI_STANDARDS_HOME pointing at the spaced dir via an env wrapper
+# around sched's own env (sched passes the environment through).
+# The spaced path test needs install-schedule.sh to see the spaced AIS_HOME;
+# sched() uses the real AIS_HOME, so run the script directly with stubs on PATH:
+sp_run() { env -u XDG_CONFIG_HOME HOME="$T/home" PATH="$FB:/usr/bin:/bin" T_LOG="$T/log" \
+  AIS_SCHEDULE_OS="${SP_OS:-Linux}" AI_STANDARDS_HOME="$SPACED" bash "$AIS_HOME/bin/install-schedule.sh" "$@" 2>&1; }
+# Fixture path contains space AND % AND & AND <, so a correct implementation
+# must escape at least space+percent (systemd: x20/x25) and the XML entities
+# & and < (launchd). A raw > is legal XML text, deliberately unchecked.
+sp_out=$(NO_SYSTEMD=1 sp_run daily) || fail "spaced-AIS cron schedule: $sp_out"
+sp_cron=$(cat "$T/log/crontab" 2>/dev/null | tail -1)
+case "$sp_cron" in
+  *"'$SPACED/bin/update.sh'"*) pass "cron: spaced+special path single-quoted verbatim" ;;
+  *) fail "cron spaced path wrong: $sp_cron" ;;
+esac
+# systemd path: stub systemctl accepts (no NO_SYSTEMD) → install_systemd runs
+sp_svc_out=$(sp_run daily) || fail "spaced-AIS systemd schedule: $sp_svc_out"
+sp_svc=$(find "$T/home" -name 'ai-standards-update.service' -exec cat {} + 2>/dev/null | head -8)
+case "$sp_svc" in
+  *"$SPACED"*) fail "systemd service leaked raw spaced/special path: $sp_svc" ;;
+  *x20*x25*|*x25*x20*) pass "systemd service: BOTH space (x20) and percent (x25) escaped" ;;
+  *) fail "systemd service: partial or missing escaping (need x20 AND x25): $sp_svc" ;;
+esac
+# launchd path: plist with XML-hostile chars → entities escaped, no raw & < >
+lp_out=$(SP_OS=Darwin sp_run daily) || fail "spaced-AIS launchd schedule: $lp_out"
+sp_plist=$(find "$T/home/Library/LaunchAgents" -name '*.plist' -exec cat {} + 2>/dev/null | head -20)
+amp_ok=0; lt_ok=0
+case "$sp_plist" in *"&amp;"*) amp_ok=1 ;; esac
+case "$sp_plist" in *"&lt;"*) lt_ok=1 ;; esac
+if [ "$amp_ok" = 1 ] && [ "$lt_ok" = 1 ]; then
+  pass "launchd plist: ALL XML entities escaped (&amp; and &lt;)"
+else
+  fail "launchd plist: partial or missing entity escaping (amp=$amp_ok lt=$lt_ok): $sp_plist"
+fi
+
 # ── 2. cron fallback ─────────────────────────────────────────────────────────
 fresh
 out=$(NO_SYSTEMD=1 sched daily) || fail "cron: $out"
-grep -q "via cron" <<<"$out" && grep -q "0 3 \* \* \* $AIS_HOME/bin/update.sh" "$T/log/crontab" || fail "cron line: $out"
+# Implementation single-quotes the path (spaces survive as-is in the cron line).
+grep -q "via cron" <<<"$out" && grep -qF "'"$AIS_HOME"/bin/update.sh'" "$T/log/crontab" || fail "cron line: $out"
 out=$(NO_SYSTEMD=1 sched --if-missing hourly)
 grep -q "already scheduled" <<<"$out" && grep -q "^0 3 " "$T/log/crontab" || fail "--if-missing changed cron: $out"
 NO_SYSTEMD=1 sched off >/dev/null
@@ -79,7 +138,9 @@ A="$T/ais"; mkdir -p "$A/bin" "$T/home2/.local/bin"
 cp "$AIS_HOME/bin/update.sh" "$A/bin/"
 printf '#!/bin/sh\necho synced >>"%s"\n' "$T/log/sync" >"$A/bin/sync-agents.sh"; chmod 755 "$A/bin/sync-agents.sh"
 upd() { env HOME="$T/home2" PATH="/usr/bin:/bin" AI_STANDARDS_HOME="$A" bash "$A/bin/update.sh" 2>&1; }
-out=$(upd) || fail "update without git/ai-auth: $out"
+# GPT-7 fix: no-source path reports failure via exit code AND still resyncs.
+out=$(upd); rc=$?
+[ "$rc" -ne 0 ] || fail "update without git/ai-auth must exit non-zero: $out"
 grep -q "nothing to update from" <<<"$out" && grep -q synced "$T/log/sync" || fail "no-source path: $out"
 printf '#!/bin/sh\necho "$*" >>"%s"\n' "$T/log/ai-auth" >"$T/home2/.local/bin/ai-auth"; chmod 755 "$T/home2/.local/bin/ai-auth"
 out=$(upd) || fail "update via relay: $out"

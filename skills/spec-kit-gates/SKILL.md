@@ -37,9 +37,11 @@ is genuinely new. If step 1 contradicts the spec, say so **before** planning.
 Runs before `/speckit.tasks`. Advisory.
 
 The task list is a plan, and per
-[core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §6 plans live
-as **issues in Gitea**, not only in local files. Confirm (or create) one issue for
-this feature in the project's repository, body in markdown, linking the spec path.
+[core/80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §6 plans that
+**outlive the session** live as **issues in Gitea**, not only in local files (a
+plan fully delivered in the same session is exempt). If the feature spans
+sessions, confirm (or create) one issue in the project's repository, body in
+markdown, linking the spec path.
 
 ```bash
 GT=$(printf "host=git.example.com\nprotocol=https\n" \
@@ -74,7 +76,7 @@ Then check, and state the result plainly:
 |---|---|
 | Every bug in scope has a **failing** test first | [50-testes.md](~/.config/ai-standards/core/50-testes.md) — no red, no proof |
 | `plan.md` describes behavior, not line-by-line code | [ref/deepwork.md](~/.config/ai-standards/ref/deepwork.md) |
-| Review will come from someone who did not implement | §80.3 — otherwise declare the self-review and its risk |
+| Review will come from someone who did not implement | §80.3 + pedido protocol ([ref/pedido.md](~/.config/ai-standards/ref/pedido.md)) — fresh subagent, then human, self-review only as declared last resort |
 | Coverage floor ≥ 90% is achievable for the touched packages | [50-testes.md](~/.config/ai-standards/core/50-testes.md) |
 
 If a gate fails: **fix the cause or stop and ask**. Never set

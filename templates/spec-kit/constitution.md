@@ -50,12 +50,13 @@ changed files**. Zero new bugs and vulnerabilities; zero high-severity CVEs
 
 ### V. Honest status
 
-Three levels, used verbatim in `tasks.md`, PR bodies and progress files:
+Three levels, used verbatim in `tasks.md`, PR bodies and progress files.
+Canonical definition lives in [core/80-ia-coding.md §5](~/.config/ai-standards/core/80-ia-coding.md); this table restates it:
 
 | Status | Criterion |
 |---|---|
-| ✅ tested | Works E2E **and** passed independent review |
-| ⚡ implemented | Compiles and has unit tests, but no E2E smoke test or review |
+| ✅ tested | Works E2E, has a regression test, **and** passed the delivery gate (fresh zeroed review round — [ref/pedido.md](~/.config/ai-standards/ref/pedido.md) §3) |
+| ⚡ implemented | Compiles, no E2E smoke or gate — the ceiling when a gate is unresolved (details canonical in core/80 §5) |
 | 📐 sketch | Stub, no-op, deferred, skeleton |
 
 "Compiles" ≠ "works". A unit test passing ≠ the feature delivering value.

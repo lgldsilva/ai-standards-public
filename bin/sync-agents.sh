@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # sync-agents.sh — propagates the single source (ai-standards) to each agent present.
 # Idempotent. Only touches what exists. macOS + Linux (+ Git Bash/WSL).
+# File-size exception: docs/adr/0001-file-size-limits-sync-agents.md.
 #   --check     only reports drift (exit 1 if anything outdated); does not change anything
 #   --dry-run   shows what would change, without writing
 
@@ -75,7 +76,7 @@ upsert_block() {
   case "$MODE" in
     check) chg "$file needs sync"; return 0 ;;
     dry)   chg "$file (dry-run): would update ai-standards block"; return 0 ;;
-    apply) printf '%s\n' "$tmp" > "$file"; chg "$file updated"; return 0 ;;
+    apply) printf '%s\n' "$tmp" > "$file" || { echo "${c_y}FAILED:${c_r} cannot write $file (read-only? wrong type?)" >&2; FAILED=$((FAILED+1)); return 0; }; chg "$file updated"; return 0 ;;
   esac
 }
 
@@ -94,7 +95,7 @@ deploy_script() {
     dry)   chg "$label (dry-run): would copy statusline → $dest"; return 0 ;;
     apply)
       [ -f "$dest" ] && cp "$dest" "$dest.ais-bak"
-      cp "$src" "$dest" && chmod +x "$dest" && chg "$label atualizada"
+      cp "$src" "$dest" && chmod +x "$dest" && chg "$label atualizada" || { echo "${c_y}FAILED:${c_r} cannot deploy $label → $dest" >&2; FAILED=$((FAILED+1)); }
       return 0 ;;
   esac
 }
@@ -130,7 +131,7 @@ ensure_symlink() {
         mv "$dest" "$bak"
         chg "$label: backed up previous → $bak"
       fi
-      ln -sfn "$src" "$dest" && chg "$label → $src"
+      ln -sfn "$src" "$dest" && chg "$label → $src" || { echo "${c_y}FAILED:${c_r} cannot symlink $label → $dest" >&2; FAILED=$((FAILED+1)); }
       return 0 ;;
   esac
 }
@@ -152,7 +153,8 @@ deploy_generated() {
     dry)   chg "$label (dry-run): would write generated content"; return 0 ;;
     apply)
       [ -f "$dest" ] && cp "$dest" "$dest.ais-bak"
-      printf '%s\n' "$content" > "$dest" && chg "$label regenerated"; return 0 ;;
+      printf '%s\n' "$content" > "$dest" && chg "$label regenerated" || { echo "${c_y}FAILED:${c_r} cannot write $label → $dest" >&2; FAILED=$((FAILED+1)); }
+      return 0 ;;
   esac
 }
 

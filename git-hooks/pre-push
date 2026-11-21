@@ -6,6 +6,7 @@ set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
 . "$DIR/_lib.sh"
+ais_zero_bypass_env
 ais_load_env
 
 ais_handle_skip "pre-push"
@@ -20,14 +21,17 @@ ais_load_repo_env "$root"
 push_refs="$(cat)"
 
 # ---- Block direct push to main/master -----------------------------------
-# Every delivery must be via PR. Only bypassed with AIS_ALLOW_MAIN_PUSH=true.
+# Every delivery must be via PR. The bypass comes ONLY from the human-owned
+# global standards.env (AIS_ALLOW_MAIN_PUSH=true) — environment exports are
+# zeroed by ais_zero_bypass_env before it is read, so "exported upstream" is
+# never an opt-in. Best-effort: a hostile repo cannot grant itself the bypass.
 if [ "${AIS_ALLOW_MAIN_PUSH:-}" != "true" ]; then
   while IFS=' ' read -r _local_ref _local_sha _remote_ref _remote_sha; do
     case "$_remote_ref" in
       refs/heads/main|refs/heads/master)
         ais_error "Direct push to $_remote_ref BLOCKED."
         ais_error "Every delivery must be via PR. Use a feature/fix branch."
-        ais_error "Override (emergency only): AIS_ALLOW_MAIN_PUSH=true git push ..."
+        ais_error "Override (emergency only): set AIS_ALLOW_MAIN_PUSH=true in ~/.config/ai-standards/standards.env (human-owned), never via env var."
         exit 1
         ;;
     esac
@@ -189,7 +193,12 @@ fi
 ais_info "dependency-check (CVSS >= ${DEPCHECK_FAIL_CVSS:-7}) runs in CI — no local CVE scan."
 
 # ---- Chained local hook ----------------------------------------------------
+# M8 fix: repass the stdin captured above — a chained hook (git-lfs pre-push)
+# needs the ref lines, and git only feeds stdin to the top-level hook.
+# The var is exported+unset around the call (temp assignment persists in bash).
+export AIS_STDIN_DATA="$push_refs"
 ais_chain_local "pre-push" "$@" || fail=1
+unset AIS_STDIN_DATA
 
 if [ "$fail" -ne 0 ]; then
   ais_error "pre-push failed — push aborted."

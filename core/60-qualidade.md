@@ -43,8 +43,9 @@ Scans dependencies for known CVEs, in CI. The NVD data is cached in a runner vol
 | Sonar quality gate | — | ⚠️ optional¹ | ✅ (blocking) |
 | Dependency-check | — | — | ✅ (blocking) |
 
-¹ On `pre-push`, Sonar runs **if** `standards.env` is configured; otherwise, it emits a warning.
-The definitive barrier is **CI** — local is early feedback.
+¹ On `pre-push`, Sonar is a **reminder only** — the hook checks `standards.env` and
+prints a warning to run `sonar-scanner` (or the project plugin) before merge; it
+does not run SonarQube itself. The definitive barrier is **CI** — local is early feedback.
 
 > To run the gates locally in advance, execute the pre-completion checklist
 > ([80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md) §2) with the commands of the project's stack

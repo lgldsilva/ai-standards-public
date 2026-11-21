@@ -104,7 +104,8 @@ api() {
   # sem -k: o Sonar do stack serve Let's Encrypt e o sistema já confia (medido:
   # `curl` sem -k → 200 em /api/system/status). Se um dia aparecer endpoint com
   # CA própria, o lugar de resolvê-lo é o trust store do host, não este script.
-  curl -s -X "$method" -H "Authorization: Bearer ${SONAR_TOKEN}" "${SONAR_HOST_URL}${path}" "$@"
+  # Header via stdin (@-) — token never on argv (ps leak).
+  printf 'Authorization: Bearer %s' "${SONAR_TOKEN}" | curl -s -X "$method" -H @- "${SONAR_HOST_URL}${path}" "$@"
 }
 
 cleanup() {
@@ -145,10 +146,9 @@ fi
 
 echo "→ SonarScanner projectKey=$PROJECT_KEY ephemeral=$EPHEMERAL url=$SONAR_HOST_URL"
 
-# Build scanner args
+# Build scanner args (token via SONAR_TOKEN env, NEVER via argv — ps leak)
 ARGS=(
   "-Dsonar.host.url=${SONAR_HOST_URL}"
-  "-Dsonar.token=${SONAR_TOKEN}"
   "-Dsonar.projectKey=${PROJECT_KEY}"
   "-Dsonar.projectName=${PROJECT_NAME}"
   "-Dsonar.qualitygate.wait=true"

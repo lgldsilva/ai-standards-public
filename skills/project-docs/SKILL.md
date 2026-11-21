@@ -87,6 +87,8 @@ Granular, one file per topic. `kebab-case.md`, semantic prefixes (`research-`,
 > [!NOTE]
 > Akita does NOT use numbered `adr/0001-*.md`, a `CONTRIBUTING.md` (solo projects),
 > mermaid, or a TOC. Consolidate decisions into one thematic `design-decisions.md`.
+> (Scoped to Akita-generated project docs — the ai-standards repo itself keeps
+> its own numbered `docs/adr/0001-*.md` convention.)
 
 ## Tone & language
 

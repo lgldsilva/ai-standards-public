@@ -35,21 +35,29 @@ Always work on a branch. `main` only receives via merge/PR with green gates (tes
 
 ### 3a. Worktree by default; branch always — even in the repo's own folder
 
-Every request starts in a **new worktree** from an updated base (§1).
-Working directly in the repo's existing folder is the **exception** and requires
-the user to ask for it explicitly in the session. Even in that exception, a
-**dedicated work branch** is mandatory: never work loose on the checkout's
-current branch, and never on `main`.
+Every **new** request starts in a **new worktree** from an updated base (§1).
+Two standing exceptions:
+
+- **Continuing work**: a request that continues an existing unmerged branch
+  (review fixes on an open PR, incremental pieces of the same pedido) stays on
+  that branch — the branch is already the isolated workspace. Fetch and rebase
+  on the updated base first (§2).
+- **Own-folder exception**: working directly in the repo's existing folder
+  requires the user to ask for it explicitly in the session. Even in that
+  exception, a **dedicated work branch** is mandatory: never work loose on the
+  checkout's current branch, and never on `main`.
 
 ```bash
 # exception path (user explicitly asked to work in the repo folder itself):
-git checkout -b feature/<slug> origin/main   # updated base; never work loose on main
+git fetch origin                                    # §1: updated base, always
+git checkout -b feature/<slug> origin/main   # never work loose on main
 ```
 
 **Why:** loose work in the repo folder mixes requests in one checkout and
 invites direct-to-`main` commits; the worktree-by-default rule keeps each
-request isolated, and the branch-always rule keeps even the exception gated
-(§3, PR with green gates).
+request isolated, the branch-always rule keeps even the exception gated
+(§3, PR with green gates), and the continuation exception avoids pointless
+branch forks when one pedido spans several rounds of fixes.
 
 ## 4. Conventional Commits (mandatory)
 Format validated by the `commit-msg` hook:
@@ -116,7 +124,8 @@ If a gate fails: fix the root cause, or stop and ask — never silent bypass.
 [agent-hooks/guard-hook-bypass.py](~/.config/ai-standards/agent-hooks/guard-hook-bypass.py),
 wired by `sync-agents.sh`, catches `AI_STANDARDS_SKIP*=`, `--no-verify`, `git commit -n`,
 `core.hooksPath` overrides and enabling `AI_STANDARDS_ALLOW_SKIP` in `standards.env`. Claude Code
-turns them into a permission prompt, even in auto mode; Codex, Gemini CLI and Cursor block them.
-OpenCode, pi and the other harnesses have no guard: there the git hooks and the Gitea branch
-protection on `main` are the barrier.
+turns them into a permission prompt, even in auto mode; Codex, Gemini CLI, Cursor, OpenCode, pi,
+ZCode and Antigravity reach the same guard through their own bridges (see README, "Bypass guard" row) —
+the regex match is **best-effort** (a crafted shell string can evade it); the git hooks and the
+Gitea branch protection on `main` remain the real barrier on every harness.
 See [80-ia-coding.md](~/.config/ai-standards/core/80-ia-coding.md).

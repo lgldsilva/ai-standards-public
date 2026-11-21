@@ -2,6 +2,7 @@
 standards.env
 update.log
 *.local
+.lanes-*.js
 
 # Deepwork session state (git-local, tracked via .ignore for OpenCode access)
 .slim/deepwork/

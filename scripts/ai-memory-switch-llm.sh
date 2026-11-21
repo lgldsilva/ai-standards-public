@@ -372,8 +372,8 @@ PY
   if [[ "$base" == *"openrouter.ai"* ]]; then
     extra=(-H "HTTP-Referer: https://aimemory.example.com" -H "X-Title: ai-memory-watchdog")
   fi
-  code="$(curl -s --max-time 30 -o "$resp" -w '%{http_code}' \
-    -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+  code="$(printf 'Authorization: Bearer %s' "$key" | curl -s --max-time 30 -o "$resp" -w '%{http_code}' \
+    -H @- -H "Content-Type: application/json" \
     ${extra[@]+"${extra[@]}"} \
     --data-binary @"$body_file" "$url" || true)"
   rm -f "$body_file"

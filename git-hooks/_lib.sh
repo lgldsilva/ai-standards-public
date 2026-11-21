@@ -38,20 +38,150 @@ ais_ok()    { printf '%s[ai-standards]%s ✅ %s\n'   "$C_GRN" "$C_RST" "$*" >&2;
 # AI_STANDARDS_HOME overrides the path (testing and custom installs).
 # IMPORTANT: always returns 0 — under `set -e`, ending with a false test ([ -f ] && ...)
 # would make the function return 1 and silently abort the hook.
+# Loads the HUMAN-OWNED global config as data (ais_parse_kv, bypass keys
+# accepted here only). Accepted line format: KEY=VALUE or KEY="VALUE" (plain
+# assignments — NOT `export KEY=...`; export-prefixed lines are ignored with a
+# warning, matching the data-not-code rule).
 ais_load_env() {
   local home="${AI_STANDARDS_HOME:-$HOME/.config/ai-standards}"
   local cfg="$home/standards.env"
-  # shellcheck disable=SC1090
-  if [ -f "$cfg" ]; then . "$cfg"; fi
+  if [ -f "$cfg" ]; then ais_parse_kv "$cfg" 1; fi
   return 0
+}
+
+# Parses a KEY=VALUE config file as DATA, never as code: no source, no command
+# substitution, no backticks — a hostile committed file cannot execute anything.
+# Only allowlisted keys are accepted (coverage scope, base branch); everything
+# else is ignored with a warning. Bypass keys (ALLOW_SKIP / ALLOW_MAIN_PUSH /
+# SKIP / SKIP_REASON) are read ONLY from the human-owned global standards.env;
+# a repo file can never set them, and environment-inherited bypass values are
+# zeroed before the human file is read so "it was exported somewhere upstream"
+# never counts as opt-in.
+ais_parse_kv() {
+  local cfg="$1" allow_bypass="${2:-}"
+  # Allowlisted DATA keys. Bypass keys are human-owned: accepted ONLY from the
+  # global standards.env (allow_bypass=1, passed by ais_load_env) and never
+  # from a committed repo file. Values still get the code-pattern rejection
+  # below, so even the human file carries data, not code.
+  # SONAR_TOKEN is human-owned like the bypass keys (it is a credential; a
+  # committed repo file must never carry it) but is NOT a bypass: it only
+  # flips the pre-push local-gate reminder from "not configured" to
+  # "configured" (git-hooks/pre-push never runs sonar itself).
+  # COVERAGE_MIN/AI_STANDARDS_BASE_BRANCH stay repo-overridable BY DESIGN — a
+  # repo may lower its local floor (CI still enforces the canonical one).
+  # Documented intent, not an oversight.
+  local allowed=' COVER_PKGS COVERAGE_PKGS COVERAGE_MIN COVERAGE_EXCLUDE AI_STANDARDS_BASE_BRANCH SONAR_HOST_URL SONAR_PROJECT_KEY DEPCHECK_FAIL_CVSS '
+  local line key value
+  # NOTE: bypass-key matching is a hardcoded case pattern below (add a key
+  # THERE, not here); bypass keys are also accepted only when allow_bypass=1.
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in ''|\#*) continue ;; esac
+    case "$line" in *=*) ;; *) continue ;; esac
+    key="${line%%=*}"; value="${line#*=}"
+    # Trim leading whitespace from the value too ('KEY = value' form leaves a
+    # leading space); trailing quotes are stripped below.
+    value="${value#"${value%%[![:space:]]*}"}"
+    # Normalize the key BEFORE any dispatch (regex-branch matching and the
+    # allowlist below compare the trimmed key; 'KEY = value' must work).
+    # Trim leading/trailing whitespace only — internal spaces stay (a key like
+    # 'COV ERAGE_MIN' is then NOT a valid key and falls to the not-allowlisted
+    # branch; that is the fail-safe direction).
+    key="${key#"${key%%[![:space:]]*}"}"     # ltrim
+    key="${key%"${key##*[![:space:]]}"}"     # rtrim
+    # Strip optional surrounding quotes FIRST (KEY="value" / KEY='value') —
+    # otherwise the code-pattern rejection below would discard every quoted
+    # value as 'suspicious' (caught by the usage lane, OSS review follow-up).
+    case "$value" in
+      \"*\") value="${value#\"}"; value="${value%\"}" ;;
+      \'*\') value="${value#\'}"; value="${value%\'}" ;;
+    esac
+    # Reject anything that looks like code or expansion, even in values —
+    # EXCEPT for the regex-pattern keys (COVERAGE_EXCLUDE / COVERAGE_PKGS /
+    # COVER_PKGS), where parens, pipes, braces and backslash are legitimate
+    # Go-pattern syntax (e.g. 'pkg/(gen|tmp)/.*', 'foo\.bar', 'a{2,3}').
+    # For those, only expansion and command separators stay forbidden. Fails
+    # safe: a dropped value makes the gate stricter, never looser.
+    case "$key" in
+      COVER_PKGS|COVERAGE_PKGS|COVERAGE_EXCLUDE)
+        case "$value" in
+          *'$'*|*'`'*|*';'*|*'&'*|*"'"*|*'"'*)
+            ais_warn "config: ignoring suspicious line in $cfg: ${line%%=*}=..."
+            continue ;;
+        esac ;;
+      *)
+        case "$key$value" in
+          *'$'*|*'`'*|*';'*|*'&'*|*"|"*|*'('*|*')'*|*'{'*|*'}'*|*"'"*|*'"'*|*'\\'*)
+            ais_warn "config: ignoring suspicious line in $cfg: ${line%%=*}=..."
+            continue ;;
+        esac ;;
+    esac
+    case "$key" in
+      AI_STANDARDS_ALLOW_SKIP|AI_STANDARDS_SKIP|AI_STANDARDS_SKIP_REASON|AIS_ALLOW_MAIN_PUSH)
+        if [ "$allow_bypass" = 1 ]; then
+          case "$key" in
+            AI_STANDARDS_ALLOW_SKIP) export AI_STANDARDS_ALLOW_SKIP="$value" ;;
+            AI_STANDARDS_SKIP) export AI_STANDARDS_SKIP="$value" ;;
+            AI_STANDARDS_SKIP_REASON) export AI_STANDARDS_SKIP_REASON="$value" ;;
+            AIS_ALLOW_MAIN_PUSH) export AIS_ALLOW_MAIN_PUSH="$value" ;;
+          esac
+          continue
+        fi
+        ais_warn "config: bypass key $key ignored from $cfg (human-owned standards.env only)"
+        continue ;;
+      SONAR_TOKEN)
+        # Credential, human-owned: global standards.env only, never a repo file.
+        if [ "$allow_bypass" = 1 ]; then export SONAR_TOKEN="$value"; continue; fi
+        ais_warn "config: SONAR_TOKEN ignored from $cfg (human-owned standards.env only)"
+        continue ;;
+    esac
+    case "$allowed" in
+      *" $key "*)
+        # Quotes were already stripped unconditionally above.
+        ais_set_kv "$key" "$value"
+        ;;
+      *)
+        ais_warn "config: key $key not allowlisted — ignored (see git-hooks/_lib.sh ais_parse_kv)"
+        ;;
+    esac
+  done < "$cfg"
+  return 0
+}
+
+# Publishes one allowlisted KEY=VALUE pair as a hook variable. Called by
+# ais_parse_kv with a validated key. Kept as an explicit case (not a dynamic
+# printf -v) so the set of accepted keys stays visible in one place.
+# shellcheck disable=SC2034  # coverage/config values consumed by the hooks' gate logic (floors, sonar reminder, base branch)
+ais_set_kv() {
+  local key="$1" value="$2"
+  case "$key" in
+    COVER_PKGS) COVER_PKGS="$value" ;;
+    COVERAGE_PKGS) COVERAGE_PKGS="$value" ;;
+    COVERAGE_MIN) COVERAGE_MIN="$value" ;;
+    COVERAGE_EXCLUDE) COVERAGE_EXCLUDE="$value" ;;
+    AI_STANDARDS_BASE_BRANCH) AI_STANDARDS_BASE_BRANCH="$value" ;;
+    SONAR_HOST_URL) SONAR_HOST_URL="$value" ;;
+    SONAR_PROJECT_KEY) SONAR_PROJECT_KEY="$value" ;;
+    DEPCHECK_FAIL_CVSS) DEPCHECK_FAIL_CVSS="$value" ;;
+  esac
+}
+
+# Zeroes environment-inherited bypass controls. The ONLY source of a bypass is
+# the human-owned global standards.env, read right after this call.
+ais_zero_bypass_env() {
+  # Only the two HUMAN-OWNED authorization knobs are cleared from the inherited
+  # environment. SKIP/SKIP_REASON describe the request on the git command itself
+  # (set by the caller, e.g. a human-typed emergency command) and must survive;
+  # without them a legitimately authorized human bypass would break.
+  unset AI_STANDARDS_ALLOW_SKIP AIS_ALLOW_MAIN_PUSH
 }
 
 # Loads optional per-repo overrides from <repo>/.ai-standards.env (committed).
 # Call after the worktree root is known. Overrides global standards.env for
 # coverage scope (COVER_PKGS / COVERAGE_PKGS / COVERAGE_MIN / COVERAGE_EXCLUDE).
 #
-# Security: AI_STANDARDS_ALLOW_SKIP from the repo file is IGNORED — skip opt-in
-# must stay in the human-owned global standards.env only.
+# Security: the repo file is parsed as DATA (ais_parse_kv, allowlisted keys
+# only) — never sourced — and cannot set bypass keys at all.
 ais_load_repo_env() {
   local root="${1:-}"
   if [ -z "$root" ]; then
@@ -61,15 +191,8 @@ ais_load_repo_env() {
   if [ ! -f "$cfg" ]; then
     return 0
   fi
-  local saved_allow="${AI_STANDARDS_ALLOW_SKIP:-}"
-  # shellcheck disable=SC1090
-  . "$cfg"
-  # Repo cannot authorize hook skip.
-  if [ "${AI_STANDARDS_ALLOW_SKIP:-}" != "$saved_allow" ]; then
-    ais_warn "ignoring AI_STANDARDS_ALLOW_SKIP from .ai-standards.env (global standards.env only)"
-    AI_STANDARDS_ALLOW_SKIP="$saved_allow"
-  fi
-  ais_info "repo config: $cfg"
+  ais_parse_kv "$cfg"
+  ais_info "repo config (data-only parse): $cfg"
   return 0
 }
 
@@ -160,20 +283,41 @@ ais_handle_skip() {
 }
 
 # Chains the project's LOCAL hook, if it exists.
-# Looks for, in this order: .husky/<name>, .git/hooks/<name>.local, scripts/hooks/<name>.
+# Priority order (deliberate, since the trust-gating refactor):
+#   1. .git/hooks/<name>.local — user-authored, untracked, trusted by construction
+#   2. .husky/<name>, scripts/hooks/<name> — repo-tracked, require ais.trusted=true
+# (Previously .husky won over .local; .local-first preserves the user's
+# out-of-band override even when a repo ships its own husky hook.)
 # Since the global core.hooksPath replaces .git/hooks, this preserves project hooks.
+#
+# Security: hooks found in the CHECKOUT (.husky/, scripts/hooks/) are code from
+# the repo — a public clone must never execute them implicitly. They run only
+# after an explicit per-repo trust: `git config ais.trusted true` (like
+# direnv allow). `.git/hooks/<name>.local` (not tracked, written by the user)
+# always runs.
 ais_chain_local() {
   local hook_name="$1"; shift
   local root; root="$(ais_repo_root)" || return 0
   local candidate
+  # .local hook: user-authored, untracked — trusted by construction.
+  if [ -x "$root/.git/hooks/$hook_name.local" ]; then
+    ais_info "chaining local hook: .git/hooks/$hook_name.local"
+    if [ "${AIS_STDIN_DATA-}" ]; then printf '%s\n' "$AIS_STDIN_DATA" | "$root/.git/hooks/$hook_name.local" "$@"; else "$root/.git/hooks/$hook_name.local" "$@"; fi
+    return $?
+  fi
+  # Repo-tracked hooks: require EXPLICIT trust (git config --bool accepts
+  # yes/1/on as true — any boolean-true value authorizes; an explicit false
+  # stays blocked). Don't gate on exit code alone, which is 0 for any set value.
+  if [ "$(git -C "$root" config --bool ais.trusted 2>/dev/null)" != "true" ]; then
+    return 0
+  fi
   for candidate in \
     "$root/.husky/$hook_name" \
-    "$root/.git/hooks/$hook_name.local" \
     "$root/scripts/hooks/$hook_name"; do
     if [ -x "$candidate" ]; then
-      ais_info "chaining local hook: ${candidate#"$root"/}"
-      "$candidate" "$@" || return $?
-      return 0
+      ais_info "chaining trusted repo hook: ${candidate#"$root"/}"
+      if [ "${AIS_STDIN_DATA-}" ]; then printf '%s\n' "$AIS_STDIN_DATA" | "$candidate" "$@"; else "$candidate" "$@"; fi
+      return $?
     fi
   done
   return 0
