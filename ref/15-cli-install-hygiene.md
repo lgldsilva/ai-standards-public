@@ -125,8 +125,9 @@ itself (`installMethod: native` in `~/.claude.json`, history in
 
 ## Dotfiles: the second damage channel
 
-Vendor installers append `PATH` exports without asking. On these machines that
-is redundant at best and contradicts an explicit instruction at worst —
+Vendor installers append `PATH` exports without asking. On machines that manage
+`PATH` centrally this is redundant at best and contradicts an explicit instruction
+at worst —
 `~/.zprofile` carries a deliberate note ("do not append `~/.local/bin` — `env.zsh` already handles it"),
 `~/.profile` has its own anti-duplicate guard, and `~/.bashrc` sources
 `_bt_add_path`. An appended unconditional `export PATH="$HOME/.local/bin:$PATH"`

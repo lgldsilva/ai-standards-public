@@ -60,7 +60,7 @@ templates/            ← env / gitea workflow snippets, spec-kit constitution
 git-hooks/            ← git hooks that ENFORCE standards (global core.hooksPath)
 agent-hooks/, pi-extensions/ ← harness-side bypass guard and bridges
 statusline/           ← per-harness statusline implementations
-bin/                  ← automation (sync, bootstrap, update, doctor, new-worktree, install-schedule, provision-remote, network-profile, spec-init)
+bin/                  ← automation (sync, bootstrap, update, doctor, new-worktree, install-schedule, provision-remote, network-profile, spec-init, audit-cli-binaries, rtk-wire)
 tests/                ← the repo's own regression suite (bash; run tests/run.sh)
 docs/, docs/adr/      ← proposals and numbered ADRs (e.g. file-size exceptions)
 standards.env.example ← environment variables (Sonar, coverage); copy to standards.env (gitignored)

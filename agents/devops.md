@@ -51,7 +51,7 @@ Before merge/deploy, validate:
 push → forge CI (workflow files in the repo) → build/test/scan → container registry → Watchtower auto-deploy → target host
 ```
 
-Jenkins was **decommissioned (2026-07)** in the origin deployment — do not create
+If the deployment ever ran Jenkins, it was decommissioned — do not create
 Jenkinsfiles/webhooks. Scaffold and details: the deployment's CI-scaffold skill (private overlay);
 PR CI: the `gitea-pr` skill (Gitea forges). Secrets live in the
 deployment's secret store (e.g. HashiCorp Vault).

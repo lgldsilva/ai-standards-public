@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# sync-agentic-stack.sh — Sync 6-layer AI agent stack to remote homelab
+# sync-agentic-stack.sh — Sync 6-layer AI agent stack to a remote homelab.
+# (Maintainer-oriented: depends on the `ai-auth` relay CLI, which ships outside
+# this repo. Most adopters want bin/provision-remote.sh instead.)
 set -euo pipefail
 umask 077
 

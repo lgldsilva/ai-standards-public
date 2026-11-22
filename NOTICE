@@ -29,7 +29,12 @@ licenses; it only attributes ownership.
    License: MIT (Vercel open-source guidelines)
    Copyright (c) Vercel, Inc.
 
-4. skills/skill-best-practices-sync/ (references/ sources)
+4. skills/reviewable-commits/
+   Source: glrodasz/dotfiles — "reviewable-commits" agent skill
+   (https://github.com/glrodasz/dotfiles), adapted to house conventions.
+   License: MIT per the upstream repo's stated terms at vendoring time.
+
+5. skills/skill-best-practices-sync/ (references/ sources)
    Source digests from, with attribution to:
    - Anthropic — Skill authoring best practices
      (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)

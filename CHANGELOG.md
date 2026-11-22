@@ -19,6 +19,8 @@ new automation; PATCH = fixes and docs.
   when the overlay is absent (`AIS_SYNC_PLUGINS` step no-ops without
   `setup/manifest`, `GITEA_HOST`/`SONAR_URL`/`REMOTE_HOST` are required env
   instead of private defaults).
+- **Removed**: `scripts/aimem-llm` and `scripts/distribute-keys.py`
+  (maintainer deployment tools → private overlay).
 
 ## [0.1.0] — 2026-11-20
 
