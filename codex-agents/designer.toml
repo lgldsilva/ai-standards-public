@@ -1,6 +1,6 @@
 name = "designer"
 description = "Lane: UI/UX design, implementation, and review. Delegate user-facing layouts, responsive behavior, interaction quality, accessibility, visual systems, and polish. Do not use for headless backend work."
-model = "gpt-5.6-terra"
+# model: inherit the session default (plan-specific ids vary)
 model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 developer_instructions = """

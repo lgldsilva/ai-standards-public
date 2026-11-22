@@ -1,6 +1,6 @@
 name = "observer"
 description = "Lane: visual and media analysis. Delegate for screenshots, images, PDFs, diagrams, and logs whose raw detail would pollute the main context. Do not use for ordinary text files or editing."
-model = "gpt-5.6-terra"
+# model: inherit the session default (plan-specific ids vary)
 model_reasoning_effort = "medium"
 sandbox_mode = "read-only"
 developer_instructions = """

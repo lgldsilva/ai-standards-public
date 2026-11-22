@@ -1,6 +1,6 @@
 name = "fixer"
 description = "Lane: bounded headless implementation. Delegate clear, scoped code changes with explicit ownership and acceptance criteria. Do not use for discovery, open architecture questions, or UI/UX decisions."
-model = "gpt-5.6-terra"
+# model: inherit the session default (plan-specific ids vary)
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """

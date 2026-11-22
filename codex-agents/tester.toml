@@ -1,6 +1,6 @@
 name = "tester"
 description = "Lane: test engineering and quality evidence. Delegate test design, regression coverage, mutation and property testing, coverage gaps, and E2E validation. Do not use for unrelated product implementation."
-model = "gpt-5.6-terra"
+# model: inherit the session default (plan-specific ids vary)
 model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 developer_instructions = """

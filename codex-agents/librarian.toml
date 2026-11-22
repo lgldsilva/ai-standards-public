@@ -1,6 +1,6 @@
 name = "librarian"
 description = "Lane: external documentation and library research. Delegate for version-sensitive APIs, unfamiliar dependencies, official references, and real-world examples. Do not use for stable general programming knowledge or local codebase exploration."
-model = "gpt-5.6-terra"
+# model: inherit the session default (plan-specific ids vary)
 model_reasoning_effort = "low"
 sandbox_mode = "read-only"
 developer_instructions = """

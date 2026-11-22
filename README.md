@@ -49,6 +49,7 @@ does not exist).
 ```
 AGENTS.md             ← universal entry point (index)
 VERSION               ← current semver (mirrored by git tags; `ai-standards version`)
+.gitea/workflows/     ← CI: tests + ShellCheck on every PR/push; advisory macOS job
 CHANGELOG.md          ← Keep-a-Changelog history
 core/                 ← full rules — read on demand; AGENTS.md carries the essentials
 ref/                  ← reference — consulted on demand (sonar-ce-ci, spec-kit, deepwork, pedido protocol, tokens, cli hygiene, ai-memory ops)

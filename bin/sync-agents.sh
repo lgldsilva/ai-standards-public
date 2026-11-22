@@ -1406,7 +1406,7 @@ sync_pi_extensions
 # `ai-memory install-hooks --agent pi --apply` (3.4.5) writes
 # ~/.pi/agent/extensions/ai-memory-pi.ts with catch clauses whose body uses `e`
 # without binding it — every tool call then throws "e is not defined" and
-# `pi -p` becomes unusable (homelab#66). Any install-hooks run re-breaks the
+# `pi -p` becomes unusable (private deployment issue #66). Any install-hooks run re-breaks the
 # file, so the repair is wired here as a post-install step. Only unbound
 # catches whose body references the bare identifier `e` gain the binding;
 # the generator's legitimate unbound catches and already-bound ones stay
@@ -1425,12 +1425,12 @@ fix_ai_memory_pi_catch() {
   }
   [ "$state" = clean ] && { ok "pi-ext:ai-memory-pi.ts catch bindings ok"; return 0; }
   case "$MODE" in
-    check) chg "pi-ext:ai-memory-pi.ts needs the unbound-catch repair (homelab#66)" ;;
-    dry)   chg "pi-ext:ai-memory-pi.ts (dry-run): would bind the uncaught e (homelab#66)" ;;
+    check) chg "pi-ext:ai-memory-pi.ts needs the unbound-catch repair (private deployment issue #66)" ;;
+    dry)   chg "pi-ext:ai-memory-pi.ts (dry-run): would bind the uncaught e (private deployment issue #66)" ;;
     apply)
       out="$(python3 "$AIS_HOME/scripts/fix-ai-memory-pi-catch.py" "$file")" \
         && [ "${out%% *}" = fixed ] \
-        && chg "pi-ext:ai-memory-pi.ts: bound ${out#fixed } unbound catch(es) → catch (e) (homelab#66)"
+        && chg "pi-ext:ai-memory-pi.ts: bound ${out#fixed } unbound catch(es) → catch (e) (private deployment issue #66)"
       ;;
   esac
 }

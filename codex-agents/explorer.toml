@@ -1,6 +1,6 @@
 name = "explorer"
 description = "Lane: fast codebase reconnaissance. Delegate for broad file, symbol, and flow discovery that benefits from a concise map. Do not use for edits, one known-path lookup, external research, or architecture decisions."
-model = "gpt-5.6-terra"
+# model: inherit the session default (plan-specific ids vary)
 model_reasoning_effort = "low"
 sandbox_mode = "read-only"
 developer_instructions = """

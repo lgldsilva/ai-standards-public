@@ -1,6 +1,6 @@
 name = "quality-analyst"
 description = "Lane: independent acceptance and verification analysis for Council. Delegate in ultra-complex work to assess test strategy, regression risk, observability, rollout, and measurable completion criteria. Do not implement."
-model = "gpt-5.6-sol"
+# model: inherit the session default (plan-specific ids vary)
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """

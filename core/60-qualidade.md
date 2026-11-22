@@ -15,7 +15,7 @@ pointing to the server.
 
 ### Sonar Community Edition on CI
 
-Homelab Sonar is **CE** (no real branch/PR analysis). Every repo with a Sonar gate
+The origin deployment's Sonar is **CE** (no real branch/PR analysis). Every repo with a Sonar gate
 in Gitea Actions **must** follow the shared ephemeral-project + artifacts contract —
 **do not reinvent per project**. Spec, scripts, and install:
 
