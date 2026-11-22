@@ -21,6 +21,14 @@ new automation; PATCH = fixes and docs.
   instead of private defaults).
 - **Removed**: `scripts/aimem-llm` and `scripts/distribute-keys.py`
   (maintainer deployment tools → private overlay).
+- **Fixed**: reviewable-commits skill provenance (SOURCE.md + NOTICE + MIT
+  LICENSE text for all vendored MIT skills); codex rosters no longer pin
+  maintainer-plan model ids; web-design-guidelines gained the Codex
+  manual-only switch; sync-agents.sh maintainer-issue references reworded;
+  public docs cover the full `bin/` and `scripts/` trees; launchd label
+  generalized; Sonar var names unified (`SONAR_URL` or `SONAR_HOST_URL`).
+- **CI**: ShellCheck gate (severity=warning, every bash/sh in the repo) and
+  an advisory macOS job (`.gitea/workflows/`).
 
 ## [0.1.0] — 2026-11-20
 
