@@ -70,6 +70,7 @@ export STUB_LOG="$T/calls.log" CURL_LOG="$T/curl.log"
 run() { # env assignments... → sets OUT and RC
   rm -f /tmp/validate-cov.out /tmp/validate-go.log
   OUT="$(cd "$T/proj" && env -u SONAR_TOKEN -u SONAR_ADMIN_TOKEN -u COVERAGE_MIN -u COVERAGE_PKGS \
+    SONAR_URL="http://sonar.stub" \
     PATH="$T/bin:$PATH" "$@" bash "$AIS/scripts/validate.sh" 2>&1)"
   RC=$?
 }

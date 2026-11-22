@@ -25,20 +25,20 @@ points at this tree.
 
 | Skill | Purpose |
 | --- | --- |
-| `codex-security` | OpenAI codex-security scans billed to the z.ai/Qwen plans (pi keys) |
+| `codex-security` | Codex-runtime vulnerability scans on provider plans configured in pi |
 | `council` | Independent subagent panel for contested decisions; synthesis preserves dissent |
 | `frontend-design` | Distinctive UI/visual direction (not default templates) |
-| `gitea-pr` | PRs on self-hosted Gitea (Actions only; Jenkins off) |
-| `homelab-cicd` | Scaffold Actions → registry → Watchtower |
+| `gitea-pr` | PRs on a self-hosted Gitea (Actions only) |
+
+Skills listed in a deployment's private overlay (CI scaffolding, host-dispatch,
+notifications) are not part of the public set.
 | `model-routing` | Direct vs. delegate: pick the right roster agent per task |
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
-| `harness-task-dispatch` | Launch tasks on a chosen host, harness, model, and Herdr or tmux session |
 | `reviewable-commits` | Rebuild a branch/PR into logical reviewable commits (from glrodasz/dotfiles) |
 | `skill-best-practices-sync` | Keep the skill-authoring rubric in sync with upstream sources |
 | `skills-audit` | Audit/lint/standardize every SKILL.md against best practices + house style |
 | `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries |
-| `telegram-notify` | Send Telegram notifications via the homelab bot (credentials-file based) |
 | `vercel-react-best-practices` | React/Next.js performance patterns (Vercel) |
 | `web-design-guidelines` | Web Interface Guidelines audit wrapper |
 

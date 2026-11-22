@@ -10,6 +10,16 @@ new automation; PATCH = fixes and docs.
 
 ## [Unreleased]
 
+### Changed
+- **Public/private split**: personal-deployment content moved to the private
+  overlay (per-machine `setup/manifest`, `pi-config/`, profile and memory
+  pages, homelab/notification/dispatch skills, ai-memory helper scripts, the
+  ai-memory deployment runbook). The public repo keeps the universal rules,
+  hooks, sync and generic skills; every overlay reader degrades gracefully
+  when the overlay is absent (`AIS_SYNC_PLUGINS` step no-ops without
+  `setup/manifest`, `GITEA_HOST`/`SONAR_URL`/`REMOTE_HOST` are required env
+  instead of private defaults).
+
 ## [0.1.0] — 2026-11-20
 
 First versioned release: the standards repository, hardened by three

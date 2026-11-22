@@ -23,7 +23,7 @@ Runs before `/speckit.plan`. Advisory (`optional: true`): report and let the use
 1. **ai-memory first.** `memory_query` on the feature topic. If it returns pages
    under `decisions/`, `_rules/` or `gotchas/`, read them in full with
    `memory_read_page` — a settled decision is not reopened without the user
-   saying so ([core/10-memoria.md](~/.config/ai-standards/core/10-memoria.md)).
+   saying so (the overlay's memoria page, when installed).
 2. **Search the code first.** Use grep/ripgrep and read the relevant files to see
    how the codebase already solves the problem (principle 7; semidx is archived).
 3. **Stack appendix.** Check whether `stacks/{java,go,react}.md` applies; the

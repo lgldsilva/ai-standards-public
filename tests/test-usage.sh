@@ -110,7 +110,7 @@ check "neuralwatt por id" neuralwatt "$(resr pi '{"provider":"neuralwatt"}')"
 check "neuralwatt por host api.neuralwatt.com" neuralwatt "$(resr pi '{"model":{"base_url":"https://api.neuralwatt.com/v1"}}')"
 check "opencode (Zen) com base opencode.ai/zen/v1 -> nada" "" "$(resr opencode '{"provider":"opencode","model":{"base_url":"https://opencode.ai/zen/v1"}}')"
 check "host opencode.ai sem adapter -> nada" "" "$(resr opencode '{"model":{"base_url":"https://opencode.ai/zen/v1"}}')"
-check "ollama local com base owner.com.br:11434 -> nada" "" "$(resr pi '{"provider":"ollama","model":{"base_url":"http://ollama.example.com:11434/v1"}}')"
+check "ollama local com base example.com:11434 -> nada" "" "$(resr pi '{"provider":"ollama","model":{"base_url":"http://ollama.internal.example.com:11434/v1"}}')"
 
 echo "== native =="
 seg() { # payload [VAR=val...]

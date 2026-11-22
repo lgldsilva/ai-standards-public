@@ -126,7 +126,7 @@ pass "sem systemd: cron, --if-missing e off"
 # ── 3. launchd ───────────────────────────────────────────────────────────────
 fresh
 out=$(OSN=Darwin sched daily) || fail "launchd: $out"
-P="$T/home/Library/LaunchAgents/com.tester.ai-standards-update.plist"
+P="$T/home/Library/LaunchAgents/com.ai-standards.update.plist"
 [ -f "$P" ] && grep -q "load $P" "$T/log/launchctl" || fail "plist not loaded: $out"
 : >"$T/log/launchctl"
 out=$(OSN=Darwin sched --if-missing daily)
@@ -181,7 +181,7 @@ CLI
 EOF
 chmod 755 "$T/rbin/ssh" "$T/rbin/curl"
 L="$T/login"; printf '# relay=https://relay.example\nuser = "relayuser:s3cr3t"\n' >"$L"; chmod 600 "$L"
-out=$(env HOME="$T/home" PATH="$T/rbin:/usr/bin:/bin" AI_AUTH_LOGIN_FILE="$L" bash "$AIS_HOME/bin/provision-remote.sh" box 6h 2>&1) \
+out=$(env HOME="$T/home" PATH="$T/rbin:/usr/bin:/bin" AI_AUTH_LOGIN_FILE="$L" GITEA_HOST="gitea.test" bash "$AIS_HOME/bin/provision-remote.sh" box 6h 2>&1) \
   || fail "provision: $out"
 cmp -s "$L" "$R/.config/ai-auth/relay-login" || fail "login not copied: $(cat "$R/.config/ai-auth/relay-login" 2>&1)"
 st=$(stat -c %a "$R/.config/ai-auth/relay-login" 2>/dev/null || stat -f %Lp "$R/.config/ai-auth/relay-login")
@@ -191,7 +191,7 @@ grep -q s3cr3t "$T/log/ssh-argv" && fail "login leaked into ssh argv"
 [ "$(cat "$T/log/remote-sched")" = 6h ] || fail "remote schedule: $out"
 pass "provision-remote: login 0600 pelo stdin (fora do argv), install + setup --yes + agendamento"
 rm "$L"
-out=$(env HOME="$T/home" PATH="$T/rbin:/usr/bin:/bin" AI_AUTH_LOGIN_FILE="$L" bash "$AIS_HOME/bin/provision-remote.sh" box 2>&1) \
+out=$(env HOME="$T/home" PATH="$T/rbin:/usr/bin:/bin" AI_AUTH_LOGIN_FILE="$L" GITEA_HOST="gitea.test" bash "$AIS_HOME/bin/provision-remote.sh" box 2>&1) \
   && fail "provision without a saved login succeeded"
 grep -q -- "--gitops" <<<"$out" || fail "no hint without a login: $out"
 pass "provision-remote sem login salvo: para e aponta o --gitops"
@@ -208,7 +208,7 @@ printf '#!/bin/sh\necho "$*" >>"%s"\n' "$T/log/rsync" >"$SB/rsync"
 printf '#!/bin/sh\necho "$*" >>"%s"\n' "$T/log/r2-ai-auth" >"$R2/.local/bin/ai-auth"
 chmod 755 "$SB/ssh" "$SB/rsync" "$R2/.local/bin/ai-auth"
 stack() { env HOME="$T/home" PATH="$SB:/usr/bin:/bin" REMOTE_USER=u REMOTE_HOME="$R2" \
-  bash "$AIS_HOME/scripts/sync-agentic-stack.sh" --host box --only 1 2>&1; }
+  REMOTE_HOST="box" REMOTE_SSH="box" bash "$AIS_HOME/scripts/sync-agentic-stack.sh" --host box --only 1 2>&1; }
 out=$(stack) || fail "stack step 1 (bundles): $out"
 [ "$(cat "$T/log/r2-ai-auth")" = "setup --update --only bundles,bootstrap" ] || fail "bundle remote not updated via relay: $out"
 [ ! -e "$T/log/rsync" ] || fail "rsync ran over relay bundles: $(cat "$T/log/rsync")"

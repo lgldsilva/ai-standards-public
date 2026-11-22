@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 
-REMOTE_HOST="${REMOTE_HOST:-homeserver}"
-REMOTE_SSH="${REMOTE_SSH:-homeserver}"
+REMOTE_HOST="${REMOTE_HOST:?REMOTE_HOST not set — target host alias}"
+REMOTE_SSH="${REMOTE_SSH:?REMOTE_SSH not set — ssh alias}"
 # Shared repo: no hardcoded machine paths. REMOTE_USER/REMOTE_HOME are detected
 # over ssh in main(); explicit env vars still win for offline/edge cases.
 REMOTE_USER_OVERRIDE="${REMOTE_USER:-}"

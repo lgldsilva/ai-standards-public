@@ -91,7 +91,7 @@ in this repository **chain** project-local hooks, if they exist
 > points at — which is `~/.config/ai-standards/git-hooks/`. They **overwrite** the
 > ai-standards hooks with their own shim (keeping a `.old` backup), silently disabling
 > "no direct commit to `main`" and pull-before-commit **in every repository at once**, with
-> no error message. This happened on `homeserver` on 2026-07-24.
+> no error message. Seen in production (2026-07-24).
 >
 > Use the chaining mechanism above instead: put the project's checks in
 > `.git/hooks/<name>.local` or `.husky/<name>` and let the ai-standards hook call them.

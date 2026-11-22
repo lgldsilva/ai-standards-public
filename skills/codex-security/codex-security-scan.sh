@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # codex-security-scan.sh — run @openai/codex-security scans billed to one of
-# the owner's inference plans. The API key is read from the pi agent's auth store
+# Non-OpenAI inference plans. The API key is read from the pi agent's auth store
 # (~/.pi/agent/auth.json) and exported only into the scan process environment;
 # it is never printed, logged, or written to disk.
 #

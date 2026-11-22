@@ -114,7 +114,7 @@ self-updating native binary into `~/.local/bin`.
 ### Where each vendor CLI actually lives
 
 The per-machine table (macbookpro) lives in ai-memory
-`default/private-infra` → `concepts/vendor-cli-locations-macbookpro.md`;
+the deployment's ai-memory workspace → the vendor-cli-locations page;
 update it there when a vendor changes its layout.
 
 Point `~/.local/bin` entries at the vendor's own update location rather than

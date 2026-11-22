@@ -63,8 +63,13 @@ statusline/           ← per-harness statusline implementations
 bin/                  ← automation (sync, bootstrap, update, doctor, new-worktree, install-schedule, provision-remote, network-profile, spec-init)
 tests/                ← the repo's own regression suite (bash; run tests/run.sh)
 docs/, docs/adr/      ← proposals and numbered ADRs (e.g. file-size exceptions)
-setup/manifest        ← per-machine component manifest (optional; private overlays)
 standards.env.example ← environment variables (Sonar, coverage); copy to standards.env (gitignored)
+
+Private overlays (not in this repo): `setup/manifest` (per-machine bundles/
+plugins), `pi-config/`, personal `core/00-perfil.md` + `core/10-memoria.md`,
+homelab skills and ai-memory helper scripts. A deployment installs them from
+its private repo over this tree; every reader (`manifest-lib.sh` etc.)
+degrades gracefully when an overlay file is absent.
 ```
 
 The numbering in `core/` and `ref/` is loose grouping by theme, not an execution

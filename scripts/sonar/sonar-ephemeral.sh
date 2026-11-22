@@ -16,7 +16,7 @@
 #   PROJECT_KEY
 #
 # Common env (defaults in brackets):
-#   SONAR_HOST_URL   [https://sonar.example.com]
+#   SONAR_HOST_URL   [your SonarQube base URL; required]
 #   PROJECT_NAME     [$PROJECT_KEY]
 #   EPHEMERAL        [1]
 #   REPORT_DIR       [$PWD/sonar-out]
@@ -49,7 +49,7 @@
 #   GATE_MAX_SQALE_RATING          [1]  — maintainability
 set -euo pipefail
 
-SONAR_HOST_URL="${SONAR_HOST_URL:-${SONAR_URL:-https://sonar.example.com}}"
+SONAR_HOST_URL="${SONAR_HOST_URL:-${SONAR_URL:?SONAR_HOST_URL/SONAR_URL not set — point them at your SonarQube instance}}"
 SONAR_TOKEN="${SONAR_TOKEN:-}"
 PROJECT_KEY="${PROJECT_KEY:-}"
 PROJECT_NAME="${PROJECT_NAME:-${PROJECT_KEY}}"

@@ -21,7 +21,7 @@ MODE=relay
 if [ "${1:-}" = --gitops ]; then MODE=gitops; shift; fi
 REMOTE="${1:?uso: provision-remote.sh [--gitops] <user@host> [schedule]}"
 SCHEDULE="${2:-daily}"
-HOST="${GITEA_HOST:-git.example.com}"
+HOST="${GITEA_HOST:?GITEA_HOST not set — your forge host (e.g. gitea.example.com)}"
 REPO_PATH="${AIS_REMOTE_PATH:-.config/ai-standards}"
 TOKEN_NAME="${AIS_TOKEN_NAME:-ai-standards-deploy-$(echo "$REMOTE" | tr -c 'a-zA-Z0-9' '-')}"
 LOGIN_FILE="${AI_AUTH_LOGIN_FILE:-$HOME/.config/ai-auth/relay-login}"

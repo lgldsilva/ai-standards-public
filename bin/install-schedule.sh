@@ -12,7 +12,7 @@
 set -euo pipefail
 AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 LOG="$HOME/.config/ai-standards/update.log"
-LABEL="com.tester.ai-standards-update"
+LABEL="com.ai-standards.update"
 TAG="# ai-standards-update"
 UNIT="ai-standards-update"
 SYSTEMD_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"

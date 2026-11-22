@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# test-setup-manifest.sh — setup/manifest and the scripts that read it:
-#   1. the real manifest is well formed (kinds, fields, plugin states,
-#      marketplaces declared, component VARs present in standards.env.example);
-#   2. sync-plugins.sh with a fake `claude`: --check flags what is missing,
+# test-setup-manifest.sh — the scripts that read setup/manifest (the manifest
+# itself is private-overlay content, not present in the public repo):
+#   1. sync-plugins.sh with a fake `claude`: --check flags what is missing,
 #      apply installs only that (disabled ones stay disabled), never touches
 #      what exists, offline only warns, AIS_SYNC_PLUGINS=0 / no claude skip;
-#   3. network-profile.sh against a local HTTP server: any HTTP answer is
+#   2. network-profile.sh against a local HTTP server: any HTTP answer is
 #      reachable, a closed port is not; lan/partial/remote; --write-env comments
 #      out the VARs of unreachable components and never overwrites standards.env.
 set -uo pipefail
@@ -19,42 +18,8 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/ais-manifest.XXXXXX")"
 SRV_PID=""
 trap '[ -n "$SRV_PID" ] && kill "$SRV_PID" 2>/dev/null; rm -rf "$T"' EXIT
 
-# ── 1. real manifest ─────────────────────────────────────────────────────────
-M="$AIS_HOME/setup/manifest"
-[ -f "$M" ] || fail "setup/manifest missing"
-bad=$(sed -e 's/#.*//' "$M" | awk '
-  NF == 0 { next }
-  $1 == "bundle"      && NF == 4 { next }
-  $1 == "tool"        && (NF == 3 || (NF == 4 && $4 !~ /\//) || (NF == 5 && $4 !~ /\// && $5 ~ /^[^:\/]+:~\/[^:]+$/ && $5 !~ /\.\./)) && $3 ~ /^github:[^\/]+\/[^\/]+$/ { next }
-  $1 == "step"        && NF >= 2 { next }
-  $1 == "marketplace" && NF == 4 && $2 == "claude" && $4 ~ /^[^\/]+\/[^\/]+$/ { next }
-  $1 == "plugin"      && NF == 4 && $2 == "claude" && $3 ~ /@/ && ($4 == "enabled" || $4 == "disabled") { next }
-  $1 == "image"       && NF == 2 { next }
-  $1 == "login"       && NF >= 2 { next }
-  $1 == "secrets"     && NF >= 2 { next }
-  $1 == "component"   && NF == 4 && $3 ~ /^https?:\/\// { next }
-  { print NR": "$0 }')
-[ -z "$bad" ] || fail "malformed manifest lines:
-$bad"
-pass "manifest: every record well formed"
 
-markets=$(sed -e 's/#.*//' "$M" | awk '$1 == "marketplace" { print $3 }')
-for p in $(sed -e 's/#.*//' "$M" | awk '$1 == "plugin" { print $3 }'); do
-  printf '%s\n' "$markets" | grep -qxF "${p#*@}" || fail "plugin $p: marketplace ${p#*@} not declared"
-done
-pass "manifest: every plugin's marketplace is declared"
-
-for v in $(sed -e 's/#.*//' "$M" | awk '$1 == "component" && $4 != "-" { print $4 }' | tr ',' ' '); do
-  grep -q "^${v}=" "$AIS_HOME/standards.env.example" || fail "component VAR $v not in standards.env.example"
-done
-pass "manifest: component VARs exist in standards.env.example"
-
-for set in $(sed -e 's/#.*//' "$M" | awk '$1 == "secrets" { $1 = ""; print }'); do
-  case "$set" in secrets|crush-config|opencode-config|config) ;; *) fail "unknown secrets set '$set' (ai-auth knows secrets, crush-config, opencode-config, config)" ;; esac
-done
-pass "manifest: secrets sets are ones ai-auth knows"
-
-# ── 2. sync-plugins.sh with a fake claude ────────────────────────────────────
+# ── 1. sync-plugins.sh with a fake claude ────────────────────────────────────
 BIN="$T/bin"; ST="$T/claude-state"; mkdir -p "$BIN" "$ST"
 cat >"$BIN/claude" <<'FAKE'
 #!/usr/bin/env bash
@@ -133,14 +98,14 @@ pass "sync-plugins: skips with AIS_SYNC_PLUGINS=0 and without claude"
 FH="$T/home"; mkdir -p "$FH"
 printf 'plugin claude extra@mkt-a enabled\n' >>"$T/manifest"; : >"$ST/calls"
 out=$(HOME="$FH" PATH="$BIN:$PATH" FAKE_CLAUDE_STATE="$ST" AIS_MANIFEST="$T/manifest" \
-  "$AIS_HOME/bin/sync-agents.sh" --check 2>&1); rc=$?
+  AI_STANDARDS_HOME="$AIS_HOME" "$AIS_HOME/bin/sync-agents.sh" --check 2>&1); rc=$?
 grep -q "plugin list --json" "$ST/calls" || fail "sync-agents did not run sync-plugins"
 grep -qE "install|add" "$ST/calls" && fail "sync-agents --check installed plugins"
 printf '%s' "$out" | grep -q "extra@mkt-a missing" || fail "sync-agents --check hid the plugin drift"
 [ "$rc" -eq 1 ] || fail "sync-agents --check with plugin drift: rc=$rc (want 1)"
 pass "sync-agents --check runs sync-plugins and reports its drift"
 
-# ── 3. network-profile.sh against a local server ─────────────────────────────
+# ── 2. network-profile.sh against a local server ─────────────────────────────
 command -v python3 >/dev/null 2>&1 || { echo "  · python3 absent — skipping network-profile cases"; exit 0; }
 cat >"$T/srv.py" <<'EOF'
 import http.server, sys

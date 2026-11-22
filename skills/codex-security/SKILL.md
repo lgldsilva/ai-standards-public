@@ -1,10 +1,10 @@
 ---
 name: codex-security
-description: Codex-runtime vulnerability scan only (find/validate/fix via @openai/codex-security on the owner's inference plans, no OpenAI key). For dependency/CVE triage (OWASP, Trivy, SBOM) use the security agent instead.
+description: Codex-runtime vulnerability scan only (find/validate/fix via @openai/codex-security; no OpenAI key needed). For dependency/CVE triage (OWASP, Trivy, SBOM) use the security agent instead.
 disable-model-invocation: true
 ---
 
-# codex-security on the owner's inference plans
+# codex-security on non-OpenAI inference plans
 
 [`@openai/codex-security`](https://github.com/openai/codex-security) finds,
 validates, and patches vulnerabilities with a Codex runtime. The wrapper

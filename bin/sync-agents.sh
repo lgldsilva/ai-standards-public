@@ -637,7 +637,7 @@ echo "ai-standards sync  [$MODE]  source: $AIS_HOME"
 
 # ── ai-memory managed block must NOT live in the global AGENTS.md ────────────
 # `ai-memory install-instructions` appends a ~90-line block that duplicates
-# core/10-memoria.md and the MCP server's own routing. Run in ~ it also creates
+# the overlay's memoria page and the MCP server's own routing. Run in ~ it also creates
 # a duplicate ~/AGENTS.md. Report only — the fix is editing/removing by hand.
 if grep -q '<!-- ai-memory:start -->' "$AGENTS_FILE" 2>/dev/null; then
   chg "AGENTS.md has an ai-memory managed block — replace it with the short summary (see ref/86-ai-memory-ops.md §3b)"
@@ -747,7 +747,7 @@ else skip "Copilot not present"; fi
 # ── Cursor (always-apply rule) ───────────────────────────────────────────────
 # "User Rules" is UI-only, but ~/.cursor/rules/*.mdc with alwaysApply is read on
 # every session. This file used to be hand-written and rsync'd Mac↔Pi, which left
-# a hardcoded /home/owner path on macOS — generating it per machine fixes that.
+# a hardcoded home path on macOS — generating it per machine fixes that.
 if [ -d "$HOME/.cursor" ]; then
   ais_sync_wanted cursor || { skip "cursor excluded by AIS_SYNC_ONLY"; }
   case "$MODE" in apply) mkdir -p "$HOME/.cursor/rules" ;; esac
@@ -1351,7 +1351,7 @@ sync_managed_agents() {
   done
 
   # Backups from previous syncs sit next to the agents and get indexed as
-  # duplicate subagents (homeserver had 4 visible .ais-bak.<ts> files).
+  # duplicate subagents (one host accumulated 4 visible .ais-bak.<ts> files).
   [ $has_oc -eq 1 ] && prune_ais_backups "$opencode_agents"
   [ $has_pi -eq 1 ] && prune_ais_backups "$pi_agents"
   [ $has_cl -eq 1 ] && prune_ais_backups "$claude_agents"
@@ -1438,7 +1438,10 @@ fix_ai_memory_pi_catch() {
 
 # ── Claude Code plugins (setup/manifest marketplace/plugin lines) ──
 # Network-bound and optional: a failure only warns; drift counts in --check.
+# setup/manifest is private-overlay content — without it this step no-ops.
 sync_claude_plugins() {
+  local mf="${AIS_MANIFEST:-$AIS_HOME/setup/manifest}"
+  [ -f "$mf" ] || { skip "claude plugins (no setup/manifest — private overlay absent)"; return 0; }
   [ "${AIS_SYNC_PLUGINS:-1}" != 0 ] || { skip "claude plugins (AIS_SYNC_PLUGINS=0)"; return 0; }
   local flag="" rc=0
   case "$MODE" in check) flag=--check ;; dry) flag=--dry-run ;; esac

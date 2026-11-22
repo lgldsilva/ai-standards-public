@@ -1,6 +1,0 @@
-interface:
-  display_name: "Harness Task Dispatch"
-  short_description: "Launch a task on a chosen host and model"
-  default_prompt: "Use $harness-task-dispatch to launch this task in the requested harness, model, project, host, and optional tmux session."
-policy:
-  allow_implicit_invocation: false

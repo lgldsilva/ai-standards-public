@@ -1,6 +1,6 @@
 # 60 — Quality & Security
 
-Quality gates that run on the owner's server. Configurable via `standards.env`
+Quality gates. Configurable via `standards.env`
 (copy from `standards.env.example`). **Without the variables, the hooks warn and continue — they don't block.**
 
 ## SonarQube

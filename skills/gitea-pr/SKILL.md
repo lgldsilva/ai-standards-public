@@ -1,13 +1,17 @@
 ---
 name: gitea-pr
-description: Create, review, approve, and merge PRs on the self-hosted Gitea (CI = Gitea Actions only). Playbook de referência (delegue execução ao agent git-ops). Use when working the PR workflow — open/merge PRs, validate pre-push gates, or poll CI — on a project hosted on their Gitea.
+description: Create, review, approve, and merge PRs on a self-hosted Gitea (CI = Gitea Actions only). Reference playbook (delegate execution to the git-ops agent). Use when working the PR workflow — open/merge PRs, validate pre-push gates, or poll CI — on a project hosted on your Gitea instance.
 ---
 
-# Gitea PR — homelab playbook
+# Gitea PR playbook
 
-Projects live on **self-hosted Gitea** (`git.example.com`). No `gh`. Everything via **REST API** (+ git). **Never commit/push to `main`** — always a feature branch + PR.
+Host-specific values (forge host, WireGuard IP, credentials-file paths) come from the
+installation's overlay/env — set `GITEA_HOST` (and `HOMELAB_CREDENTIALS` when using a
+credentials file) before using the snippets. This file ships the mechanics only.
 
-**CI = Gitea Actions** (`.gitea/workflows/`). **Jenkins is deactivated** — do not trigger `jenkins.example.com`, do not scaffold new Jenkinsfiles, do not wait on Jenkins webhooks. Older docs/skills that mention Jenkins are historical only.
+Projects live on **self-hosted Gitea** (`${GITEA_HOST:?set GITEA_HOST}`). No `gh`. Everything via **REST API** (+ git). **Never commit/push to `main`** — always a feature branch + PR.
+
+**CI = Gitea Actions** (`.gitea/workflows/`). If the deployment ever ran Jenkins, it is decommissioned — do not trigger any Jenkins host, do not scaffold new Jenkinsfiles, do not wait on Jenkins webhooks. Older docs that mention Jenkins are historical only.
 
 ## End-to-end checklist (do this order)
 
@@ -28,20 +32,18 @@ Projects live on **self-hosted Gitea** (`git.example.com`). No `gh`. Everything 
 
 ```bash
 CRED=""
-for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md \
-         /mnt/owner/private-infra/credentials.md \
-         "$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do
+for c in "${HOMELAB_CREDENTIALS:-}" "$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do
   [ -n "$c" ] && [ -f "$c" ] && CRED="$c" && break
 done
 GT=""
 [ -n "$CRED" ] && GT=$(grep -m1 'Gitea API token:' "$CRED" | sed 's/.*token: *//' | tr -d ' `')
 # Fallback: the git credential store holds the same token on hosts that push over HTTPS.
-[ -n "$GT" ] || GT=$(printf 'protocol=https\nhost=git.example.com\n\n' \
+[ -n "$GT" ] || GT=$(printf 'protocol=https\nhost=%s\n\n' "$GITEA_HOST" \
   | GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null | sed -n 's/^password=//p')
 [ -n "$GT" ] || echo "ERROR: Gitea token not found (credentials.md or git credential store)" >&2
-API=https://git.example.com/api/v1/repos/owner/<REPO>
+API="https://$GITEA_HOST/api/v1/repos/<owner>/<REPO>"
 # TLS verificado por padrão: *.internal serve Let's Encrypt (conferido
-# 2026-09-01: ssl_verify_result=0 em gitea/sonar/aimemory). Não use -k/-s+k
+measured ssl_verify_result=0 on the deployment's hosts). Do not use -k/-s+k
 # nem desabilite verificação — foi assim que um alerta de certificado virou
 # ruído aceitável. `-k` só como último recurso documentado, e nunca em código
 # de produção.
@@ -50,8 +52,8 @@ API=https://git.example.com/api/v1/repos/owner/<REPO>
 
 | Context | API base |
 |---|---|
-| Mac / LAN | `https://git.example.com/api/v1/repos/owner/<REPO>` |
-| Inside homelab (no DNS) | `http://203.0.113.10:3000/api/v1/repos/owner/<REPO>` (WireGuard IP of Gitea) |
+| DNS reachable | `https://$GITEA_HOST/api/v1/repos/<owner>/<REPO>` |
+| LAN only (no DNS) | `http://<forge-wireguard-ip>:3000/api/v1/repos/<owner>/<REPO>` (from the overlay) |
 
 ### macOS git auth gotcha
 
@@ -68,7 +70,7 @@ in shell history). `GT` is the token resolved in section 1:
 export GT
 git \
   -c credential.helper= \
-  -c credential.helper='!f() { echo "username=owner"; echo "password=$GT"; }; f' \
+  -c credential.helper='!f() { echo "username=${GITEA_USER:-owner}"; echo "password=$GT"; }; f' \
   push -u origin <branch>
 ```
 
@@ -130,13 +132,12 @@ Shell `-d '{"body":"…\n…"}'` breaks on newlines/control chars. Prefer:
 import json, os, subprocess, urllib.request, urllib.error
 
 def token():
-    # Same portable lookup as section 1 (Mac share, ~/homelab on homeserver),
-    # then the git credential store. Never prompts; fails loudly when empty.
+    # Same portable lookup as section 1 (HOMELAB_CREDENTIALS or the default
+    # paths), then the git credential store. Never prompts; fails loudly when empty.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     tok = subprocess.run(
         ["sh", "-c",
-         'for c in "${HOMELAB_CREDENTIALS:-}" /Volumes/owner/private-infra/credentials.md '
-         '/mnt/owner/private-infra/credentials.md '
+         'for c in "${HOMELAB_CREDENTIALS:-}" '
          '"$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do '
          '[ -n "$c" ] && [ -f "$c" ] && { grep -m1 "Gitea API token:" "$c" '
          '| sed "s/.*token: *//" | tr -d " \\`"; break; }; done'],
@@ -145,7 +146,7 @@ def token():
     if not tok:
         out = subprocess.run(
             ["git", "credential", "fill"],
-            input="protocol=https\nhost=git.example.com\n\n",
+            input=f"protocol=https\nhost={os.environ.get("GITEA_HOST", "")}\n\n",
             capture_output=True, text=True, env=env,
         ).stdout
         tok = next((l.split("=", 1)[1] for l in out.splitlines() if l.startswith("password=")), "")
@@ -156,7 +157,7 @@ def token():
 def api(repo, method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(
-        f"https://git.example.com/api/v1/repos/owner/{repo}{path}",
+        f"https://{os.environ.get("GITEA_HOST", "")}/api/v1/repos/{os.environ.get("GITEA_OWNER", "owner")}/{repo}{path}",
         data=data,
         headers={"Authorization": f"token {token()}", "Content-Type": "application/json"},
         method=method,
@@ -242,7 +243,7 @@ def wait_ci(repo, pr, timeout_rounds=120, sleep_s=30):
 ### Sizing the timeout
 
 Jobs run **serially on one runner** when the repo has a single registered runner, so wall-clock is
-the *sum* of every job, not the longest. On `sdk-owner`: build ~17 min, smoke ~4 min, mutation
+the *sum* of every job, not the longest (timings vary per runner; measure yours).
 ~48 min, performance ~10 min — over an hour end to end. Defaults above (120 × 30 s = 60 min) still
 undershoot that; pass `timeout_rounds` explicitly for mutation-heavy repos, and time the wait from
 when the *job* starts, not from the merge.
@@ -318,7 +319,7 @@ If a runner is a container with docker.sock and does `docker run -v "$PWD":/x`, 
 # Prefer project scripts/sonar-ephemeral.sh when present
 ```
 
-Real gate after CI: `https://sonar.example.com` (SonarQube runs on `homeserver`, LAN `203.0.113.100:9100`). Typical: `new_coverage ≥ 80`, `new_violations = 0`.
+Real gate after CI: your SonarQube instance (`$SONAR_URL`; typically on the LAN). Typical: `new_coverage ≥ 80`, `new_violations = 0`.
 
 ### Trivy
 
@@ -340,5 +341,5 @@ Fails on **CRITICAL** only; use `TRIVY_INSECURE=true` for HTTP registry.
 - Git workflow: `core/30-git-workflow.md`
 - Tests / coverage: `core/50-testes.md`, `stacks/go.md`
 - Hook skip rules: `git-hooks/_lib.sh` (`ais_handle_skip`)
-- Homelab CI scaffolding: skill `homelab-cicd` if installed — **ignore Jenkins steps**; prefer Gitea Actions
+- CI scaffolding: the deployment's scaffold skill (private overlay) if installed — **ignore Jenkins steps**; prefer Gitea Actions
 )
