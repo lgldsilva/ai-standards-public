@@ -5,6 +5,8 @@ license: MIT
 metadata:
   author: vercel
   version: "1.0.0"
+  license-url: https://github.com/vercel-labs/agent-skills/blob/main/LICENSE
+  copyright: "Copyright (c) Vercel, Inc. — vendored, see NOTICE at repo root"
 disable-model-invocation: true
 ---
 

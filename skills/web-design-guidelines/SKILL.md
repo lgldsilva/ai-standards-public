@@ -4,6 +4,8 @@ description: Interface/UX/a11y compliance audit only (fetches live Web Interface
 metadata:
   author: vercel
   version: "1.0.0"
+  license-url: https://github.com/vercel-labs/agent-skills/blob/main/LICENSE
+  copyright: "Copyright (c) Vercel, Inc. — vendored, see NOTICE at repo root"
   argument-hint: <file-or-pattern>
 disable-model-invocation: true
 ---

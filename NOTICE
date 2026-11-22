@@ -1,0 +1,49 @@
+ai-standards
+Copyright 2026 ai-standards contributors
+
+This product includes software developed as part of the ai-standards project
+(https://github.com/owner/ai-standards).
+
+========================================================================
+Third-party vendored content
+========================================================================
+
+The following components are vendored from third parties and retain their
+own licenses and copyright notices. This file does not modify those
+licenses; it only attributes ownership.
+
+1. skills/frontend-design/
+   Source: anthropics/skills — "frontend-design"
+   (https://github.com/anthropics/skills)
+   License: Apache License 2.0 (see skills/frontend-design/LICENSE.txt)
+
+2. skills/vercel-react-best-practices/
+   Source: vercel-labs/agent-skills — "react-best-practices"
+   (https://github.com/vercel-labs/agent-skills)
+   License: MIT (declared in the skill's frontmatter)
+   Copyright (c) Vercel, Inc.
+
+3. skills/web-design-guidelines/
+   Source: vercel-labs/agent-skills — "web-design-guidelines"
+   (https://github.com/vercel-labs/agent-skills)
+   License: MIT (Vercel open-source guidelines)
+   Copyright (c) Vercel, Inc.
+
+4. skills/skill-best-practices-sync/ (references/ sources)
+   Source digests from, with attribution to:
+   - Anthropic — Skill authoring best practices
+     (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
+   - agentskills.io — Best practices for skill creators
+   - OpenAI — Build skills; Codex best practices (skills section)
+   These are distilled digests with per-rule provenance (see
+   skills/skill-best-practices-sync/references/best-practices.md); the
+   upstream documentation sites govern their original text.
+
+========================================================================
+Runtime-fetched guidelines
+========================================================================
+
+skills/web-design-guidelines fetches the live "Web Interface Guidelines"
+document on each run; that document is governed by its own upstream terms.
+skills/frontend-design/LICENSE.txt (Apache-2.0) is vendored verbatim and is
+not modified by this project.

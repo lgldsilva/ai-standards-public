@@ -259,5 +259,7 @@ external services and never touches your real agent homes beyond temp dirs.
 
 ## License
 
-See [LICENSE](LICENSE). Third-party vendored content carries its own license
-notices (see [NOTICE](NOTICE)).
+[Apache-2.0](LICENSE) — hooks and scripts execute code on adopter machines; the
+explicit patent grant and NOTICE flow were chosen for that. Third-party vendored
+skills keep their own licenses — see [NOTICE](NOTICE) and the per-skill
+`SOURCE.md`/`LICENSE.txt` files under `skills/`.
