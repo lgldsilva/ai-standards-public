@@ -48,6 +48,8 @@ does not exist).
 
 ```
 AGENTS.md             ← universal entry point (index)
+VERSION               ← current semver (mirrored by git tags; `ai-standards version`)
+CHANGELOG.md          ← Keep-a-Changelog history
 core/                 ← full rules — read on demand; AGENTS.md carries the essentials
 ref/                  ← reference — consulted on demand (sonar-ce-ci, spec-kit, deepwork, pedido protocol, tokens, cli hygiene)
 stacks/               ← language appendices — consulted on demand (java, go, react)
@@ -211,6 +213,7 @@ bin/update.sh             # = git pull + sync-agents.sh   (or via the timer)
 
 | Command | What it does |
 |---|---|
+| `bin/ai-standards <command>` | Single entry point: `new-worktree <name>`, `update`, `version`, or any `bin/<command>.sh` (symlink it onto PATH: `ln -s ~/.config/ai-standards/bin/ai-standards ~/.local/bin/`) |
 | `bin/sync-agents.sh` | Propagates instructions to all present agents (idempotent) |
 | `bin/sync-agents.sh --check` | Only reports drift, changes nothing (used by doctor) |
 | `bin/sync-agents.sh --dry-run` | Shows what would change |

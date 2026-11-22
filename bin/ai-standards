@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# ai-standards — single entry point for the repo's automation, installable on
+# PATH (e.g. `ln -s ~/.config/ai-standards/bin/ai-standards ~/.local/bin/`).
+#   ai-standards new-worktree <name> [prefix]   → bin/new-worktree.sh
+#   ai-standards update                         → bin/update.sh
+#   ai-standards version | --version | -V       → print version and exit
+#   ai-standards <command> [...]                → bin/<command>.sh (passthrough)
+#   ai-standards help                           → this text
+set -euo pipefail
+
+AIS_HOME="${AI_STANDARDS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+VERSION="$(cat "$AIS_HOME/VERSION" 2>/dev/null || echo unknown)"
+
+usage() {
+  cat <<EOF
+ai-standards $VERSION — single source of truth for AI-agent standards
+
+Usage:
+  ai-standards new-worktree <name> [prefix]   create a worktree from an up-to-date base
+  ai-standards update                         git pull (or relay update) + sync-agents
+  ai-standards version                        print the version
+  ai-standards help                           this text
+  ai-standards <command> [...]                runs bin/<command>.sh (sync-agents, doctor,
+                                              bootstrap, install-schedule, spec-init, ...)
+
+Env:
+  AI_STANDARDS_HOME    repo location (default: next to this script's ../)
+  AI_STANDARDS_BASE_BRANCH    base branch for new-worktree (default: main)
+EOF
+}
+
+cmd="${1:-help}"
+case "$cmd" in
+  version|--version|-V) echo "ai-standards $VERSION" ;;
+  help|-h|--help) usage ;;
+  new-worktree|update)
+    shift
+    exec "$AIS_HOME/bin/$cmd.sh" "$@"
+    ;;
+  *)
+    script="$AIS_HOME/bin/$cmd.sh"
+    if [ -f "$script" ]; then
+      exec "$script" "${@:2}"
+    fi
+    echo "ai-standards: unknown command: $cmd" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
