@@ -8,7 +8,31 @@ MAJOR = breaking changes to rule files, hook contracts or sync targets that
 require action on adopter machines; MINOR = new rules, new harness support,
 new automation; PATCH = fixes and docs.
 
-## [Unreleased]
+## [0.2.0] — 2026-11-23
+
+First public release.
+
+### Changed
+- **Public/private split**: personal-deployment content moved to the private
+  overlay (per-machine `setup/manifest`, `pi-config/`, profile and memory
+  pages, homelab/notification/dispatch skills, ai-memory helper scripts, the
+  ai-memory deployment runbook). The public repo keeps the universal rules,
+  hooks, sync and generic skills; every overlay reader degrades gracefully
+  when the overlay is absent (`AIS_SYNC_PLUGINS` step no-ops without
+  `setup/manifest`, `GITEA_HOST`/`SONAR_URL`/`REMOTE_HOST` are required env
+  instead of private defaults).
+- **Removed**: `scripts/aimem-llm` and `scripts/distribute-keys.py`
+  (maintainer deployment tools → private overlay).
+- **Fixed**: reviewable-commits skill provenance (SOURCE.md + NOTICE + MIT
+  LICENSE text for all vendored MIT skills); codex rosters no longer pin
+  maintainer-plan model ids; web-design-guidelines gained the Codex
+  manual-only switch; sync-agents.sh maintainer-issue references reworded;
+  public docs cover the full `bin/` and `scripts/` trees; launchd label
+  generalized; Sonar var names unified (`SONAR_URL` or `SONAR_HOST_URL`).
+- **CI**: ShellCheck gate (severity=warning, every bash/sh in the repo) and
+  an advisory macOS job (`.gitea/workflows/`).
+- **History**: full-history scrub (authors, hostnames, LAN IPs, deployment
+  names) verified against a fresh clone before publishing.
 
 ### Changed
 - **Public/private split**: personal-deployment content moved to the private
@@ -84,4 +108,5 @@ Apache-2.0, vendor attribution).
 - Credential and bypass handling verified by dedicated regression suites
   (`tests/test-hook-config-trust.sh`, `tests/test-hooks.sh`).
 
-[0.1.0]: <release URL set at first publication>
+[0.1.0]: https://gitea.internal.lgldsilva.com.br/lgldsilva/ai-standards-public/releases/tag/v0.1.0
+[0.2.0]: https://gitea.internal.lgldsilva.com.br/lgldsilva/ai-standards-public/releases/tag/v0.2.0

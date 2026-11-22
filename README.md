@@ -82,7 +82,7 @@ files (`ref/pedido.md`, `ref/deepwork.md`) are equally canonical.
 
 ```bash
 # 1. clone into the canonical location
-git clone <this-repo-url> ~/.config/ai-standards
+git clone https://gitea.internal.lgldsilva.com.br/lgldsilva/ai-standards-public.git ~/.config/ai-standards
 
 # 2. bootstrap: global hooks + standards.env + propagate to agents
 ~/.config/ai-standards/bin/bootstrap.sh          # macOS/Linux
