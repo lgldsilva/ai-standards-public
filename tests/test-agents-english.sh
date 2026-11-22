@@ -12,7 +12,7 @@ pass() { echo "  ✓ $1"; }
 # 1. No personal identifiers in the public rosters (they leak into clones).
 for f in "$AIS"/agents/*.md; do
   name="$(basename "$f")"
-  grep -qi "owner\|gitea.internal\|192\.168\." "$f" \
+  grep -qi "luiguik\|brm1usa\|luiz\.guilherme\|gitea\.internal\|192\.168\." "$f" \
     && fail "$name carries personal identifiers (move to private overlay)"
 done
 pass "no personal identifiers in agents/"
