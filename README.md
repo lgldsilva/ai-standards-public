@@ -51,11 +51,11 @@ AGENTS.md             ← universal entry point (index)
 VERSION               ← current semver (mirrored by git tags; `ai-standards version`)
 CHANGELOG.md          ← Keep-a-Changelog history
 core/                 ← full rules — read on demand; AGENTS.md carries the essentials
-ref/                  ← reference — consulted on demand (sonar-ce-ci, spec-kit, deepwork, pedido protocol, tokens, cli hygiene)
+ref/                  ← reference — consulted on demand (sonar-ce-ci, spec-kit, deepwork, pedido protocol, tokens, cli hygiene, ai-memory ops)
 stacks/               ← language appendices — consulted on demand (java, go, react)
 agents/, codex-agents/← subagent rosters (per-harness formats)
 skills/               ← Agent Skills — single source; sync → agents
-scripts/              ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts)
+scripts/              ← validate.sh, validate-go.sh, sonar/ (ephemeral CE + PR artifacts), opencode-agent-transform.py, merge-config-union.py, sync-agentic-stack.sh
 templates/            ← env / gitea workflow snippets, spec-kit constitution
 git-hooks/            ← git hooks that ENFORCE standards (global core.hooksPath)
 agent-hooks/, pi-extensions/ ← harness-side bypass guard and bridges

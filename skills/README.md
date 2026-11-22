@@ -29,9 +29,6 @@ points at this tree.
 | `council` | Independent subagent panel for contested decisions; synthesis preserves dissent |
 | `frontend-design` | Distinctive UI/visual direction (not default templates) |
 | `gitea-pr` | PRs on a self-hosted Gitea (Actions only) |
-
-Skills listed in a deployment's private overlay (CI scaffolding, host-dispatch,
-notifications) are not part of the public set.
 | `model-routing` | Direct vs. delegate: pick the right roster agent per task |
 | `opencode-history` | Inspect OpenCode SQLite session DB |
 | `project-docs` | README / ARCHITECTURE / docs tree style |
@@ -41,6 +38,9 @@ notifications) are not part of the public set.
 | `spec-kit-gates` | ai-standards gates at spec-kit phase boundaries |
 | `vercel-react-best-practices` | React/Next.js performance patterns (Vercel) |
 | `web-design-guidelines` | Web Interface Guidelines audit wrapper |
+
+Skills listed in a deployment's private overlay (CI scaffolding, host-dispatch,
+notifications) are not part of the public set.
 
 Third-party skills installed elsewhere (e.g. `find-skills`, `self-learning`) are
 **not** overwritten unless you add a same-named directory under this `skills/`.

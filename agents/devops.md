@@ -52,8 +52,8 @@ push → forge CI (workflow files in the repo) → build/test/scan → container
 ```
 
 Jenkins was **decommissioned (2026-07)** in the origin deployment — do not create
-Jenkinsfiles/webhooks. Scaffold and details: the deployment's CI-scaffold skill (private overlay)
-(private overlay); PR CI: the `gitea-pr` skill (Gitea forges). Secrets live in the
+Jenkinsfiles/webhooks. Scaffold and details: the deployment's CI-scaffold skill (private overlay);
+PR CI: the `gitea-pr` skill (Gitea forges). Secrets live in the
 deployment's secret store (e.g. HashiCorp Vault).
 
 ## When invoked

@@ -172,7 +172,7 @@ if [ -n "${SONAR_TOKEN:-}" ] && command -v sonar-scanner &>/dev/null; then
   echo "  SonarQube preview..."
   REPO=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || echo "project")
   PROJECT_KEY="${REPO}-preview-$(date +%s)"
-  SONAR_URL="${SONAR_URL:?SONAR_URL not set — point it at your SonarQube instance (see ref/80-sonar-ce-ci.md)}"
+  SONAR_URL="${SONAR_URL:-${SONAR_HOST_URL:?set SONAR_URL or SONAR_HOST_URL — your SonarQube base URL (see ref/80-sonar-ce-ci.md)}}"
   SONAR_EXCLUSIONS="${SONAR_EXCLUSIONS:-}"
 
   # Token via env (SONAR_TOKEN) — NEVER via argv (ps would leak it).

@@ -33,7 +33,7 @@ hooks:
         gotchas and rules on this topic, and search the code (grep/ripgrep) to find
         how the codebase already solves it. Proposing architecture
         without checking what was already decided is an anti-pattern
-        (core/10-memoria.md; AGENTS.md principle 7).
+(query the configured ai-memory scopes; AGENTS.md principle 7).
       optional: true
       enabled: true
       priority: 100

@@ -74,4 +74,4 @@ Apache-2.0, vendor attribution).
 - Credential and bypass handling verified by dedicated regression suites
   (`tests/test-hook-config-trust.sh`, `tests/test-hooks.sh`).
 
-[0.1.0]: https://github.com/owner/ai-standards/releases/tag/v0.1.0
+[0.1.0]: <release URL set at first publication>

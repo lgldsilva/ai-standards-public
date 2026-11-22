@@ -6,7 +6,7 @@ description: Create, review, approve, and merge PRs on a self-hosted Gitea (CI =
 # Gitea PR playbook
 
 Host-specific values (forge host, WireGuard IP, credentials-file paths) come from the
-installation's overlay/env — set `GITEA_HOST` (and `HOMELAB_CREDENTIALS` when using a
+installation's overlay/env — set `GITEA_HOST` (and `FORGE_CREDENTIALS_FILE` when using a
 credentials file) before using the snippets. This file ships the mechanics only.
 
 Projects live on **self-hosted Gitea** (`${GITEA_HOST:?set GITEA_HOST}`). No `gh`. Everything via **REST API** (+ git). **Never commit/push to `main`** — always a feature branch + PR.
@@ -32,7 +32,7 @@ Projects live on **self-hosted Gitea** (`${GITEA_HOST:?set GITEA_HOST}`). No `gh
 
 ```bash
 CRED=""
-for c in "${HOMELAB_CREDENTIALS:-}" "$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do
+for c in "${FORGE_CREDENTIALS_FILE:-}"; do  # optional credentials file, path of your choosing
   [ -n "$c" ] && [ -f "$c" ] && CRED="$c" && break
 done
 GT=""
@@ -132,13 +132,12 @@ Shell `-d '{"body":"…\n…"}'` breaks on newlines/control chars. Prefer:
 import json, os, subprocess, urllib.request, urllib.error
 
 def token():
-    # Same portable lookup as section 1 (HOMELAB_CREDENTIALS or the default
+    # Same portable lookup as section 1 (FORGE_CREDENTIALS_FILE)
     # paths), then the git credential store. Never prompts; fails loudly when empty.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     tok = subprocess.run(
         ["sh", "-c",
-         'for c in "${HOMELAB_CREDENTIALS:-}" '
-         '"$HOME/.config/homelab/credentials.md" "$HOME/homelab/credentials.md"; do '
+         'for c in "${FORGE_CREDENTIALS_FILE:-}"; do '
          '[ -n "$c" ] && [ -f "$c" ] && { grep -m1 "Gitea API token:" "$c" '
          '| sed "s/.*token: *//" | tr -d " \\`"; break; }; done'],
         capture_output=True, text=True, env=env,
