@@ -45,6 +45,17 @@ MODE="apply"; [ "${1:-}" = "--check" ] && MODE="check"; [ "${1:-}" = "--dry-run"
 DRIFT=0
 FAILED=0   # set by steps that could not do their job (e.g. agent transform)
 
+# AIS_SYNC_ONLY — explicit harness subset, e.g. AIS_SYNC_ONLY="claude codex".
+# When set, harnesses outside the list are skipped with an explicit reason
+# (same idempotency: an unset variable means every present harness is synced).
+ais_sync_wanted() {
+  # $1 = harness label (lowercase, as written in the section headers)
+  local list=" ${AIS_SYNC_ONLY:-} "
+  if [ -z "${AIS_SYNC_ONLY:-}" ]; then return 0; fi
+  case " $list " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
 c_g=$'\033[32m'; c_y=$'\033[33m'; c_d=$'\033[2m'; c_r=$'\033[0m'; [ -t 1 ] || { c_g=''; c_y=''; c_d=''; c_r=''; }
 ok()   { printf '  %s✓%s %s\n' "$c_g" "$c_r" "$*"; }
 skip() { printf '  %s·%s %s\n' "$c_d" "$c_r" "$*"; }
@@ -638,16 +649,19 @@ fi
 
 # ── Claude Code ──────────────────────────────────────────────────────────────
 if [ -d "$HOME/.claude" ]; then
+  ais_sync_wanted claude || { skip "claude excluded by AIS_SYNC_ONLY"; }
   upsert_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
 else skip "Claude not present"; fi
 
 # ── Codex ────────────────────────────────────────────────────────────────────
 if [ -d "$HOME/.codex" ]; then
+  ais_sync_wanted codex || { skip "codex excluded by AIS_SYNC_ONLY"; }
   upsert_block "$HOME/.codex/AGENTS.md" "$IMPORT_LINE"
 else skip "Codex not present"; fi
 
 # ── Gemini CLI ───────────────────────────────────────────────────────────────
 if [ -d "$HOME/.gemini" ]; then
+  ais_sync_wanted gemini || { skip "gemini excluded by AIS_SYNC_ONLY"; }
   upsert_block "$HOME/.gemini/GEMINI.md" "$IMPORT_LINE"
 else skip "Gemini not present"; fi
 
@@ -655,6 +669,7 @@ else skip "Gemini not present"; fi
 # Grok loads ~/.grok/AGENTS.md as full text (does NOT expand @import like
 # Claude). Symlink to the canonical source.
 if [ -d "$HOME/.grok" ]; then
+  ais_sync_wanted grok || { skip "grok excluded by AIS_SYNC_ONLY"; }
   ensure_symlink "$AGENTS_FILE" "$HOME/.grok/AGENTS.md" "grok/AGENTS.md"
 else skip "Grok not present"; fi
 
@@ -734,6 +749,7 @@ else skip "Copilot not present"; fi
 # every session. This file used to be hand-written and rsync'd Mac↔Pi, which left
 # a hardcoded /home/owner path on macOS — generating it per machine fixes that.
 if [ -d "$HOME/.cursor" ]; then
+  ais_sync_wanted cursor || { skip "cursor excluded by AIS_SYNC_ONLY"; }
   case "$MODE" in apply) mkdir -p "$HOME/.cursor/rules" ;; esac
   printf '%s\n' \
     '---' \

@@ -45,8 +45,11 @@ that §2 closes.
 
 ## 2b. Hook bypass prohibited without user authorization
 
-Mechanics of `AI_STANDARDS_SKIP` (three conditions, human opt-in in `standards.env`):
-[30-git-workflow.md](~/.config/ai-standards/core/30-git-workflow.md#7-hook-bypass-ai_standards_skip--only-with-human-authorization).
+Agents never bypass; the human-only escape hatch and its mechanics are owned by
+[30-git-workflow.md §7](~/.config/ai-standards/core/30-git-workflow.md#7-hook-bypass-ai_standards_skip--only-with-human-authorization)
+(three conditions: human opt-in in the global `standards.env`, in-command
+`AI_STANDARDS_SKIP=1`, auditable `AI_STANDARDS_SKIP_REASON` ≥ 15 chars). This
+section is the agent-facing norm; that section owns the hook mechanics.
 
 **Agents:**
 

@@ -217,6 +217,7 @@ bin/update.sh             # = git pull + sync-agents.sh   (or via the timer)
 | `bin/sync-agents.sh` | Propagates instructions to all present agents (idempotent) |
 | `bin/sync-agents.sh --check` | Only reports drift, changes nothing (used by doctor) |
 | `bin/sync-agents.sh --dry-run` | Shows what would change |
+| `AIS_SYNC_ONLY="claude codex" bin/sync-agents.sh` | Sync only the listed harnesses; the rest are skipped with an explicit reason |
 | `bin/doctor.sh` | Diagnosis: agents pointing to the source? hooks active? gates configured? |
 | `bin/update.sh` | `git pull` (or relay update), then `sync-agents.sh`; non-zero exit on update failure |
 | `bin/install-schedule.sh [--if-missing] <when>` | Schedules `update.sh`: `daily`·`weekly`·`hourly`·`<N>m`·`<N>h`·`off` |

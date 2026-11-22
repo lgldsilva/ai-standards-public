@@ -120,6 +120,11 @@ git push
 **AI agents:** forbidden to set `AI_STANDARDS_ALLOW_SKIP`, `AI_STANDARDS_SKIP` or
 `AI_STANDARDS_SKIP_REASON` without **explicit user order in the current session prompt**.
 If a gate fails: fix the root cause, or stop and ask — never silent bypass.
+The agent-facing rules (never export, never edit the env file, fix-or-ask) are
+normative in [80-ia-coding.md §2b](~/.config/ai-standards/core/80-ia-coding.md);
+this section owns the mechanics (the three conditions and the guard scope).
+If the two ever disagree, §2b of `core/80` wins for agent behavior, and this
+section wins for hook mechanics.
 
 [agent-hooks/guard-hook-bypass.py](~/.config/ai-standards/agent-hooks/guard-hook-bypass.py),
 wired by `sync-agents.sh`, catches `AI_STANDARDS_SKIP*=`, `--no-verify`, `git commit -n`,

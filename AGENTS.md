@@ -11,7 +11,7 @@ Think, code, commit and document in English (or the language the project uses); 
 - Never bypass hooks: no `--no-verify`, no `AI_STANDARDS_SKIP*`, no `core.hooksPath` override, no `lefthook|husky|pre-commit install`, unless the user orders it in this session. A failing gate gets fixed, or you stop and ask.
 - Plans and pending work that outlive the session become one issue on that repo's forge.
 
-## Pedido protocol (every artifact-changing request)
+## Pedido protocol (artifact-changing requests; read-only skips)
 Turn the request into a pedido before implementing (plan, priorities, verification, done-when: `ref/pedido.md`). Read-only requests with no actionable output skip the gates. Fresh subagent reviews plan and delivery; loop ends only at a fresh zero-critique round, cap 5 (subagent → human → self-review; gate unresolved caps at ⚡).
 
 ## Done gate
